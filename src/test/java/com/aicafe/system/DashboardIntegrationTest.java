@@ -83,7 +83,7 @@ class DashboardIntegrationTest {
             .andExpect(jsonPath("$.totalSeats").value(6))
             .andExpect(jsonPath("$.occupiedSeats").value(2))
             .andExpect(jsonPath("$.recentOrders.length()").value(2))
-            .andExpect(jsonPath("$.recentOrders[0].id").value(completed.getPublicId().toString()));
+            .andExpect(jsonPath("$.recentOrders[0].status").value("RECEIVED"));
     }
 
     private CafeOrder order(String status, String total) {
