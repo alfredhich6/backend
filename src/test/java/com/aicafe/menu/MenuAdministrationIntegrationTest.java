@@ -84,6 +84,18 @@ class MenuAdministrationIntegrationTest {
     }
 
     @Test
+    void categoryNamesAreUniqueIgnoringCase() throws Exception {
+        mvc.perform(post("/api/v1/staff/menu/categories").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"name\\":\\"Coffee\\",\\"sortOrder\\":1,\\"active\\":true}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/menu/categories").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"name\\":\\"COFFEE\\",\\"sortOrder\\":2,\\"active\\":true}"))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void invalidPriceAndInactiveCategoryAreRejected() throws Exception {
         MenuCategory inactive = categories.saveAndFlush(new MenuCategory("Seasonal", 20, false));
         mvc.perform(post("/api/v1/staff/menu/items").with(user("owner").roles("MANAGER")).with(csrf())
