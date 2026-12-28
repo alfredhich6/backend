@@ -1,6 +1,7 @@
 server:
   port: ${PORT:8080}
-  forward-headers-strategy: framework
+  # Setup protection uses the socket peer address, not client-supplied forwarding headers.
+  forward-headers-strategy: none
 spring:
   application:
     name: ai-cafe-api
