@@ -50,6 +50,14 @@ These endpoints require an active STAFF or MANAGER account. The server re-checks
 - Allowed transitions are `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions return HTTP 409; an unknown order returns 404.
 - Public receipt lookup remains read-only. Customers cannot change order status.
 
+## Staff table service and dine-in assignments
+These endpoints require an active STAFF or MANAGER session. State-changing requests require a valid CSRF token.
+- `GET /staff/tables` — list persisted tables with label, seat capacity, service status, and last update time.
+- `POST /staff/tables` — create a table. Body: `{"label":"Window 1","seats":2}`. Labels are case-insensitively unique; capacity is 1–20 seats.
+- `PATCH /staff/tables/{id}/status` — set `AVAILABLE`, `OCCUPIED`, or `RESERVED`. The server rejects releasing or reserving a table while active orders remain assigned.
+- `PATCH /staff/orders/{publicId}/table` — assign an active dine-in order to a table. Body: `{"tableId":"uuid"}`; send `{"tableId":null}` to unassign it. Assignment marks an available table occupied. Reserved tables reject walk-in assignment. Only active DINE_IN orders can be assigned.
+- Staff order and public receipt responses include nullable `tableId`, which is updated by the table-assignment workflow. Completing/cancelling an order does not automatically make a table available; staff must verify the seating is cleared and then set its status to `AVAILABLE`.
+
 ## Deployment
 Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Credentialed CORS is configured directly in the Spring Security filter chain so headers are applied before authentication/authorization (including HTTP 401 responses). It covers the versioned API and Spring Security `/login` and `/logout` endpoints. The server allows the `X-CSRF-TOKEN` header for browser writes; never use a wildcard origin with credentials. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
 
