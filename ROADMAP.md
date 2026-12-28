@@ -17,10 +17,11 @@
 - [x] Manager-only staff listing, creation, role assignment, activation/deactivation.
 - [x] Response DTOs omit password hashes.
 - [x] Prevent self-deactivation/self-demotion and removal/demotion of the last active Manager.
-- [ ] Verify PostgreSQL integration tests in CI.
+- [x] Re-check active state and role against PostgreSQL on each staff API request to revoke access after account changes.
+- [ ] Pass PostgreSQL integration tests in CI before declaring this milestone verified.
 
 ## Next workflows
-- [ ] Protected menu/category create, update, availability, and ordering operations.
+- [ ] Manager-protected menu category and item create, update, availability, and ordering operations.
 - [ ] Order lifecycle transitions and kitchen workflow endpoints.
 - [ ] Tables and service-state APIs.
 - [ ] Audit events for security-sensitive Manager actions.
