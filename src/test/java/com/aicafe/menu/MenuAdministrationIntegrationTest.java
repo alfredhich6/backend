@@ -87,11 +87,11 @@ class MenuAdministrationIntegrationTest {
     void categoryNamesAreUniqueIgnoringCase() throws Exception {
         mvc.perform(post("/api/v1/staff/menu/categories").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"name\\":\\"Coffee\\",\\"sortOrder\\":1,\\"active\\":true}"))
+                .content("{\"name\":\"Coffee\",\"sortOrder\":1,\"active\":true}"))
             .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/staff/menu/categories").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"name\\":\\"COFFEE\\",\\"sortOrder\\":2,\\"active\\":true}"))
+                .content("{\"name\":\"COFFEE\",\"sortOrder\":2,\"active\":true}"))
             .andExpect(status().isConflict());
     }
 
