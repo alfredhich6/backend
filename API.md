@@ -44,8 +44,8 @@ All routes below require an active Manager session and CSRF protection for write
 
 ## Staff order and kitchen workflow
 These endpoints require an active STAFF or MANAGER account. The server re-checks the current database role and active state on every request. Writes require a valid CSRF token.
-- `GET /staff/orders` — list orders oldest first, including line-item snapshots and current status.
-- `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status.
+- `GET /staff/orders` — list orders oldest first, including line-item snapshots, current status, `createdAt`, and `updatedAt`. `updatedAt` starts at order creation and changes after every accepted status transition.
+- `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status. The Orders and Kitchen workspaces additionally support client-side search, status filters, workload totals, newest-first display, and manual refresh.
 - `PATCH /staff/orders/{publicId}/status` — change status. Body: `{"status":"ACCEPTED"}`.
 - Allowed transitions are `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions return HTTP 409; an unknown order returns 404.
 - Public receipt lookup remains read-only. Customers cannot change order status.
