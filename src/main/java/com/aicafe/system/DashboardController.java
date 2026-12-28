@@ -10,7 +10,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,44 +33,30 @@ public class DashboardController {
     public DashboardResponse dashboard() {
         Instant now = Instant.now();
         Instant dayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
-        List<CafeOrder> allOrders = orders.findAllByOrderByCreatedAtAsc();
-        List<CafeTable> allTables = tables.findAllByOrderByLabelAsc();
-
+        Instant dayEnd = dayStart.plusSeconds(86400);
         Map<String, Long> orderCounts = new java.util.LinkedHashMap<>();
-        for (OrderStatus status : OrderStatus.values()) {
-            orderCounts.put(status.name(), allOrders.stream()
-                .filter(order -> status.name().equals(order.getStatus())).count());
-        }
-        List<CafeOrder> todayOrders = allOrders.stream()
-            .filter(order -> !order.getCreatedAt().isBefore(dayStart) && order.getCreatedAt().isBefore(now))
-            .toList();
-        BigDecimal completedSalesToday = todayOrders.stream()
-            .filter(order -> OrderStatus.COMPLETED.name().equals(order.getStatus()))
-            .map(CafeOrder::getTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-
+        for (OrderStatus status : OrderStatus.values()) orderCounts.put(status.name(), orders.countByStatus(status.name()));
+        long ordersToday = orders.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(dayStart, dayEnd);
+        BigDecimal completedSalesToday = orders.completedSalesBetween(dayStart, dayEnd);
         Map<String, Long> tableCounts = new java.util.LinkedHashMap<>();
+        for (CafeTableStatus status : CafeTableStatus.values()) tableCounts.put(status.name(), tables.countByStatus(status));
+        int totalSeats = 0;
+        int occupiedSeats = 0;
         for (CafeTableStatus status : CafeTableStatus.values()) {
-            tableCounts.put(status.name(), allTables.stream()
-                .filter(table -> table.getStatus() == status).count());
+            int seats = tables.seatsByStatus(status);
+            totalSeats += seats;
+            if (status == CafeTableStatus.OCCUPIED) occupiedSeats = seats;
         }
-        int totalSeats = allTables.stream().mapToInt(CafeTable::getSeats).sum();
-        int occupiedSeats = allTables.stream().filter(table -> table.getStatus() == CafeTableStatus.OCCUPIED)
-            .mapToInt(CafeTable::getSeats).sum();
-
-        List<RecentOrder> recent = allOrders.stream().sorted((a, b) ->
-            b.getCreatedAt().compareTo(a.getCreatedAt())).limit(6)
+        long activeOrders = orderCounts.getOrDefault(OrderStatus.RECEIVED.name(), 0L)
+            + orderCounts.getOrDefault(OrderStatus.ACCEPTED.name(), 0L)
+            + orderCounts.getOrDefault(OrderStatus.PREPARING.name(), 0L)
+            + orderCounts.getOrDefault(OrderStatus.READY.name(), 0L);
+        List<RecentOrder> recent = orders.findTop6ByOrderByCreatedAtDesc().stream()
             .map(order -> new RecentOrder(order.getPublicId().toString(), order.getStatus(),
                 order.getOrderType(), order.getCustomerName(), order.getTotal(), order.getCreatedAt()))
             .toList();
-
-        long activeOrders = allOrders.stream().filter(order ->
-            order.getStatus().equals(OrderStatus.RECEIVED.name())
-                || order.getStatus().equals(OrderStatus.ACCEPTED.name())
-                || order.getStatus().equals(OrderStatus.PREPARING.name())
-                || order.getStatus().equals(OrderStatus.READY.name())).count();
-
-        return new DashboardResponse(now, todayOrders.size(), completedSalesToday,
-            activeOrders, allOrders.size(), orderCounts, tableCounts, allTables.size(),
+        return new DashboardResponse(now, ordersToday, completedSalesToday,
+            activeOrders, orders.count(), orderCounts, tableCounts, tables.count(),
             totalSeats, occupiedSeats, recent);
     }
 
