@@ -10,6 +10,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 
 @Configuration
 public class SecurityConfig {
@@ -34,7 +37,7 @@ public class SecurityConfig {
             .anyRequest().authenticated())
             // Keep session-backed login and CSRF protection enabled; setup POST is not CSRF-exempt.
             .formLogin(Customizer.withDefaults())
-            .logout(Customizer.withDefaults());
+            .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(\n                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AntPathRequestMatcher("/api/v1/**")))\n            .logout(Customizer.withDefaults());
         return http.build();
     }
 }
