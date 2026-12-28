@@ -11,17 +11,23 @@
 - [x] Public menu reads and customer order submission/receipt lookup.
 - [x] Staff-user model, server-assigned roles, BCrypt password hashing.
 - [x] Atomic one-time initial Manager setup, loopback-only, session authentication and CSRF.
-- [ ] Pass CI compilation, migration, and PostgreSQL setup/concurrency tests before declaring setup verified.
+- [x] CI compilation and PostgreSQL integration verification.
 
 ## Manager staff administration
 - [x] Manager-only staff listing, creation, role assignment, activation/deactivation.
 - [x] Response DTOs omit password hashes.
 - [x] Prevent self-deactivation/self-demotion and removal/demotion of the last active Manager.
-- [x] Re-check active state and role against PostgreSQL on each staff API request to revoke access after account changes.
-- [ ] Pass PostgreSQL integration tests in CI before declaring this milestone verified.
+- [x] Re-check active state and role against PostgreSQL on each staff API request.
+- [x] PostgreSQL integration tests pass in CI.
+
+## Manager menu administration
+- [x] Manager-only category listing, creation, editing, sort order, and activation/deactivation.
+- [x] Manager-only menu item listing, creation, editing, and availability controls.
+- [x] Validate price precision, required fields, text lengths, and active category assignment.
+- [x] Public menu filters out unavailable items and inactive categories.
+- [ ] Pass CI compilation, Flyway migration, and PostgreSQL integration tests before declaring verified.
 
 ## Next workflows
-- [ ] Manager-protected menu category and item create, update, availability, and ordering operations.
 - [ ] Order lifecycle transitions and kitchen workflow endpoints.
 - [ ] Tables and service-state APIs.
 - [ ] Audit events for security-sensitive Manager actions.
@@ -30,9 +36,9 @@
 
 ## First-run Manager procedure
 1. Installer provisions PostgreSQL and configures JDBC URL, database username/password, backend port, allowed frontend origins, and HTTPS/session settings. No default Manager credentials are shipped.
-2. Keep /api/v1/setup/** blocked at the public reverse proxy. The backend accepts initial setup only from loopback socket peers.
+2. Keep `/api/v1/setup/**` blocked at the public reverse proxy. The backend accepts initial setup only from loopback socket peers.
 3. On the café PC, open the frontend setup page against the local backend. For a remote server, use an SSH local port-forward to the backend's loopback-bound port.
-4. Frontend reads GET /api/v1/setup/status, obtains a CSRF token from GET /api/v1/security/csrf, and submits the owner's chosen username/password to POST /api/v1/setup/manager.
+4. Frontend reads `GET /api/v1/setup/status`, obtains a CSRF token from `GET /api/v1/security/csrf`, and submits the owner's chosen username/password to `POST /api/v1/setup/manager`.
 5. Backend validates the socket peer, CSRF token, input, and setup state; PostgreSQL transaction locking and database constraints prevent concurrent initial Managers.
 6. Owner signs in through normal session login. Setup status becomes false permanently; upgrades/restarts must not reset the setup marker.
 7. For lost credentials, use a separately authenticated recovery process; never reopen initial setup or ship a recovery backdoor.
