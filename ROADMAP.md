@@ -28,10 +28,15 @@
 - [x] PostgreSQL-backed CI and integration tests passed before merge.
 
 ## Staff order and kitchen workflow
-- [ ] Staff/Manager order queue with status filtering and oldest-first ordering.
-- [ ] Enforce valid order transitions and cancellation rules on the server.
-- [ ] Keep public order lookup read-only and customer totals server-calculated.
-- [ ] PostgreSQL integration tests for authorization, status transitions, and queue output.
+- [x] Staff/Manager order queue with status filtering and oldest-first ordering.
+- [x] Enforce valid order transitions and cancellation rules on the server.
+- [x] Keep public order lookup read-only and customer totals server-calculated.
+- [x] PostgreSQL integration tests for authorization, status transitions, and queue output.
+
+## Frontend integration support
+- [x] Credentialed CORS for the configured exact frontend origin.
+- [x] Spring Security CORS processing enabled.
+- [x] Allow the CSRF request header for browser writes.
 
 ## Next workflows
 - [ ] Tables and service-state APIs.
