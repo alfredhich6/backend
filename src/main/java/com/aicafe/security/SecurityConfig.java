@@ -3,6 +3,7 @@ package com.aicafe.security;
 import com.aicafe.staff.StaffUserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.*;
@@ -10,21 +11,24 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 
 @Configuration
 public class SecurityConfig {
     @Bean
-    PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(12); }
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder(12);
+    }
 
     @Bean
     UserDetailsService userDetailsService(StaffUserRepository users) {
         return username -> users.findByUsernameIgnoreCase(username)
-            .filter(u -> u.isActive())
-            .map(u -> User.withUsername(u.getUsername()).password(u.passwordHashForAuthentication())
-                .roles(u.getRole().name()).build())
+            .filter(StaffUser -> StaffUser.isActive())
+            .map(staffUser -> User.withUsername(staffUser.getUsername())
+                .password(staffUser.passwordHashForAuthentication())
+                .roles(staffUser.getRole().name())
+                .build())
             .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
     }
 
@@ -37,7 +41,10 @@ public class SecurityConfig {
             .anyRequest().authenticated())
             // Keep session-backed login and CSRF protection enabled; setup POST is not CSRF-exempt.
             .formLogin(Customizer.withDefaults())
-            .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(\n                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AntPathRequestMatcher("/api/v1/**")))\n            .logout(Customizer.withDefaults());
+            .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
+                new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                new AntPathRequestMatcher("/api/v1/**")))
+            .logout(Customizer.withDefaults());
         return http.build();
     }
 }
