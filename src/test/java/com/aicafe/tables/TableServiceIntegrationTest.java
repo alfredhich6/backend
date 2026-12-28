@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.aicafe.orders.CafeOrder;
+import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.OrderStatus;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -19,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import java.math.BigDecimal;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,10 +42,11 @@ class TableServiceIntegrationTest {
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CafeOrderRepository orders;
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE TABLE cafe_tables, staff_users CASCADE");
+        jdbc.execute("TRUNCATE TABLE cafe_orders, cafe_tables, staff_users CASCADE");
         users.saveAndFlush(new StaffUser("owner", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
         users.saveAndFlush(new StaffUser("barista", encoder.encode("another-strong-password"), StaffRole.STAFF));
     }
@@ -91,6 +96,76 @@ class TableServiceIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"label\":\"Tiny table\",\"seats\":0}"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void staffCanAssignActiveDineInOrderAndOccupiedTableCannotBeReleased() throws Exception {
+        String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Window 1\\",\\"seats\\":2}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
+            .readTree(tableJson).get("id").asText();
+        CafeOrder order = orders.saveAndFlush(new CafeOrder("DINE_IN", "Alex", new BigDecimal("8.50")));
+
+        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.tableId").value(tableId));
+
+        mvc.perform(get("/api/v1/staff/tables").with(user("barista").roles("STAFF")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("OCCUPIED"));
+
+        mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"AVAILABLE\\"}"))
+            .andExpect(status().isConflict());
+
+        CafeOrder stored = orders.findByPublicId(order.getPublicId()).orElseThrow();
+        stored.transitionTo(OrderStatus.ACCEPTED);
+        stored.transitionTo(OrderStatus.PREPARING);
+        stored.transitionTo(OrderStatus.READY);
+        stored.transitionTo(OrderStatus.COMPLETED);
+        orders.saveAndFlush(stored);
+
+        mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"AVAILABLE\\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
+    }
+
+    @Test
+    void nonDineInOrdersCannotBeAssignedToTables() throws Exception {
+        String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Patio\\",\\"seats\\":4}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
+            .readTree(tableJson).get("id").asText();
+        CafeOrder order = orders.saveAndFlush(new CafeOrder("TAKEAWAY", "Sam", new BigDecimal("4.00")));
+
+        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void reservedTablesRejectDineInOrderAssignment() throws Exception {
+        String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Reserved\\",\\"seats\\":2}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
+            .readTree(tableJson).get("id").asText();
+        mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"RESERVED\\"}"))
+            .andExpect(status().isOk());
+        CafeOrder order = orders.saveAndFlush(new CafeOrder("DINE_IN", "Taylor", new BigDecimal("5.00")));
+
+        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+            .andExpect(status().isConflict());
     }
 
     private void create(String label, int seats) throws Exception {
