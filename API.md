@@ -1,12 +1,20 @@
-# API contract (initial)
+# Initial API contract
 Base path: `/api/v1`.
 
+## System
 - `GET /system/status`: service status and timestamp.
-- `GET /menu/categories`: active menu categories in display order.
-- `GET /menu/items`: available items belonging to active categories.
 
-The menu endpoints return empty arrays until a manager securely creates menu data. No fabricated sample data is seeded.
+## Public menu
+- `GET /menu/categories`: active categories ordered by sort order.
+- `GET /menu/items`: available items in active categories. Prices are decimal numbers.
 
-CORS: set `CORS_ALLOWED_ORIGINS` to exact frontend origins separated by commas. Do not use wildcard origins in production.
+## Public orders
+- `POST /orders`: create an order from available menu item IDs. The server resolves item names and prices from the database and calculates the total.
+- `GET /orders/{publicId}`: retrieve a receipt using the opaque UUID returned when the order is created.
 
-Staff login, protected management endpoints, and public order submission are subsequent milestones.
+Order type must be `DINE_IN`, `TAKEAWAY`, or `DELIVERY`. Quantities must be 1–50. The server rejects unavailable menu items and never trusts client-supplied prices.
+
+No menu data is seeded. The menu remains empty until a manager securely adds real menu records. Staff/manager operations are not yet exposed.
+
+## CORS
+Set `CORS_ALLOWED_ORIGINS` to a comma-separated allowlist of exact frontend origins. Do not use `*` in production.
