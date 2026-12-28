@@ -107,7 +107,7 @@ class InitialManagerSetupIntegrationTest {
 
     @Test void setupPostRequiresCsrfToken() throws Exception {
         mvc.perform(post("/api/v1/setup/manager").contentType(MediaType.APPLICATION_JSON)
-            .content("{\\"username\\":\\"owner\\",\\"password\\":\\"correct-horse-battery-1\\"}"))
+            .content("{\"username\":\"owner\",\"password\":\"correct-horse-battery-1\"}"))
             .andExpect(status().isForbidden());
         assertThat(users.existsByRole(StaffRole.MANAGER)).isFalse();
     }
