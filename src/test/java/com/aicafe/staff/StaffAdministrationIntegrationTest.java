@@ -40,6 +40,8 @@ class StaffAdministrationIntegrationTest {
    .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
    .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
   assertThat(users.findById(id).orElseThrow().isActive()).isFalse();
+  mvc.perform(get("/api/v1/staff/users").with(user("barista_1").roles("MANAGER")))
+   .andExpect(status().isForbidden());
  }
  @Test void managerCannotDeactivateOwnAccountOrLastManager() throws Exception {
   StaffUser owner=users.saveAndFlush(new StaffUser("owner",encoder.encode("a-strong-password-123"),StaffRole.MANAGER));
