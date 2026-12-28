@@ -56,11 +56,11 @@ public class OrderWorkflowController {
                 item.getQuantity(), item.getUnitPrice()))
             .toList();
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), items);
+            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(), items);
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status) {}
     public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal total, Instant createdAt, List<OrderItemResponse> items) {}
+                                BigDecimal total, Instant createdAt, Instant updatedAt, List<OrderItemResponse> items) {}
 }

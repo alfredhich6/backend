@@ -78,7 +78,8 @@ class OrderWorkflowIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
 
         update(path, "ACCEPTED").andExpect(status().isOk())
-            .andExpect(jsonPath("$.status").value("ACCEPTED"));
+            .andExpect(jsonPath("$.status").value("ACCEPTED"))
+            .andExpect(jsonPath("$.updatedAt").isNotEmpty());
         update(path, "PREPARING").andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("PREPARING"));
         update(path, "READY").andExpect(status().isOk())
@@ -87,7 +88,8 @@ class OrderWorkflowIntegrationTest {
             .andExpect(jsonPath("$.status").value("COMPLETED"));
 
         mvc.perform(get("/api/v1/orders/" + order.getPublicId()))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.updatedAt").isNotEmpty());
     }
 
     @Test

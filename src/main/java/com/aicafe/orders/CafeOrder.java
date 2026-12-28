@@ -17,6 +17,7 @@ public class CafeOrder {
     @Column(name = "customer_name", length = 100) private String customerName;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
+    @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -29,6 +30,7 @@ public class CafeOrder {
         this.customerName = customer;
         this.total = total;
         this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
 
     public void addItem(CafeOrderItem item) {
@@ -42,6 +44,7 @@ public class CafeOrder {
             throw new IllegalStateException("Order cannot move from " + current + " to " + next);
         }
         status = next.name();
+        updatedAt = Instant.now();
     }
 
     public UUID getPublicId() { return publicId; }
@@ -50,5 +53,6 @@ public class CafeOrder {
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public List<CafeOrderItem> getItems() { return items; }
 }
