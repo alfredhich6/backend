@@ -101,7 +101,9 @@ class TableServiceIntegrationTest {
     @Test
     void staffCanAssignActiveDineInOrderAndOccupiedTableCannotBeReleased() throws Exception {
         String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Window 1\\",\\"seats\\":2}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"label":"Window 1","seats":2}
+                    """))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
             .readTree(tableJson).get("id").asText();
@@ -109,7 +111,9 @@ class TableServiceIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"tableId":"%s"}
+                    """.formatted(tableId)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.tableId").value(tableId));
 
@@ -118,7 +122,9 @@ class TableServiceIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"AVAILABLE\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"status":"AVAILABLE"}
+                    """))
             .andExpect(status().isConflict());
 
         CafeOrder stored = orders.findByPublicId(order.getPublicId()).orElseThrow();
@@ -130,14 +136,18 @@ class TableServiceIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"AVAILABLE\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"status":"AVAILABLE"}
+                    """))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"));
     }
 
     @Test
     void nonDineInOrdersCannotBeAssignedToTables() throws Exception {
         String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Patio\\",\\"seats\\":4}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"label":"Patio","seats":4}
+                    """))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
             .readTree(tableJson).get("id").asText();
@@ -145,26 +155,34 @@ class TableServiceIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"tableId":"%s"}
+                    """.formatted(tableId)))
             .andExpect(status().isConflict());
     }
 
     @Test
     void reservedTablesRejectDineInOrderAssignment() throws Exception {
         String tableJson = mvc.perform(post("/api/v1/staff/tables").with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"label\\":\\"Reserved\\",\\"seats\\":2}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"label":"Reserved","seats":2}
+                    """))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String tableId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
             .readTree(tableJson).get("id").asText();
         mvc.perform(patch("/api/v1/staff/tables/" + tableId + "/status")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"RESERVED\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"status":"RESERVED"}
+                    """))
             .andExpect(status().isOk());
         CafeOrder order = orders.saveAndFlush(new CafeOrder("DINE_IN", "Taylor", new BigDecimal("5.00")));
 
         mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/table")
                 .with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"tableId\\":\\"" + tableId + "\\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    {"tableId":"%s"}
+                    """.formatted(tableId)))
             .andExpect(status().isConflict());
     }
 
