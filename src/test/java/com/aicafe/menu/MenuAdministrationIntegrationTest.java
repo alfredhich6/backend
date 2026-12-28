@@ -74,6 +74,16 @@ class MenuAdministrationIntegrationTest {
         String itemId = com.fasterxml.jackson.databind.json.JsonMapper.builder().build()
             .readTree(item).get("id").asText();
 
+        mvc.perform(put("/api/v1/staff/menu/categories/" + categoryId).with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"name\\":\\"Espresso\\",\\"sortOrder\\":11,\\"active\\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Espresso"));
+
+        mvc.perform(put("/api/v1/staff/menu/items/" + itemId).with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"categoryId\\":\\"" + categoryId + "\\",\\"name\\":\\"Cappuccino\\",\\"description\\":\\"Espresso with steamed milk\\",\\"price\\":4.00,\\"available\\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Cappuccino"));
+
         mvc.perform(patch("/api/v1/staff/menu/items/" + itemId + "/availability")
                 .with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"available\":false}"))
