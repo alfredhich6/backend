@@ -1,23 +1,26 @@
 # Backend status
 
-## Current milestone: Manager staff administration
-- First-run setup creates the initial Manager exactly once, using a PostgreSQL transaction lock and durable setup marker; setup accepts loopback socket peers only.
-- Session-backed Spring Security form login and CSRF protection remain enabled. Passwords are BCrypt-hashed; hashes are never returned.
-- Manager-only staff APIs list accounts, create STAFF/MANAGER accounts, change roles, and activate/deactivate accounts.
-- The API returns safe account DTOs without password hashes. Usernames are normalized and case-insensitive uniqueness is enforced by PostgreSQL.
-- Self-deactivation, self-demotion, and removal/demotion of the last active Manager are rejected.
-- Staff API authorization re-checks the current database active flag and role on every request, so an already-authenticated session does not retain Manager access after demotion or deactivation.
-- Public menu and customer order routes remain public.
+## Completed
+- Spring Boot API foundation, PostgreSQL configuration, and Flyway schema.
+- Public menu reads and customer order submission/receipt lookup.
+- One-time loopback-only first Manager setup, session authentication, CSRF, and BCrypt password hashing.
+- Manager staff-account APIs: list, create, role change, activation/deactivation; safe DTOs omit password hashes.
+- Manager staff protections: prevent self-lockout and removal of the last active Manager; re-check the live database role and active state on each staff API request.
 
-## Verification
-- GitHub Actions Maven verification must pass against PostgreSQL before this milestone is considered verified.
-- The first PR CI attempt failed at Java compilation because of escaped newline characters in SecurityConfig.java. That formatting issue has been corrected; the latest commit adds a regression test for immediate access revocation. Await the new CI run before calling this complete.
+## Current milestone: Manager menu management
+- Added Manager-only category list/create/update APIs, including sort order and active/inactive state.
+- Added Manager-only menu item list/create/update/availability APIs.
+- Validates names, descriptions, prices, and category assignment; refuses to create or move items into inactive categories.
+- Public menu continues to expose only active categories and available items.
+- Existing records are hidden/deactivated rather than hard-deleted.
+- PostgreSQL integration tests cover role restrictions, menu CRUD, invalid prices, inactive categories, and public-menu filtering.
+- Do not mark complete until GitHub Actions Maven verification passes.
 
 ## Known deployment constraint
-When running behind a reverse proxy, the proxy must not publish /api/v1/setup/**. Perform first-run setup through an SSH local port-forward directly to the application. Forwarded IP headers are deliberately not trusted for setup.
+When running behind a reverse proxy, do not publish `/api/v1/setup/**`. Perform first-run setup through an SSH local port-forward directly to the application. Forwarded IP headers are not trusted for setup.
 
 ## Next
-1. Pass CI compilation, Flyway migration, and PostgreSQL integration tests for staff administration.
-2. Add Manager-protected menu category and item management APIs.
-3. Add order lifecycle transitions and kitchen workflow APIs.
-4. Add tables/service state, audit events, and API contract tests for the real frontend workflows.
+1. Pass CI compilation, Flyway migration, and PostgreSQL integration tests for menu administration.
+2. Add order lifecycle transitions and kitchen workflow APIs.
+3. Add tables/service state and audit events for Manager actions.
+4. Add API contract and end-to-end tests for real frontend workflows.
