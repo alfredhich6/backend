@@ -20,7 +20,7 @@ public class SecurityConfig {
     UserDetailsService userDetailsService(StaffUserRepository users) {
         return username -> users.findByUsernameIgnoreCase(username)
             .filter(u -> u.isActive())
-            .map(u -> User.withUsername(u.getUsername()).password(u.getPasswordHash())
+            .map(u -> User.withUsername(u.getUsername()).password(u.passwordHashForAuthentication())
                 .roles(u.getRole().name()).build())
             .orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
     }
