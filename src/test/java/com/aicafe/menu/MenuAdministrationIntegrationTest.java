@@ -108,6 +108,6 @@ class MenuAdministrationIntegrationTest {
 
         mvc.perform(get("/api/v1/menu/items")).andExpect(status().isOk())
             .andExpect(jsonPath("$[0].name").value("Green Tea"))
-            .andExpect(jsonPath("$[1]").doesNotExist());
+            .andExpect(jsonPath("$.length()").value(1));
     }
 }
