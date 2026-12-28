@@ -3,7 +3,6 @@ package com.aicafe.system;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
 import com.aicafe.orders.OrderStatus;
-import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
 import java.math.BigDecimal;
@@ -40,10 +39,10 @@ public class DashboardController {
         BigDecimal completedSalesToday = orders.completedSalesBetween(dayStart, dayEnd);
         Map<String, Long> tableCounts = new java.util.LinkedHashMap<>();
         for (CafeTableStatus status : CafeTableStatus.values()) tableCounts.put(status.name(), tables.countByStatus(status));
-        int totalSeats = 0;
-        int occupiedSeats = 0;
+        long totalSeats = 0;
+        long occupiedSeats = 0;
         for (CafeTableStatus status : CafeTableStatus.values()) {
-            int seats = tables.seatsByStatus(status);
+            long seats = tables.seatsByStatus(status);
             totalSeats += seats;
             if (status == CafeTableStatus.OCCUPIED) occupiedSeats = seats;
         }
@@ -63,7 +62,7 @@ public class DashboardController {
     public record DashboardResponse(Instant generatedAt, long ordersToday,
         BigDecimal completedSalesToday, long activeOrders, long allTimeOrders,
         Map<String, Long> ordersByStatus, Map<String, Long> tablesByStatus,
-        long totalTables, int totalSeats, int occupiedSeats, List<RecentOrder> recentOrders) {}
+        long totalTables, long totalSeats, long occupiedSeats, List<RecentOrder> recentOrders) {}
     public record RecentOrder(String id, String status, String orderType,
         String customerName, BigDecimal total, Instant createdAt) {}
 }
