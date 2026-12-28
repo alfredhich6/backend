@@ -20,7 +20,7 @@ Spring Security form login uses the HTTP session. The default login endpoint is 
 - `POST /orders`
 - `GET /orders/{publicId}`
 
-Public menu and customer order routes remain permitted. Requests under `/staff/**` require the Manager role. No staff-management controller is exposed yet.
+Public menu and customer order routes remain permitted. Requests under `/staff/**` require an active Manager account; the current database role and active flag are re-checked on each request so existing sessions lose access immediately after deactivation or demotion.
 
 ## Deployment
 Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
