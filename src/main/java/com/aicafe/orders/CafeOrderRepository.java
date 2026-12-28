@@ -1,11 +1,21 @@
 package com.aicafe.orders;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     Optional<CafeOrder> findByPublicId(UUID publicId);
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
+    List<CafeOrder> findTop6ByOrderByCreatedAtDesc();
+    long countByStatus(String status);
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant start, Instant end);
+
+    @Query("select coalesce(sum(o.total), 0) from CafeOrder o where o.status = 'COMPLETED' and o.createdAt >= :start and o.createdAt < :end")
+    BigDecimal completedSalesBetween(@Param("start") Instant start, @Param("end") Instant end);
 }
