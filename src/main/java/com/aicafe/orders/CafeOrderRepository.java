@@ -14,6 +14,7 @@ public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
     List<CafeOrder> findTop6ByOrderByCreatedAtDesc();
     long countByStatus(String status);
+    boolean existsByTableIdAndStatusIn(UUID tableId, List<String> statuses);
     long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant start, Instant end);
 
     @Query("select coalesce(sum(o.total), 0) from CafeOrder o where o.status = 'COMPLETED' and o.createdAt >= :start and o.createdAt < :end")
