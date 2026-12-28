@@ -21,7 +21,7 @@ public class StaffUser {
     }
     public UUID getId() { return id; }
     public String getUsername() { return username; }
-    public String getPasswordHash() { return passwordHash; }
+    public String passwordHashForAuthentication() { return passwordHash; }
     public StaffRole getRole() { return role; }
     public boolean isActive() { return active; }
 }
