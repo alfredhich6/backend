@@ -32,3 +32,11 @@ Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema
 - Set `CORS_ALLOWED_ORIGINS` only to exact browser origins that genuinely need cross-origin access. Prefer serving the UI and API on the same origin so the session cookie and CSRF token work without cross-origin credentials.
 - No setup-code secret is required. The initial Manager POST must reach the backend over a loopback connection (127.0.0.1 or ::1). If the installer uses a local reverse proxy, keep that proxy bound to the local machine and never publish the setup route externally.
 - After installation, the UI should GET `/setup/status`, GET `/security/csrf`, then POST `/setup/manager` with the returned CSRF header. Do not write the submitted password to installer logs.
+
+
+## Manager staff administration
+All routes below require an authenticated session with the server-assigned MANAGER role and a valid CSRF token for state-changing requests.
+- `GET /staff/users` — list staff account ID, username, role, active state, and creation time. Never returns password hashes.
+- `POST /staff/users` — create an account. Body: `{"username":"barista","password":"at-least-12-characters","role":"STAFF"}`. The role must be MANAGER or STAFF; username uniqueness is case-insensitive.
+- `PATCH /staff/users/{id}/active` — body `{"active":true|false}`; managers cannot deactivate their own account or deactivate the last active Manager.
+- `PATCH /staff/users/{id}/role` — body `{"role":"MANAGER"|"STAFF"}`; the last active Manager cannot be demoted, and a Manager cannot demote their own account.
