@@ -3,7 +3,7 @@
 ## Current milestone: first-run Manager setup and session security
 - Added a staff-user model with server-owned MANAGER / STAFF roles.
 - Added first-run setup status and initial Manager creation endpoints.
-- Setup uses a PostgreSQL transaction-scoped advisory lock plus a partial unique index, so concurrent app instances cannot create multiple Managers.
+- Setup uses a PostgreSQL transaction-scoped advisory lock plus a partial unique index, so concurrent app instances cannot create multiple Managers. A durable singleton setup marker permanently prevents setup from being repeated even if the Manager row is later removed.
 - Setup accepts loopback socket peers only; forwarded IP headers are disabled and not trusted.
 - Passwords are BCrypt-hashed (work factor 12); raw passwords and hashes are never returned.
 - Session-backed Spring Security form login and CSRF protection remain enabled.
