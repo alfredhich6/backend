@@ -2,6 +2,7 @@ package com.aicafe.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -67,6 +68,7 @@ class InitialManagerSetupIntegrationTest {
     @Test void rejectsNonLocalRequests() throws Exception {
         mvc.perform(post("/api/v1/setup/manager").with(csrf())
             .with(req -> { req.setRemoteAddr("192.0.2.10"); return req; })
+            .header("X-Forwarded-For", "127.0.0.1").header("Forwarded", "for=127.0.0.1")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"username\":\"owner\",\"password\":\"correct-horse-battery-1\"}"))
             .andExpect(status().isForbidden());
@@ -97,6 +99,14 @@ class InitialManagerSetupIntegrationTest {
             assertThat(users.count()).isEqualTo(1);
             assertThat(users.existsByRole(StaffRole.MANAGER)).isTrue();
         } finally { pool.shutdownNow(); }
+    }
+
+    @Test void staffManagementRoutesRequireManagerRole() throws Exception {
+        mvc.perform(get("/api/v1/staff/security-check").with(user("barista").roles("STAFF")))
+            .andExpect(status().isForbidden());
+        // The route is authorized for a Manager; the test path has no controller and therefore returns 404.
+        mvc.perform(get("/api/v1/staff/security-check").with(user("owner").roles("MANAGER")))
+            .andExpect(status().isNotFound());
     }
 
     @Test void invalidInputIsRejected() throws Exception {
