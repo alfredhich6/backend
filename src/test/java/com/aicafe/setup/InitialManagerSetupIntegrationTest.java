@@ -122,6 +122,28 @@ class InitialManagerSetupIntegrationTest {
         assertThat(users.existsByRole(StaffRole.MANAGER)).isFalse();
     }
 
+    @Test void corsHeadersArePresentOnPublicAndUnauthorizedApiResponses() throws Exception {
+        mvc.perform(get("/api/v1/menu/categories").header("Origin", "http://localhost:5173"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+            .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+
+        mvc.perform(get("/api/v1/staff/orders").header("Origin", "http://localhost:5173"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+            .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
+    @Test void corsPreflightAllowsSessionAndCsrfHeaders() throws Exception {
+        mvc.perform(options("/api/v1/staff/orders")
+            .header("Origin", "http://localhost:5173")
+            .header("Access-Control-Request-Method", "PATCH")
+            .header("Access-Control-Request-Headers", "content-type,x-csrf-token"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+            .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+    }
+
     @Test void publicMenuReadRemainsUnauthenticated() throws Exception {
         mvc.perform(get("/api/v1/menu/categories")).andExpect(status().isOk());
     }
