@@ -36,7 +36,7 @@ public class DashboardController {
         Map<String, Long> orderCounts = new java.util.LinkedHashMap<>();
         for (OrderStatus status : OrderStatus.values()) orderCounts.put(status.name(), orders.countByStatus(status.name()));
         long ordersToday = orders.countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(dayStart, dayEnd);
-        BigDecimal completedSalesToday = orders.completedSalesBetween(dayStart, dayEnd);
+        BigDecimal completedOrderValueToday = orders.completedSalesBetween(dayStart, dayEnd);
         Map<String, Long> tableCounts = new java.util.LinkedHashMap<>();
         for (CafeTableStatus status : CafeTableStatus.values()) tableCounts.put(status.name(), tables.countByStatus(status));
         long totalSeats = 0;
@@ -54,13 +54,13 @@ public class DashboardController {
             .map(order -> new RecentOrder(order.getPublicId().toString(), order.getStatus(),
                 order.getOrderType(), order.getCustomerName(), order.getTotal(), order.getCreatedAt()))
             .toList();
-        return new DashboardResponse(now, ordersToday, completedSalesToday,
+        return new DashboardResponse(now, ordersToday, completedOrderValueToday,
             activeOrders, orders.count(), orderCounts, tableCounts, tables.count(),
             totalSeats, occupiedSeats, recent);
     }
 
     public record DashboardResponse(Instant generatedAt, long ordersToday,
-        BigDecimal completedSalesToday, long activeOrders, long allTimeOrders,
+        BigDecimal completedOrderValueToday, long activeOrders, long allTimeOrders,
         Map<String, Long> ordersByStatus, Map<String, Long> tablesByStatus,
         long totalTables, long totalSeats, long occupiedSeats, List<RecentOrder> recentOrders) {}
     public record RecentOrder(String id, String status, String orderType,
