@@ -74,7 +74,7 @@ class DashboardIntegrationTest {
         mvc.perform(get("/api/v1/staff/dashboard").with(user("barista").roles("STAFF")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.ordersToday").value(2))
-            .andExpect(jsonPath("$.completedSalesToday").value(3.50))
+            .andExpect(jsonPath("$.completedOrderValueToday").value(3.50))
             .andExpect(jsonPath("$.activeOrders").value(1))
             .andExpect(jsonPath("$.ordersByStatus.COMPLETED").value(1))
             .andExpect(jsonPath("$.ordersByStatus.RECEIVED").value(1))
