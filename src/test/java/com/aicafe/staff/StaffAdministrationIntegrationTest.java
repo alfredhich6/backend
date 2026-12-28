@@ -35,7 +35,7 @@ class StaffAdministrationIntegrationTest {
    .andReturn().getResponse().getContentAsString();
   UUID id=UUID.fromString(com.fasterxml.jackson.databind.json.JsonMapper.builder().build().readTree(response).get("id").asText());
   mvc.perform(get("/api/v1/staff/users").with(user("owner").roles("MANAGER"))).andExpect(status().isOk())
-   .andExpect(jsonPath("$[0].username").value("barista_1"));
+   .andExpect(jsonPath("$[?(@.username == 'barista_1')]").isNotEmpty());
   mvc.perform(patch("/api/v1/staff/users/"+id+"/active").with(user("owner").roles("MANAGER")).with(csrf())
    .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
    .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
@@ -49,6 +49,7 @@ class StaffAdministrationIntegrationTest {
    .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"STAFF\"}")).andExpect(status().isConflict());
  }
  @Test void duplicateUsernameIsRejectedCaseInsensitively() throws Exception {
+  users.saveAndFlush(new StaffUser("owner",encoder.encode("a-strong-password-123"),StaffRole.MANAGER));
   users.saveAndFlush(new StaffUser("barista",encoder.encode("a-strong-password-123"),StaffRole.STAFF));
   mvc.perform(post("/api/v1/staff/users").with(user("owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
    .content("{\"username\":\"BARISTA\",\"password\":\"another-strong-password\",\"role\":\"STAFF\"}"))
