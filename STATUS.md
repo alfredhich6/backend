@@ -13,7 +13,7 @@
 ## Deployment constraint
 Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be performed from loopback or through an SSH local port-forward. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin; `application.yml` maps it to `app.cors.allowed-origins`. Never use a wildcard with credentials.
 
-## Next
+- Staff operations dashboard (`GET /api/v1/staff/dashboard`) provides UTC-day order totals, completed sales, active queue, status breakdown, table/seat occupancy, and recent orders for active STAFF/MANAGER sessions.\n\n## Next
 1. Verify the merged frontend Tables workflow in a real browser against the deployed API.
 2. Add audit events for security-sensitive Manager actions.
 3. Add API contract and end-to-end tests for real frontend workflows.
