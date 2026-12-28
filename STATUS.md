@@ -1,20 +1,22 @@
 # Backend status
 
-## Current milestone: public API foundation committed
-- Java 21 / Spring Boot 3.5 Maven application.
-- PostgreSQL configuration and Flyway schema migration.
-- System status endpoint and configurable CORS allowlist.
-- Public menu category and item read endpoints.
-- Customer order creation and public receipt lookup. Prices are calculated server-side from database menu records; client prices are not accepted.
-- No sample menu, staff, sales, or order data is seeded.
-- Staff and manager write operations are intentionally unavailable until authentication and role authorization are implemented.
+## Current milestone: first-run Manager setup and session security
+- Added a staff-user model with server-owned MANAGER / STAFF roles.
+- Added first-run setup status and initial Manager creation endpoints.
+- Setup uses a PostgreSQL transaction-scoped advisory lock plus a partial unique index, so concurrent app instances cannot create multiple Managers.
+- Setup accepts loopback socket peers only; forwarded IP headers are disabled and not trusted.
+- Passwords are BCrypt-hashed (work factor 12); raw passwords and hashes are never returned.
+- Session-backed Spring Security form login and CSRF protection remain enabled.
+- Public menu and customer order routes remain public. `/api/v1/staff/**` is Manager-only.
 
 ## Verification
-GitHub Actions runs Maven verification on pushes and pull requests. The workflow result must be checked before treating the code as verified.
+The PostgreSQL integration tests use Testcontainers. Do not describe this feature as verified until the GitHub Actions Maven verification job passes.
+
+## Known deployment constraint
+When running behind a reverse proxy, the proxy must not publish `/api/v1/setup/**`. Perform first-run setup through an SSH local port-forward directly to the application. Forwarded headers are deliberately disabled for this purpose.
 
 ## Next
-1. Confirm CI compilation and tests.
-2. Add staff authentication and role-based authorization.
+1. Confirm CI compilation, PostgreSQL migration, and integration tests.
+2. Add authenticated staff-management endpoints.
 3. Add protected menu management and order lifecycle endpoints.
-4. Add kitchen, tables, team, and reporting APIs based on the real frontend workflows.
-5. Connect frontend after backend deployment.
+4. Add kitchen, tables, team, and reporting APIs based on the actual frontend workflows.
