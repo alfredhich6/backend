@@ -8,7 +8,7 @@ import java.util.UUID;
 @Table(name = "menu_items")
 public class MenuItem {
     @Id @GeneratedValue private UUID id;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "category_id", nullable = false) private MenuCategory category;
     @Column(nullable = false, length = 120) private String name;
     @Column(length = 1000) private String description;
