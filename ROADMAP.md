@@ -25,10 +25,15 @@
 - [x] Manager-only menu item listing, creation, editing, and availability controls.
 - [x] Validate price precision, required fields, text lengths, and active category assignment.
 - [x] Public menu filters out unavailable items and inactive categories.
-- [ ] Pass CI compilation, Flyway migration, and PostgreSQL integration tests before declaring verified.
+- [x] PostgreSQL-backed CI and integration tests passed before merge.
+
+## Staff order and kitchen workflow
+- [ ] Staff/Manager order queue with status filtering and oldest-first ordering.
+- [ ] Enforce valid order transitions and cancellation rules on the server.
+- [ ] Keep public order lookup read-only and customer totals server-calculated.
+- [ ] PostgreSQL integration tests for authorization, status transitions, and queue output.
 
 ## Next workflows
-- [ ] Order lifecycle transitions and kitchen workflow endpoints.
 - [ ] Tables and service-state APIs.
 - [ ] Audit events for security-sensitive Manager actions.
 - [ ] API contract and end-to-end tests for real frontend workflows.
