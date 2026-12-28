@@ -23,3 +23,11 @@ Public menu and customer order routes remain permitted. Requests under `/staff/*
 
 ## Deployment
 Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
+
+## Windows installer configuration
+- Install/use a Java 21 runtime.
+- Provide `DATABASE_URL` as a JDBC PostgreSQL URL, plus `DATABASE_USERNAME` and `DATABASE_PASSWORD`. The installer must keep the password in the OS-protected application configuration, not in source files or logs.
+- Optionally set `PORT` (defaults to 8080).
+- Set `CORS_ALLOWED_ORIGINS` only to exact browser origins that genuinely need cross-origin access. Prefer serving the UI and API on the same origin so the session cookie and CSRF token work without cross-origin credentials.
+- No setup-code secret is required. The initial Manager POST must reach the backend over a loopback connection (127.0.0.1 or ::1). If the installer uses a local reverse proxy, keep that proxy bound to the local machine and never publish the setup route externally.
+- After installation, the UI should GET `/setup/status`, GET `/security/csrf`, then POST `/setup/manager` with the returned CSRF header. Do not write the submitted password to installer logs.
