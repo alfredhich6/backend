@@ -7,7 +7,7 @@ import java.util.UUID;
 @Table(name = "menu_categories")
 public class MenuCategory {
     @Id @GeneratedValue private UUID id;
-    @Column(nullable = false, unique = true, length = 80) private String name;
+    @Column(nullable = false, length = 80) private String name;
     @Column(name = "sort_order", nullable = false) private int sortOrder;
     @Column(nullable = false) private boolean active = true;
 
