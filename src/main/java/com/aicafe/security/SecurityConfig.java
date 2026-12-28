@@ -37,7 +37,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users) throws Exception {
-        http.authorizeHttpRequests(auth -> auth
+        http.cors(Customizer.withDefaults())
+            .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/v1/system/status", "/api/v1/menu/**", "/api/v1/orders/**",
                 "/api/v1/setup/status", "/api/v1/setup/manager", "/api/v1/security/csrf").permitAll()
             // Order operations are available to active STAFF and MANAGER accounts. Check the

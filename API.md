@@ -48,7 +48,7 @@ These endpoints require an active STAFF or MANAGER account. The server re-checks
 - Public receipt lookup remains read-only. Customers cannot change order status.
 
 ## Deployment
-Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
+Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. The API allows credentialed browser sessions and the `X-CSRF-TOKEN` header for authenticated frontend writes; never use a wildcard origin with credentials. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
 
 ## Windows installer configuration
 - Install/use a Java 21 runtime.
