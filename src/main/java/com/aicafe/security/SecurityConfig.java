@@ -40,8 +40,18 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/v1/system/status", "/api/v1/menu/**", "/api/v1/orders/**",
                 "/api/v1/setup/status", "/api/v1/setup/manager", "/api/v1/security/csrf").permitAll()
-            // Re-check the current database role and active flag on every staff request. A session
-            // must not retain Manager access after its account is demoted or deactivated.
+            // Order operations are available to active STAFF and MANAGER accounts. Check the
+            // database on every request so an old session cannot retain access after deactivation.
+            .requestMatchers("/api/v1/staff/orders", "/api/v1/staff/orders/**").access((authentication, context) -> {
+                Authentication current = authentication.get();
+                boolean staff = current != null && current.isAuthenticated()
+                    && users.findByUsernameIgnoreCase(current.getName())
+                        .filter(user -> user.isActive()
+                            && (user.getRole() == StaffRole.STAFF || user.getRole() == StaffRole.MANAGER))
+                        .isPresent();
+                return new AuthorizationDecision(staff);
+            })
+            // All remaining staff endpoints are Manager-only, with live role/active checks.
             .requestMatchers("/api/v1/staff/**").access((authentication, context) -> {
                 Authentication current = authentication.get();
                 boolean manager = current != null && current.isAuthenticated()
@@ -51,7 +61,6 @@ public class SecurityConfig {
                 return new AuthorizationDecision(manager);
             })
             .anyRequest().authenticated())
-            // Keep session-backed login and CSRF protection enabled; setup POST is not CSRF-exempt.
             .formLogin(Customizer.withDefaults())
             .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
