@@ -8,9 +8,8 @@ CREATE TABLE staff_users (
     CONSTRAINT ck_staff_users_role CHECK (role IN ('MANAGER', 'STAFF'))
 );
 CREATE UNIQUE INDEX uq_staff_users_username_ci ON staff_users (LOWER(username));
-CREATE UNIQUE INDEX uq_staff_users_single_manager ON staff_users (role) WHERE role = 'MANAGER';
 
--- Durable setup marker prevents re-running first setup even if the Manager account is later removed.
+-- Singleton durable setup marker prevents re-running first setup even if the initial Manager account is later removed; it does not prevent additional Managers being created later by authorized staff administration.
 CREATE TABLE cafe_setup_state (
     id SMALLINT PRIMARY KEY CHECK (id = 1),
     manager_setup_completed_at TIMESTAMPTZ NOT NULL
