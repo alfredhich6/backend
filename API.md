@@ -39,7 +39,10 @@ All routes below require an active Manager session and CSRF protection for write
 - `PATCH /staff/menu/items/{id}/availability` — body: `{"available":false}`.
 - Names and descriptions are length-limited; prices must be non-negative with at most two decimal places. Items can only be assigned to active categories. An inactive category or unavailable item is omitted from the public menu. Existing records are deactivated/hidden rather than hard-deleted.
 
-## Staff operations dashboard\n- `GET /staff/dashboard` — active STAFF and MANAGER sessions only. Returns server-generated UTC-day order count, completed sales total, active and all-time order counts, counts by every order status, table counts by status, total/occupied seats, and the six most recent orders. Values are calculated with database aggregates and a bounded recent-order query. Sales include completed orders only; no estimates or payment claims are made. `generatedAt` is the server snapshot time.\n\n## Staff order and kitchen workflow
+## Staff operations dashboard
+- `GET /staff/dashboard` — active STAFF and MANAGER sessions only. Returns server-generated UTC-day order count, completed sales total, active and all-time order counts, counts by every order status, table counts by status, total/occupied seats, and the six most recent orders. Values are calculated with database aggregates and a bounded recent-order query. Sales include completed orders only; no estimates or payment claims are made. `generatedAt` is the server snapshot time.
+
+## Staff order and kitchen workflow
 These endpoints require an active STAFF or MANAGER account. The server re-checks the current database role and active state on every request. Writes require a valid CSRF token.
 - `GET /staff/orders` — list orders oldest first, including line-item snapshots and current status.
 - `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status.
