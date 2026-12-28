@@ -76,6 +76,16 @@ public class SecurityConfig {
                         .isPresent();
                 return new AuthorizationDecision(staff);
             })
+            // Dashboard metrics are available to active STAFF and MANAGER accounts.
+            .requestMatchers("/api/v1/staff/dashboard").access((authentication, context) -> {
+                Authentication current = authentication.get();
+                boolean staff = current != null && current.isAuthenticated()
+                    && users.findByUsernameIgnoreCase(current.getName())
+                        .filter(user -> user.isActive()
+                            && (user.getRole() == StaffRole.STAFF || user.getRole() == StaffRole.MANAGER))
+                        .isPresent();
+                return new AuthorizationDecision(staff);
+            })
             // Floor operations are available to active STAFF and MANAGER accounts.
             .requestMatchers("/api/v1/staff/tables", "/api/v1/staff/tables/**").access((authentication, context) -> {
                 Authentication current = authentication.get();
