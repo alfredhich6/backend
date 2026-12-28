@@ -17,10 +17,8 @@ Spring Security form login uses the HTTP session. The default login endpoint is 
 - `GET /system/status`
 - `GET /menu/categories` — active categories only, ordered by sort order and name.
 - `GET /menu/items` — available items in active categories only.
-- `POST /orders`
-- `GET /orders/{publicId}`
-
-Public menu and customer order routes remain permitted. Requests under `/staff/**` require an active Manager account; the current database role and active flag are re-checked on each request so existing sessions lose access immediately after deactivation or demotion.
+- `POST /orders` — submit a customer order; the server calculates the total from current menu prices.
+- `GET /orders/{publicId}` — public receipt and current order status.
 
 ## Manager staff administration
 All routes below require an authenticated session with the server-assigned MANAGER role and a valid CSRF token for state-changing requests.
@@ -40,6 +38,14 @@ All routes below require an active Manager session and CSRF protection for write
 - `PUT /staff/menu/items/{id}` — replace the editable item fields using the same body.
 - `PATCH /staff/menu/items/{id}/availability` — body: `{"available":false}`.
 - Names and descriptions are length-limited; prices must be non-negative with at most two decimal places. Items can only be assigned to active categories. An inactive category or unavailable item is omitted from the public menu. Existing records are deactivated/hidden rather than hard-deleted.
+
+## Staff order and kitchen workflow
+These endpoints require an active STAFF or MANAGER account. The server re-checks the current database role and active state on every request. Writes require a valid CSRF token.
+- `GET /staff/orders` — list orders oldest first, including line-item snapshots and current status.
+- `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status.
+- `PATCH /staff/orders/{publicId}/status` — change status. Body: `{"status":"ACCEPTED"}`.
+- Allowed transitions are `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions return HTTP 409; an unknown order returns 404.
+- Public receipt lookup remains read-only. Customers cannot change order status.
 
 ## Deployment
 Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
