@@ -16,7 +16,7 @@ public class CafeOrder {
     @Column(name = "order_type", nullable = false, length = 40) private String orderType;
     @Column(name = "customer_name", length = 100) private String customerName;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
-    @Column(name = "created_at", nullable = false) private Instant createdAt;
+    @Column(name = "created_at", nullable = false) private Instant createdAt;\n    @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -28,7 +28,7 @@ public class CafeOrder {
         this.orderType = type;
         this.customerName = customer;
         this.total = total;
-        this.createdAt = Instant.now();
+        this.createdAt = Instant.now();\n        this.updatedAt = this.createdAt;
     }
 
     public void addItem(CafeOrderItem item) {
@@ -41,7 +41,7 @@ public class CafeOrder {
         if (!current.canTransitionTo(next)) {
             throw new IllegalStateException("Order cannot move from " + current + " to " + next);
         }
-        status = next.name();
+        status = next.name();\n        updatedAt = Instant.now();
     }
 
     public UUID getPublicId() { return publicId; }
@@ -49,6 +49,6 @@ public class CafeOrder {
     public String getOrderType() { return orderType; }
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
-    public Instant getCreatedAt() { return createdAt; }
+    public Instant getCreatedAt() { return createdAt; }\n    public Instant getUpdatedAt() { return updatedAt; }
     public List<CafeOrderItem> getItems() { return items; }
 }
