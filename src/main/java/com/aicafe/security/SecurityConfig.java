@@ -5,6 +5,7 @@ import com.aicafe.staff.StaffUserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -67,6 +68,16 @@ public class SecurityConfig {
             // Order operations are available to active STAFF and MANAGER accounts. Check the
             // database on every request so an old session cannot retain access after deactivation.
             .requestMatchers("/api/v1/staff/orders", "/api/v1/staff/orders/**").access((authentication, context) -> {
+                Authentication current = authentication.get();
+                boolean staff = current != null && current.isAuthenticated()
+                    && users.findByUsernameIgnoreCase(current.getName())
+                        .filter(user -> user.isActive()
+                            && (user.getRole() == StaffRole.STAFF || user.getRole() == StaffRole.MANAGER))
+                        .isPresent();
+                return new AuthorizationDecision(staff);
+            })
+            // Floor operations are available to active STAFF and MANAGER accounts.
+            .requestMatchers("/api/v1/staff/tables", "/api/v1/staff/tables/**").access((authentication, context) -> {
                 Authentication current = authentication.get();
                 boolean staff = current != null && current.isAuthenticated()
                     && users.findByUsernameIgnoreCase(current.getName())
