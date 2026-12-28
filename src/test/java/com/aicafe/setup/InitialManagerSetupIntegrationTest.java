@@ -105,6 +105,17 @@ class InitialManagerSetupIntegrationTest {
             .andExpect(status().isNotFound());
     }
 
+    @Test void setupPostRequiresCsrfToken() throws Exception {
+        mvc.perform(post("/api/v1/setup/manager").contentType(MediaType.APPLICATION_JSON)
+            .content("{\\"username\\":\\"owner\\",\\"password\\":\\"correct-horse-battery-1\\"}"))
+            .andExpect(status().isForbidden());
+        assertThat(users.existsByRole(StaffRole.MANAGER)).isFalse();
+    }
+
+    @Test void publicMenuReadRemainsUnauthenticated() throws Exception {
+        mvc.perform(get("/api/v1/menu/categories")).andExpect(status().isOk());
+    }
+
     @Test void invalidInputIsRejected() throws Exception {
         create("x", "short").andExpect(status().isBadRequest());
         assertThat(users.count()).isZero();
