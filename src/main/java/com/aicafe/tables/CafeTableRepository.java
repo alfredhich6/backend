@@ -12,5 +12,5 @@ public interface CafeTableRepository extends JpaRepository<CafeTable, UUID> {
     long countByStatus(CafeTableStatus status);
 
     @Query("select coalesce(sum(t.seats), 0) from CafeTable t where t.status = :status")
-    int seatsByStatus(@Param("status") CafeTableStatus status);
+    long seatsByStatus(@Param("status") CafeTableStatus status);
 }
