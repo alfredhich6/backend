@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.aicafe.orders.CafeOrderRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,9 +26,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/staff/tables")
 public class TableServiceController {
     private final CafeTableRepository tables;
+    private final CafeOrderRepository orders;
 
-    public TableServiceController(CafeTableRepository tables) {
+    public TableServiceController(CafeTableRepository tables, CafeOrderRepository orders) {
         this.tables = tables;
+        this.orders = orders;
     }
 
     @GetMapping
@@ -53,6 +56,11 @@ public class TableServiceController {
                                       @Valid @RequestBody UpdateTableStatusRequest request) {
         CafeTable table = tables.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found"));
+        if (request.status() != CafeTableStatus.OCCUPIED
+                && orders.existsByTableIdAndStatusIn(id, List.of("RECEIVED", "ACCEPTED", "PREPARING", "READY"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This table still has active assigned orders");
+        }
         table.updateStatus(request.status());
         return response(table);
     }

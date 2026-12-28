@@ -18,6 +18,7 @@ public class CafeOrder {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
+    @Column(name = "table_id") private UUID tableId;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -38,6 +39,14 @@ public class CafeOrder {
         item.setOrder(this);
     }
 
+    public void assignToTable(UUID tableId) {
+        if (!"DINE_IN".equals(orderType) || "COMPLETED".equals(status) || "CANCELLED".equals(status)) {
+            throw new IllegalStateException("Only active dine-in orders can be assigned to a table");
+        }
+        this.tableId = tableId;
+        this.updatedAt = Instant.now();
+    }
+
     public void transitionTo(OrderStatus next) {
         OrderStatus current = OrderStatus.valueOf(status);
         if (!current.canTransitionTo(next)) {
@@ -54,5 +63,6 @@ public class CafeOrder {
     public BigDecimal getTotal() { return total; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public UUID getTableId() { return tableId; }
     public List<CafeOrderItem> getItems() { return items; }
 }
