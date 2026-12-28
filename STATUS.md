@@ -7,7 +7,7 @@
 - Manager staff-account APIs with live database authorization checks and lockout safeguards.
 - Manager menu category/item administration, validation, availability, and public-menu filtering.
 - Staff order lifecycle and kitchen queue: oldest-first queue, status filtering, server-enforced transitions, cancellation rules, and PostgreSQL integration tests.
-- Credentialed CORS support for the configured frontend origin, including Spring Security CORS processing and the server-issued CSRF header.
+- Credentialed CORS support for the configured frontend origin across `/api/**` and Spring Security `/login` and `/logout`, including CSRF preflight headers.
 
 ## Deployment constraint
 Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be performed from loopback or through an SSH local port-forward. Configure `CORS_ALLOWED_ORIGINS` to the exact frontend origin; never use a wildcard with credentials.
