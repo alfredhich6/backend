@@ -13,15 +13,16 @@ public class StaffUser {
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 20) private StaffRole role;
     @Column(nullable = false) private boolean active = true;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
-
     protected StaffUser() {}
     public StaffUser(String username, String passwordHash, StaffRole role) {
-        this.username = username; this.passwordHash = passwordHash; this.role = role;
-        this.active = true; this.createdAt = Instant.now();
+        this.username=username; this.passwordHash=passwordHash; this.role=role; this.active=true; this.createdAt=Instant.now();
     }
-    public UUID getId() { return id; }
-    public String getUsername() { return username; }
-    public String passwordHashForAuthentication() { return passwordHash; }
-    public StaffRole getRole() { return role; }
-    public boolean isActive() { return active; }
+    public UUID getId(){return id;}
+    public String getUsername(){return username;}
+    public String passwordHashForAuthentication(){return passwordHash;}
+    public StaffRole getRole(){return role;}
+    public boolean isActive(){return active;}
+    public Instant getCreatedAt(){return createdAt;}
+    public void setActive(boolean active){this.active=active;}
+    public void setRole(StaffRole role){this.role=role;}
 }
