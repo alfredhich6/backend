@@ -6,6 +6,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import com.aicafe.tables.CafeTable;
+import com.aicafe.tables.CafeTableRepository;
+import com.aicafe.tables.CafeTableStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,9 +25,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1/staff/orders")
 public class OrderWorkflowController {
     private final CafeOrderRepository orders;
+    private final CafeTableRepository tables;
 
-    public OrderWorkflowController(CafeOrderRepository orders) {
+    public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables) {
         this.orders = orders;
+        this.tables = tables;
     }
 
     @GetMapping
@@ -50,17 +55,45 @@ public class OrderWorkflowController {
         return response(order);
     }
 
+    @PatchMapping("/{publicId}/table")
+    @Transactional
+    public OrderResponse assignTable(@PathVariable UUID publicId,
+                                     @Valid @RequestBody AssignTableRequest request) {
+        CafeOrder order = orders.findByPublicId(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"DINE_IN".equals(order.getOrderType())
+                || "COMPLETED".equals(order.getStatus()) || "CANCELLED".equals(order.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only active dine-in orders can be assigned to a table");
+        }
+        if (request.tableId() == null) {
+            order.assignToTable(null);
+            return response(order);
+        }
+        CafeTable table = tables.findById(request.tableId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Table not found"));
+        if (table.getStatus() == CafeTableStatus.RESERVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reserved tables cannot receive walk-in orders");
+        }
+        order.assignToTable(table.getId());
+        if (table.getStatus() == CafeTableStatus.AVAILABLE) {
+            table.updateStatus(CafeTableStatus.OCCUPIED);
+        }
+        return response(order);
+    }
+
     private OrderResponse response(CafeOrder order) {
         List<OrderItemResponse> items = order.getItems().stream()
             .map(item -> new OrderItemResponse(item.getMenuItemId(), item.getItemName(),
                 item.getQuantity(), item.getUnitPrice()))
             .toList();
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(), items);
+            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(), order.getTableId(), items);
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status) {}
+    public record AssignTableRequest(UUID tableId) {}
     public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal total, Instant createdAt, Instant updatedAt, List<OrderItemResponse> items) {}
+                                BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId, List<OrderItemResponse> items) {}
 }
