@@ -108,7 +108,9 @@ class InitialManagerSetupIntegrationTest {
     @Test void staffManagementRoutesRequireManagerRole() throws Exception {
         mvc.perform(get("/api/v1/staff/security-check").with(user("barista").roles("STAFF")))
             .andExpect(status().isForbidden());
-        // The route is authorized for a Manager; the test path has no controller and therefore returns 404.
+        // The authorization rule checks the persisted account, not just authorities
+        // injected into the mock session.
+        users.saveAndFlush(new StaffUser("owner", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
         mvc.perform(get("/api/v1/staff/security-check").with(user("owner").roles("MANAGER")))
             .andExpect(status().isNotFound());
     }
