@@ -7,7 +7,7 @@ Base path: `/api/v1`
 - `POST /setup/manager` — creates the initial Manager exactly once. Body: `{"username":"owner","password":"at-least-12-characters"}`. Username: 3–32 ASCII letters/digits/dot/underscore/hyphen. Password: 12–72 characters and at most 72 UTF-8 bytes.
 - The create endpoint accepts only a loopback socket peer address. It does not trust `Forwarded` or `X-Forwarded-For`. If deployed behind a reverse proxy, do not expose this path through that proxy; perform setup through an SSH local port-forward directly to the application.
 - Obtain a CSRF token from `GET /security/csrf` and send it in the returned header on the setup POST. Session-backed CSRF protection is enabled.
-- A durable database setup marker makes completion permanent, even if the Manager account is later removed. The database also enforces a single Manager account.
+- A durable database setup marker makes completion permanent, even if the Manager account is later removed. The database enforces a single first-run completion marker; later authorized staff administration may add additional Manager accounts.
 - Success returns `{"status":"created"}`; repeat setup returns HTTP 409. No password, hash, staff record, or role is returned.
 
 ## Session authentication
