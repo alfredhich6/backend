@@ -37,7 +37,7 @@ class InitialManagerSetupIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
 
-    @BeforeEach void clean() { jdbc.execute("TRUNCATE TABLE staff_users"); }
+    @BeforeEach void clean() { jdbc.execute("TRUNCATE TABLE staff_users"); jdbc.execute("DELETE FROM cafe_setup_state"); }
 
     @Test void statusReportsRequiredAndCompleteWithoutStaffDetails() throws Exception {
         mvc.perform(get("/api/v1/setup/status")).andExpect(status().isOk())
@@ -75,6 +75,14 @@ class InitialManagerSetupIntegrationTest {
         create("owner", "correct-horse-battery-1").andExpect(status().isCreated());
         create("owner2", "another-correct-password").andExpect(status().isConflict());
         assertThat(users.count()).isEqualTo(1);
+    }
+
+    @Test void setupCannotBeRepeatedEvenIfManagerRowIsRemoved() throws Exception {
+        create("owner", "correct-horse-battery-1").andExpect(status().isCreated());
+        users.deleteAll();
+        mvc.perform(get("/api/v1/setup/status")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.setupRequired").value(false));
+        create("owner2", "another-correct-password").andExpect(status().isConflict());
     }
 
     @Test void rejectsCaseInsensitiveDuplicateUsername() throws Exception {
