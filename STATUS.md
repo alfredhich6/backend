@@ -42,3 +42,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 4. Back up the old PostgreSQL database separately before retiring it; it remains untouched by this code change.
 5. Deploy the SQLite build on Windows only after explicit production approval; verify setup, customer/staff orders, tables, dashboard, and Settings.
 6. Add backup/restore, session secret rotation, and production deployment documentation.
+
+
+## Order payment recording (in progress)
+- Added persisted payment status, method, amount, and timestamp to orders.
+- Active Staff and Managers can record one full payment as CASH, CARD, or OTHER through the protected staff order workflow; the server records the order total as the paid amount.
+- Cancelled orders cannot be paid, and duplicate payment attempts are rejected. Payment state is included in staff order responses and public receipt status.
+- Added matching PostgreSQL V10 and SQLite V3 migrations plus integration tests for recording, duplicate prevention, cancellation, receipt visibility, and anonymous access.
+- This records payments collected outside the app (for example, cash or an external card terminal); it does not process cards or connect to a payment gateway.
