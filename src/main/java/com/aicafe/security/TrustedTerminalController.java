@@ -45,6 +45,7 @@ public class TrustedTerminalController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "Active Manager account required"));
         var enrollment = service.enroll(request.label(), request.assignedStaffUserId(), manager.getUsername());
         boolean secure = forceSecureCookie || servletRequest.isSecure();
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(TrustedTerminalAuthenticationFilter.COOKIE_NAME, enrollment.rawToken())
             .httpOnly(true).secure(secure).sameSite("Lax").path("/api/v1/staff")
             .maxAge(Duration.between(Instant.now(), enrollment.terminal().getExpiresAt())).build().toString());
@@ -81,7 +82,7 @@ public class TrustedTerminalController {
         service.revokeCurrent(token);
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(TrustedTerminalAuthenticationFilter.COOKIE_NAME, "")
             .httpOnly(true).secure(forceSecureCookie || request.isSecure()).sameSite("Lax")
-            .path("/api/v1").maxAge(Duration.ZERO).build().toString());
+            .path("/api/v1/staff").maxAge(Duration.ZERO).build().toString());
     }
 
     private String cookieValue(HttpServletRequest request) {
