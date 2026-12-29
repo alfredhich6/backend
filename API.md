@@ -93,3 +93,17 @@ All terminal-management routes require an active Manager identity and CSRF prote
 - A present invalid, expired, or revoked terminal cookie fails closed with HTTP 401 and does not fall back to a session. Every terminal-authenticated API request re-checks the assigned account's active state and STAFF/MANAGER role in the database. Deactivation therefore blocks the next request.
 - CSRF protection and exact-origin credentialed CORS remain enabled. Do not expose staff APIs publicly. For cross-site frontend/API hosting, review cookie SameSite/Secure policy and use HTTPS; the default Lax policy is intended for same-site deployments and local localhost development.
 - The terminal identity is a named existing account for auditability. No shared anonymous staff identity, password storage, payment credentials, or online payment processing is involved.
+
+
+## Daily sales and Manager closeout
+
+All routes below are Manager-only and write operations require the existing CSRF token. A business day is defined by a calendar date plus an explicit IANA time-zone ID; calculations use local midnight boundaries converted to instants, including daylight-saving changes.
+
+- `GET /staff/finance/daily-summary?businessDate=2026-12-29&timeZone=Europe%2FBerlin` — live summary for completed orders whose completion timestamp falls within that business day. Returns completed order count, paid/unpaid order counts, gross sales, cash/card/other recorded tenders, unpaid balance, opening float and expected cash where a drawer has been opened.
+- `POST /staff/finance/closeouts/open` — open the café-wide daily cash session. Body: `{"businessDate":"2026-12-29","timeZone":"Europe/Berlin","openingCash":100.00}`. Only one closeout can exist for a date/time-zone pair.
+- `POST /staff/finance/closeouts/{id}/close` — record counted cash and the externally reported card-terminal batch total, then lock a reconciliation snapshot. Body: `{"countedCash":250.00,"externalCardBatchTotal":425.00,"varianceReason":"...","notes":"..."}`. A reason is mandatory if cash or card variance is non-zero. The response records expected cash (opening float + cash tenders), cash variance, and terminal variance.
+- `GET /staff/finance/closeouts` — latest 30 daily closeouts with their reconciliation summaries.
+
+Sales are based on completed-order timestamps, not order-placement timestamps. Gross sales include completed orders whether paid or unpaid; unpaid balance is reported separately. Tender totals use only the payment amounts recorded at order completion. CASH, CARD (external terminal), and OTHER are separate. No refunds, discounts, tax, tips, expenses, COGS, labor or profit are inferred because those source records are not yet implemented. This first increment supports one café-wide drawer/closeout per business date and time zone; it does not allocate tenders to multiple tills.
+
+A closed record is immutable in this increment; no reopen or adjustment API exists yet. The closeout snapshot does not silently change if later activity is recorded for the same business date. A controlled, audited reopen/late-activity workflow is required before production accounting use.
