@@ -44,9 +44,12 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 6. Add backup/restore, session secret rotation, and production deployment documentation.
 
 
-## Order payment recording (in progress)
-- Added persisted payment status, method, amount, and timestamp to orders.
-- Active Staff and Managers can record one full payment as CASH, CARD, or OTHER through the protected staff order workflow; the server records the order total as the paid amount.
-- Cancelled orders cannot be paid, and duplicate payment attempts are rejected. Payment state is included in staff order responses and public receipt status.
-- Added matching PostgreSQL V10 and SQLite V3 migrations plus integration tests for recording, duplicate prevention, cancellation, receipt visibility, and anonymous access.
-- This records payments collected outside the app (for example, cash or an external card terminal); it does not process cards or connect to a payment gateway.
+## Payment-at-completion refactor (in progress on feature/payment-at-order-completion)
+- Payment confirmation is being moved into the existing `PATCH /staff/orders/{publicId}/status` completion request. No new order status is introduced.
+- Completing requires an explicit `payment.paid` decision. When paid, the request also supplies tender method and amount; when unpaid, the order completes and remains `UNPAID` for manager follow-up.
+- Initial tender support records one full tender as CASH, CARD (external terminal), or OTHER. Partial and split tenders are deferred until the append-only tender ledger is designed.
+- The separate `PATCH /staff/orders/{publicId}/payment` endpoint is removed from this branch so payment is not a separate staff workflow.
+- Existing persisted payment columns and SQLite/PostgreSQL migrations remain compatible; no schema migration is required for this interaction change.
+- Integration tests cover paid completion, unpaid completion, required explicit confirmation, full-total validation, and the customer receipt payment fields.
+- This is bookkeeping for payments collected outside the app. No gateway, card processing, card credentials, or bank integration exists.
+- Do not merge until backend CI passes and the frontend contract is verified.
