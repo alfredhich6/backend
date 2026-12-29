@@ -12,6 +12,7 @@ import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -101,7 +102,9 @@ class TrustedTerminalIntegrationTest {
         StaffUser owner = manager();
         StaffUser barista = staff();
         Cookie cookie = enroll(owner, barista);
-        UUID id = UUID.fromString(jdbc.queryForObject("SELECT id FROM trusted_terminals", String.class));
+        String terminalJson = mvc.perform(get("/api/v1/staff/terminals").with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(new ObjectMapper().readTree(terminalJson).get(0).get("id").asText());
 
         mvc.perform(delete("/api/v1/staff/terminals/" + id)
                 .with(user("owner").roles("MANAGER")).with(csrf()))
@@ -121,6 +124,18 @@ class TrustedTerminalIntegrationTest {
                 .with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
             .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/staff/orders").cookie(cookie))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void expiredTerminalCookieIsRejected() throws Exception {
+        StaffUser owner = manager();
+        StaffUser barista = staff();
+        Cookie cookie = enroll(owner, barista);
+        jdbc.update("UPDATE trusted_terminals SET expires_at = '1970-01-01 00:00:00' WHERE token_hash = ?",
+            TrustedTerminalService.hash(cookie.getValue()));
 
         mvc.perform(get("/api/v1/staff/orders").cookie(cookie))
             .andExpect(status().isUnauthorized());
