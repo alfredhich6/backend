@@ -3,3 +3,10 @@ target/
 *.iml
 .env
 .DS_Store
+
+# Local SQLite database files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3

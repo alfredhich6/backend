@@ -1,0 +1,17 @@
+package com.aicafe;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+public final class DatabaseTestData {
+    private DatabaseTestData() {}
+
+    public static void clear(JdbcTemplate jdbc) {
+        jdbc.execute("DELETE FROM cafe_order_items");
+        jdbc.execute("DELETE FROM cafe_orders");
+        jdbc.execute("DELETE FROM menu_items");
+        jdbc.execute("DELETE FROM menu_categories");
+        jdbc.execute("DELETE FROM cafe_tables");
+        jdbc.execute("DELETE FROM staff_users");
+        jdbc.execute("DELETE FROM cafe_setup_state");
+    }
+}

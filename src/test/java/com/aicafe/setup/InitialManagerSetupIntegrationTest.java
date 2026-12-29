@@ -1,5 +1,7 @@
 package com.aicafe.setup;
 
+import com.aicafe.DatabaseTestData;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -25,19 +27,13 @@ import org.springframework.test.web.servlet.ResultActions;
 @SpringBootTest
 @AutoConfigureMockMvc
 class InitialManagerSetupIntegrationTest {
-    @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url", () -> System.getenv().getOrDefault("TEST_DATABASE_URL",
-            "jdbc:postgresql://localhost:5432/aicafe_test"));
-        r.add("spring.datasource.username", () -> System.getenv().getOrDefault("TEST_DATABASE_USERNAME", "cafe_test"));
-        r.add("spring.datasource.password", () -> System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", "cafe_test"));
-    }
 
     @Autowired MockMvc mvc;
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
 
-    @BeforeEach void clean() { jdbc.execute("TRUNCATE TABLE staff_users"); jdbc.execute("DELETE FROM cafe_setup_state"); }
+    @BeforeEach void clean() { DatabaseTestData.clear(jdbc); jdbc.execute("DELETE FROM cafe_setup_state"); }
 
     @Test void statusReportsRequiredAndCompleteWithoutStaffDetails() throws Exception {
         mvc.perform(get("/api/v1/setup/status")).andExpect(status().isOk())

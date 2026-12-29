@@ -1,6 +1,7 @@
 package com.aicafe.setup;
 
 import com.aicafe.staff.*;
+import com.aicafe.config.TransactionScopedLock;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -13,7 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class InitialManagerSetupService {
-    private static final long SETUP_LOCK_KEY = 4706065820937481543L;
+
     private final StaffUserRepository users;
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
@@ -31,8 +32,7 @@ public class InitialManagerSetupService {
 
     @Transactional
     public void createInitialManager(String suppliedUsername, String rawPassword) {
-        // Transaction-scoped PostgreSQL advisory lock serializes requests across app instances.
-        jdbc.execute("SELECT pg_advisory_xact_lock(" + SETUP_LOCK_KEY + ")");
+        TransactionScopedLock.acquire("initial-manager-setup");
         boolean completed = Boolean.TRUE.equals(jdbc.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM cafe_setup_state WHERE id = 1) OR " +
             "EXISTS (SELECT 1 FROM staff_users WHERE role = 'MANAGER')", Boolean.class));

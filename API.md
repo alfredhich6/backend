@@ -25,7 +25,7 @@ Spring Security form login uses the HTTP session. The default login endpoint is 
 - `GET /system/profile` — public café display name, tagline, optional contact email, phone, address, and last-updated timestamp. Empty contact fields are returned as null.
 - `GET /staff/settings` — read the persisted café profile; requires an active Manager session.
 - `PUT /staff/settings` — update the profile with a valid CSRF token. Body: `{"displayName":"Corner Café","tagline":"Fresh coffee, kind people","contactEmail":"hello@example.com","contactPhone":"+49 221 123456","address":"Main Street 4"}`. Contact fields may be empty strings to hide them from the public site. Name and tagline are required. The server validates field lengths and email format.
-- Profile data is stored in PostgreSQL by Flyway V8. It does not alter historical order totals, menu prices, or sales metrics.
+- Profile data is stored in SQLite by the fresh-install Flyway baseline. It does not alter historical order totals, menu prices, or sales metrics.
 
 ## Manager staff administration
 All routes below require an authenticated session with the server-assigned MANAGER role and a valid CSRF token for state-changing requests.
@@ -65,12 +65,13 @@ These endpoints require an active STAFF or MANAGER session. State-changing reque
 - `PATCH /staff/orders/{publicId}/table` — assign an active dine-in order to a table. Body: `{"tableId":"uuid"}`; send `{"tableId":null}` to unassign it. Assignment marks an available table occupied. Reserved tables reject walk-in assignment. Only active DINE_IN orders can be assigned.
 - Staff order and public receipt responses include nullable `tableId`, which is updated by the table-assignment workflow. Completing/cancelling an order does not automatically make a table available; staff must verify the seating is cleared and then set its status to `AVAILABLE`.
 
-## Deployment
-Use PostgreSQL. Flyway applies schema migrations; Hibernate validates the schema. Keep `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` private. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Credentialed CORS is configured directly in the Spring Security filter chain so headers are applied before authentication/authorization (including HTTP 401 responses). It covers the versioned API and Spring Security `/login` and `/logout` endpoints. The server allows the `X-CSRF-TOKEN` header for browser writes; never use a wildcard origin with credentials. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
+## Database and deployment
+The Windows default is a fresh SQLite database at `C:\\ProgramData\\AICafe\\Data\\ai-cafe.db`. The API creates the parent directory at startup and SQLite creates the file; Flyway applies the SQLite baseline and Hibernate validates the schema. No PostgreSQL data is imported or modified. Set `AICAFE_DB_PATH` to override the full database file path. Run one backend process per SQLite file and keep the data directory on a local disk, not a network share. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Credentialed CORS is configured directly in the Spring Security filter chain so headers are applied before authentication/authorization (including HTTP 401 responses). It covers the versioned API and Spring Security `/login` and `/logout` endpoints. The server allows the `X-CSRF-TOKEN` header for browser writes; never use a wildcard origin with credentials. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
 
 ## Windows installer configuration
 - Install/use a Java 21 runtime.
-- Provide `DATABASE_URL` as a JDBC PostgreSQL URL, plus `DATABASE_USERNAME` and `DATABASE_PASSWORD`. Keep the password in OS-protected application configuration, not source files or logs.
+- The first startup creates the SQLite directory and file if the running account has write permission. For a restricted `ProgramData` directory, run `scripts/prepare-windows-data.ps1` elevated once and grant access to the exact Windows service identity with `-RunAs`.
+- Set `AICAFE_DB_PATH` only when a different full file path is required. Back up the database file and its WAL files while the application is stopped or use a consistent SQLite backup method.
 - Optionally set `PORT` (defaults to 8080).
 - Set `CORS_ALLOWED_ORIGINS` only to exact browser origins that genuinely need cross-origin access. Prefer serving the UI and API on the same origin.
 - Keep `/api/v1/setup/**` private; use a local connection or SSH local port-forward for first-run setup.
