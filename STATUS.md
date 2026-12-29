@@ -127,3 +127,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Limits date ranges to 366 days and rejects ranges with more than 5,000 completed orders so totals are never silently truncated.
 - Integration tests cover aggregation, drill-down source rows, cancelled-order exclusion, Manager-only access and invalid ranges.
 - Next: run backend CI, then add frontend date-range/comparison controls, KPI cards, daily/tender charts, searchable source table and CSV export.
+
+
+## Finance overview and BI framework — implementation in progress
+- Branch: `feature/finance-bi-framework`.
+- Added Manager-only `GET /api/v1/staff/finance/overview?fromDate=&toDate=&timeZone=`.
+- Returns inclusive local-date range aggregates, daily series including zero-order days, and completed-order source rows with timezone-derived business date, completion time, order type, total, payment status/method, collected amount and unpaid balance.
+- Uses completed order timestamp and explicitly recorded full tender fields. Cancelled and unfinished orders are excluded.
+- Inclusive range capped at 366 days; reports above 5,000 completed orders are rejected rather than silently truncated.
+- Tests cover Manager-only access, invalid ranges, cancelled-order exclusion, tender aggregation, daily series and source drill-down rows.
+- Next: CI verification, then merge backend before final frontend verification.
