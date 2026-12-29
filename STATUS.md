@@ -119,21 +119,12 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Backend PR #22 merged as `1d727bd7a97a3448c30ccd9a993036f2bd0e252d`; Backend CI run #128 passed. Unknown opening float/expected cash are now null until the cash session is opened.
 
 
-## Finance overview and BI framework — implementation in progress
-- Backend branch: `feature/finance-bi-framework`.
-- Adds Manager-only `GET /staff/finance/overview` with inclusive local business-date range and explicit IANA time zone.
-- Returns verified completed-order totals, recorded tender totals, unpaid balance, daily series including zero-order days, and source-level completed-order rows for drill-down and export.
-- Excludes cancelled/non-completed orders. No unsupported discounts, refunds, tax, tips, expenses, COGS, labor, margin or profit are calculated.
-- Limits date ranges to 366 days and rejects ranges with more than 5,000 completed orders so totals are never silently truncated.
-- Integration tests cover aggregation, drill-down source rows, cancelled-order exclusion, Manager-only access and invalid ranges.
-- Next: run backend CI, then add frontend date-range/comparison controls, KPI cards, daily/tender charts, searchable source table and CSV export.
 
-
-## Finance overview and BI framework — implementation in progress
-- Branch: `feature/finance-bi-framework`.
-- Added Manager-only `GET /api/v1/staff/finance/overview?fromDate=&toDate=&timeZone=`.
-- Returns inclusive local-date range aggregates, daily series including zero-order days, and completed-order source rows with timezone-derived business date, completion time, order type, total, payment status/method, collected amount and unpaid balance.
-- Uses completed order timestamp and explicitly recorded full tender fields. Cancelled and unfinished orders are excluded.
-- Inclusive range capped at 366 days; reports above 5,000 completed orders are rejected rather than silently truncated.
-- Tests cover Manager-only access, invalid ranges, cancelled-order exclusion, tender aggregation, daily series and source drill-down rows.
-- Next: CI verification, then merge backend before final frontend verification.
+## Finance overview and BI reporting API — merged 2026-12-29
+- Backend PR #23 merged as `f0eb63a9a75753e47e8a52d8d150ffc56995b0a9`; Backend CI run #133 passed.
+- Added Manager-only read-only `GET /api/v1/staff/finance/overview?fromDate=&toDate=&timeZone=`.
+- Returns inclusive local business-date aggregates, daily series including zero-order days, and completed-order source rows with business date, completion timestamp, order type, total, payment status/method, collected amount and unpaid balance.
+- Sales are attributed by completed-order timestamp in the supplied IANA time zone. Cancelled and unfinished orders are excluded.
+- Reports are capped at 366 days and 5,000 completed orders; oversized reports are rejected rather than silently truncated.
+- Integration coverage verifies aggregate/tender calculations, daily series, source drill-down, cancelled-order exclusion, Manager-only access and invalid ranges.
+- No unsupported refunds, discounts, tax, tips, expenses, inventory, COGS, labor, margin or profit are inferred.
