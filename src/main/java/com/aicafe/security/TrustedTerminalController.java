@@ -46,7 +46,7 @@ public class TrustedTerminalController {
         var enrollment = service.enroll(request.label(), request.assignedStaffUserId(), manager.getUsername());
         boolean secure = forceSecureCookie || servletRequest.isSecure();
         response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(TrustedTerminalAuthenticationFilter.COOKIE_NAME, enrollment.rawToken())
-            .httpOnly(true).secure(secure).sameSite("Lax").path("/api/v1")
+            .httpOnly(true).secure(secure).sameSite("Lax").path("/api/v1/staff")
             .maxAge(Duration.between(Instant.now(), enrollment.terminal().getExpiresAt())).build().toString());
         HttpSession session = servletRequest.getSession(false);
         if (session != null) session.invalidate();
