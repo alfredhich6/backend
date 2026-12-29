@@ -1,4 +1,6 @@
 package com.aicafe.staff;
+
+import com.aicafe.DatabaseTestData;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -17,13 +19,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest @AutoConfigureMockMvc
 class StaffAdministrationIntegrationTest {
- @DynamicPropertySource static void database(DynamicPropertyRegistry r){
-  r.add("spring.datasource.url",()->System.getenv().getOrDefault("TEST_DATABASE_URL","jdbc:postgresql://localhost:5432/aicafe_test"));
-  r.add("spring.datasource.username",()->System.getenv().getOrDefault("TEST_DATABASE_USERNAME","cafe_test"));
-  r.add("spring.datasource.password",()->System.getenv().getOrDefault("TEST_DATABASE_PASSWORD","cafe_test"));
- }
  @Autowired MockMvc mvc; @Autowired StaffUserRepository users; @Autowired PasswordEncoder encoder; @Autowired JdbcTemplate jdbc;
- @BeforeEach void clean(){jdbc.execute("DELETE FROM cafe_setup_state");jdbc.execute("TRUNCATE TABLE staff_users");}
+ @BeforeEach void clean(){jdbc.execute("DELETE FROM cafe_setup_state");DatabaseTestData.clear(jdbc);}
  @Test void anonymousCannotReadStaffList() throws Exception {mvc.perform(get("/api/v1/staff/users")).andExpect(status().isUnauthorized());}
  @Test void staffRoleCannotManageAccounts() throws Exception {mvc.perform(get("/api/v1/staff/users").with(user("barista").roles("STAFF"))).andExpect(status().isForbidden());}
  @Test void managerCanCreateListAndDeactivateStaffWithoutExposingHash() throws Exception {
