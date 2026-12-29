@@ -157,3 +157,9 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Historical order-line category snapshots and Manager-only sales/menu analytics are now on main. Existing legacy lines remain explicitly unattributed.
 - Discounts, refunds, tax, tips, item costs, COGS, margin and profit remain excluded until those source records exist.
 - The post-merge `main` push workflow is a separate verification and was still running at the time of this update.
+
+
+## SQLite closeout version-column correction — in review
+- The closeout entity uses @Version Long, while the original SQLite V5 migration declared version INTEGER; SQLite JDBC exposes these as different JDBC types and Hibernate schema validation rejects startup.
+- Branch fix/sqlite-closeout-version-type adds SQLite V7, rebuilding the closeout table with version BIGINT while copying every existing row and version value. The PostgreSQL schema and entity type remain unchanged.
+- Validation and CI are pending. Do not delete the local SQLite database; the forward migration is designed to preserve closeout data.
