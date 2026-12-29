@@ -1,5 +1,7 @@
 package com.aicafe.menu;
 
+import com.aicafe.DatabaseTestData;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -24,13 +26,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class MenuAdministrationIntegrationTest {
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> System.getenv().getOrDefault("TEST_DATABASE_URL",
-            "jdbc:postgresql://localhost:5432/aicafe_test"));
-        registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("TEST_DATABASE_USERNAME", "cafe_test"));
-        registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", "cafe_test"));
-    }
 
     @Autowired MockMvc mvc;
     @Autowired StaffUserRepository users;
@@ -41,7 +36,7 @@ class MenuAdministrationIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE TABLE cafe_order_items, cafe_orders, menu_items, menu_categories, staff_users CASCADE");
+        DatabaseTestData.clear(jdbc);
         jdbc.execute("DELETE FROM cafe_setup_state");
         users.saveAndFlush(new StaffUser("owner", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
     }
