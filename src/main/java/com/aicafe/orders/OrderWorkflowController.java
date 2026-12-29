@@ -47,10 +47,22 @@ public class OrderWorkflowController {
                                       @Valid @RequestBody UpdateStatusRequest request) {
         CafeOrder order = orders.findByPublicId(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        UUID assignedTableId = order.getTableId();
         try {
             order.transitionTo(request.status());
         } catch (IllegalStateException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
+
+        if (assignedTableId != null
+                && (request.status() == OrderStatus.CANCELLED || request.status() == OrderStatus.COMPLETED)
+                && !orders.existsByTableIdAndStatusIn(assignedTableId,
+                    List.of("RECEIVED", "ACCEPTED", "PREPARING", "READY"))) {
+            tables.findById(assignedTableId).ifPresent(table -> {
+                if (table.getStatus() == CafeTableStatus.OCCUPIED) {
+                    table.updateStatus(CafeTableStatus.AVAILABLE);
+                }
+            });
         }
         return response(order);
     }
