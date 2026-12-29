@@ -191,7 +191,7 @@ class OrderWorkflowIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
-            .andExpect(jsonPath("$.paymentMethod").doesNotExist());
+            .andExpect(jsonPath("$.paymentMethod").value((Object) null));
     }
 
     @Test
