@@ -11,6 +11,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,25 +42,35 @@ public class DailySalesCloseoutController {
 
     @GetMapping("/closeouts")
     public List<DailySalesCloseoutService.DailySummary> recent() {
-        return service.recent().stream().map(c -> DailySalesCloseoutService.DailySummary.from(c)).toList();
+        return service.recent().stream().map(c -> service.summary(c.getBusinessDate(), c.getTimeZone())).toList();
     }
 
     @PostMapping("/closeouts/open")
     @ResponseStatus(HttpStatus.CREATED)
     public DailySalesCloseoutService.DailySummary open(@Valid @RequestBody OpenCloseoutRequest request,
                                                         Authentication authentication) {
-        DailySalesCloseout closeout = service.open(request.businessDate(), request.timeZone(),
-            request.openingCash(), authentication.getName());
-        return service.summary(closeout.getBusinessDate(), closeout.getTimeZone());
+        try {
+            DailySalesCloseout closeout = service.open(request.businessDate(), request.timeZone(),
+                request.openingCash(), authentication.getName());
+            return service.summary(closeout.getBusinessDate(), closeout.getTimeZone());
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "A closeout already exists for this business date and time zone", exception);
+        }
     }
 
     @PostMapping("/closeouts/{id}/close")
     @Transactional
     public DailySalesCloseoutService.DailySummary close(@PathVariable UUID id,
             @Valid @RequestBody CloseCloseoutRequest request, Authentication authentication) {
-        DailySalesCloseout closeout = service.close(id, request.countedCash(),
-            request.externalCardBatchTotal(), request.varianceReason(), request.notes(), authentication.getName());
-        return DailySalesCloseoutService.DailySummary.from(closeout);
+        try {
+            DailySalesCloseout closeout = service.close(id, request.countedCash(),
+                request.externalCardBatchTotal(), request.varianceReason(), request.notes(), authentication.getName());
+            return DailySalesCloseoutService.DailySummary.from(closeout);
+        } catch (ObjectOptimisticLockingFailureException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This closeout was changed by another request; refresh and try again", exception);
+        }
     }
 
     public record OpenCloseoutRequest(@NotNull LocalDate businessDate,
