@@ -49,8 +49,18 @@ public class OrderWorkflowController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         UUID assignedTableId = order.getTableId();
         try {
-            order.transitionTo(request.status());
-        } catch (IllegalStateException exception) {
+            if (request.status() == OrderStatus.COMPLETED) {
+                if (request.payment() == null) {
+                    throw new IllegalArgumentException("Confirm whether payment was received before completing the order");
+                }
+                order.complete(request.payment().method(), request.payment().amount(), request.payment().paid());
+            } else {
+                if (request.payment() != null) {
+                    throw new IllegalArgumentException("Payment confirmation is only accepted when completing an order");
+                }
+                order.transitionTo(request.status());
+            }
+        } catch (IllegalStateException | IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
 
@@ -63,20 +73,6 @@ public class OrderWorkflowController {
                     table.updateStatus(CafeTableStatus.AVAILABLE);
                 }
             });
-        }
-        return response(order);
-    }
-
-    @PatchMapping("/{publicId}/payment")
-    @Transactional
-    public OrderResponse recordPayment(@PathVariable UUID publicId,
-                                       @Valid @RequestBody RecordPaymentRequest request) {
-        CafeOrder order = orders.findByPublicId(publicId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        try {
-            order.recordPayment(request.method());
-        } catch (IllegalStateException | IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
         return response(order);
     }
@@ -119,8 +115,11 @@ public class OrderWorkflowController {
             order.getPaidAmount(), order.getPaidAt(), items);
     }
 
-    public record UpdateStatusRequest(@NotNull OrderStatus status) {}
-    public record RecordPaymentRequest(@NotNull PaymentMethod method) {}
+    public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
+    public record PaymentConfirmation(@NotNull Boolean paid, PaymentMethod method,
+                                      @jakarta.validation.constraints.DecimalMin("0.01")
+                                      @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
+                                      BigDecimal amount) {}
     public record AssignTableRequest(UUID tableId) {}
     public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
