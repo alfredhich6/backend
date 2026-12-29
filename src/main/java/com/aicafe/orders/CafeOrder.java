@@ -61,21 +61,36 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
-    public void recordPayment(PaymentMethod method) {
-        if ("CANCELLED".equals(status)) {
-            throw new IllegalStateException("Cancelled orders cannot be paid");
+    public void complete(PaymentMethod method, BigDecimal amount, boolean paid) {
+        OrderStatus current = OrderStatus.valueOf(status);
+        if (!current.canTransitionTo(OrderStatus.COMPLETED)) {
+            throw new IllegalStateException("Order cannot move from " + current + " to COMPLETED");
         }
+
         if ("PAID".equals(paymentStatus)) {
-            throw new IllegalStateException("This order has already been paid");
+            if (!paid) {
+                throw new IllegalStateException("A recorded payment cannot be changed to unpaid");
+            }
+            if (method != null || amount != null) {
+                throw new IllegalStateException("Payment has already been recorded for this order");
+            }
+        } else if (paid) {
+            if (method == null || amount == null) {
+                throw new IllegalArgumentException("Payment method and amount received are required");
+            }
+            if (amount.signum() <= 0 || amount.compareTo(total) != 0) {
+                throw new IllegalArgumentException("The amount received must equal the full order total");
+            }
+            paymentStatus = "PAID";
+            paymentMethod = method.name();
+            paidAmount = amount;
+            paidAt = Instant.now();
+        } else if (method != null || amount != null) {
+            throw new IllegalArgumentException("An unpaid completion cannot include a tender method or amount");
         }
-        if (method == null) {
-            throw new IllegalArgumentException("A payment method is required");
-        }
-        paymentStatus = "PAID";
-        paymentMethod = method.name();
-        paidAmount = total;
-        paidAt = Instant.now();
-        updatedAt = paidAt;
+
+        status = OrderStatus.COMPLETED.name();
+        updatedAt = Instant.now();
     }
 
     public UUID getPublicId() { return publicId; }
