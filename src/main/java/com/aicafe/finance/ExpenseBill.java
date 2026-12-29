@@ -26,6 +26,7 @@ public class ExpenseBill {
     @Column(nullable = false, length = 20) private String status;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "created_by", nullable = false, length = 32) private String createdBy;
+    @Version private Long version;
     @OneToMany(mappedBy = "expense", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("paidAt ASC") private List<ExpensePayment> payments = new ArrayList<>();
 
