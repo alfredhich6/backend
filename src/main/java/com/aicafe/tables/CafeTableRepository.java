@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface CafeTableRepository extends JpaRepository<CafeTable, UUID> {
     List<CafeTable> findAllByOrderByLabelAsc();
+    List<CafeTable> findAllByStatusOrderByLabelAsc(CafeTableStatus status);
     boolean existsByLabelIgnoreCase(String label);
     long countByStatus(CafeTableStatus status);
 

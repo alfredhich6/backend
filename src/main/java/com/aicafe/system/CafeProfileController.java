@@ -9,25 +9,18 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class CafeProfileController {
     private final CafeProfileService service;
-
-    public CafeProfileController(CafeProfileService service) {
-        this.service = service;
-    }
+    public CafeProfileController(CafeProfileService service) { this.service = service; }
 
     @GetMapping("/api/v1/system/profile")
-    public CafeProfileService.CafeProfile publicProfile() {
-        return service.profile();
-    }
+    public CafeProfileService.CafeProfile publicProfile() { return service.profile(); }
 
     @GetMapping("/api/v1/staff/settings")
-    public CafeProfileService.CafeProfile staffProfile() {
-        return service.profile();
-    }
+    public CafeProfileService.CafeProfile staffProfile() { return service.profile(); }
 
     @PutMapping("/api/v1/staff/settings")
     public CafeProfileService.CafeProfile update(@Valid @RequestBody ProfileRequest request) {
         return service.update(request.displayName(), request.tagline(), request.contactEmail(),
-            request.contactPhone(), request.address());
+            request.contactPhone(), request.address(), request.allowCustomerOrders());
     }
 
     public record ProfileRequest(
@@ -35,6 +28,7 @@ public class CafeProfileController {
         @NotBlank @Size(max = 180) String tagline,
         @Email @Size(max = 254) String contactEmail,
         @Size(max = 40) String contactPhone,
-        @Size(max = 300) String address
+        @Size(max = 300) String address,
+        boolean allowCustomerOrders
     ) {}
 }
