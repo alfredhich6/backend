@@ -210,7 +210,7 @@ class OrderWorkflowIntegrationTest {
         CafeOrder order = createOrder("Tea");
         mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/payment")
                 .with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"CASH\"}))
+                .content("{\"method\":\"CASH\"}"))
             .andExpect(status().isUnauthorized());
     }
 
