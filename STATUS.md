@@ -149,3 +149,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Integration tests cover aggregates, historical unattributed lines, Manager-only access and invalid date/time-zone inputs.
 - Discounts, refunds, tax, tips, COGS, margin and profit are excluded until source data exists.
 - CI verification pending.
+
+
+## Sales and menu analytics — merged 2026-12-29
+- Backend PR #24 merged to `main` as `6d541e3e052f895ae385ee2ac28949517f17403a`.
+- PR CI run #141 (`52521013149`) passed on the exact merged source head `3dbf9cee741bc7419557cca09306d3615a57ba59`; the Maven test-and-package job succeeded.
+- Historical order-line category snapshots and Manager-only sales/menu analytics are now on main. Existing legacy lines remain explicitly unattributed.
+- Discounts, refunds, tax, tips, item costs, COGS, margin and profit remain excluded until those source records exist.
+- The post-merge `main` push workflow is a separate verification and was still running at the time of this update.
