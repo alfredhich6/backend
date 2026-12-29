@@ -40,6 +40,7 @@ class SalesMenuAnalyticsIntegrationTest {
     private LocalDate businessDate;
     private UUID drinksId;
     private UUID bakeryId;
+    private UUID latteId;
 
     @BeforeEach
     void clean() {
@@ -49,15 +50,16 @@ class SalesMenuAnalyticsIntegrationTest {
         businessDate = Instant.now().atZone(zone).toLocalDate();
         drinksId = UUID.randomUUID();
         bakeryId = UUID.randomUUID();
+        latteId = UUID.randomUUID();
     }
 
     @Test
     void reportsItemCategoryAndChannelSalesUsingHistoricalOrderLineSnapshots() throws Exception {
         completed("TAKEAWAY", "11.00", true,
-            new CafeOrderItem(UUID.randomUUID(), "Latte", drinksId, "Drinks", 2, new BigDecimal("4.00")),
+            new CafeOrderItem(latteId, "Latte", drinksId, "Drinks", 2, new BigDecimal("4.00")),
             new CafeOrderItem(UUID.randomUUID(), "Muffin", bakeryId, "Bakery", 1, new BigDecimal("3.00")));
         completed("TAKEAWAY", "4.00", true,
-            new CafeOrderItem(UUID.randomUUID(), "Latte", drinksId, "Drinks", 1, new BigDecimal("4.00")));
+            new CafeOrderItem(latteId, "Latte", drinksId, "Drinks", 1, new BigDecimal("4.00")));
         completed("DINE_IN", "2.00", false,
             new CafeOrderItem(UUID.randomUUID(), "Cookie", 1, new BigDecimal("2.00")));
 
