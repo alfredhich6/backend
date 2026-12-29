@@ -28,7 +28,7 @@ public class TrustedTerminalAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/")) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/staff/")) {
             Cookie[] cookies = request.getCookies();
             String token = cookies == null ? null : Arrays.stream(cookies)
                 .filter(c -> COOKIE_NAME.equals(c.getName())).map(Cookie::getValue).findFirst().orElse(null);
@@ -37,7 +37,7 @@ public class TrustedTerminalAuthenticationFilter extends OncePerRequestFilter {
                 if (assigned.isEmpty()) {
                     SecurityContextHolder.clearContext();
                     response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE_NAME, "")
-                        .httpOnly(true).secure(request.isSecure()).sameSite("Lax").path("/api/v1")
+                        .httpOnly(true).secure(request.isSecure()).sameSite("Lax").path("/api/v1/staff")
                         .maxAge(Duration.ZERO).build().toString());
                     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     return;
