@@ -91,7 +91,7 @@ public class FinanceOverviewService {
                 bucket.unpaidBalance = bucket.unpaidBalance.add(outstanding);
             }
             bucket.grossSales = bucket.grossSales.add(total);
-            rows.add(new OrderRow(order.getPublicId(), order.getUpdatedAt(), order.getOrderType(),
+            rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
                 total, paymentStatus, method, collected, outstanding));
         }
 
@@ -144,6 +144,6 @@ public class FinanceOverviewService {
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance) {}
 
-    public record OrderRow(UUID publicId, Instant completedAt, String orderType, BigDecimal total,
+    public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType, BigDecimal total,
         String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance) {}
 }
