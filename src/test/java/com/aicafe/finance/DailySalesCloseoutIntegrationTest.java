@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.hamcrest.Matchers.nullValue;
 
 import com.aicafe.DatabaseTestData;
 import com.aicafe.orders.CafeOrder;
@@ -64,7 +65,9 @@ class DailySalesCloseoutIntegrationTest {
             .andExpect(status().isForbidden());
         mvc.perform(get(summary).param("businessDate", businessDate.toString()).param("timeZone", zone.getId())
                 .with(user("owner").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.closeoutStatus").value("NOT_OPEN"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.closeoutStatus").value("NOT_OPEN"))
+            .andExpect(jsonPath("$.openingCash").value(nullValue()))
+            .andExpect(jsonPath("$.expectedCash").value(nullValue()));
     }
 
     @Test

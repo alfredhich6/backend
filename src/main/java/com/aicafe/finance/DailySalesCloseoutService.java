@@ -76,12 +76,13 @@ public class DailySalesCloseoutService {
                 unpaid = unpaid.add(order.getTotal());
             }
         }
-        BigDecimal opening = closeout == null ? ZERO : closeout.getOpeningCash();
+        BigDecimal opening = closeout == null ? null : closeout.getOpeningCash();
+        BigDecimal expectedCash = opening == null ? null : opening.add(cash);
         return new DailySummary(businessDate, zone.getId(), start, end,
             closeout == null ? null : closeout.getId(),
             closeout == null ? "NOT_OPEN" : "OPEN",
             completed.size(), paidCount, unpaidCount, gross, cash, card, other, unpaid,
-            opening, opening.add(cash), null, null, null, null,
+            opening, expectedCash, null, null, null, null,
             closeout == null ? null : closeout.getOpenedAt(),
             closeout == null ? null : closeout.getOpenedBy(), null, null, null, null, false);
     }
