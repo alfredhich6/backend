@@ -76,3 +76,12 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Integration tests cover anonymous/STAFF denial, named account identity, hashed credential, role-scoped access, immediate revocation, deactivation and expiry.
 - Backend CI for the latest implementation commit passed. Final review and merge are pending; then implement the Manager terminal UI and silent staff-workspace bootstrap in the frontend.
 - For HTTPS behind a TLS-terminating proxy, configure `STAFF_TERMINAL_COOKIE_SECURE=true`; no production server configuration was changed.
+
+
+## Trusted staff terminal backend — merged 2026-12-29
+- Backend PR #20 merged to main as `e0be9f9b27cac3997f6af68924c7c5af0f5b63bf`; latest PR CI run #117 passed.
+- Manager-authorized enrollment assigns a terminal to an existing active STAFF or MANAGER account. The 256-bit credential is issued only in an HttpOnly SameSite=Lax cookie scoped to `/api/v1/staff`; only SHA-256 hash is stored.
+- Manager list/revoke APIs, current-terminal status, explicit server-side terminal logout, 30-day expiry, SQLite V4 and PostgreSQL V11 migrations are merged.
+- Invalid, expired, revoked, deactivated-account terminal credentials fail closed on the next staff request. Enrollment invalidates the Manager's pre-existing HTTP session; staff routes remain protected and CSRF/CORS controls remain active.
+- Frontend Manager controls and silent staff-workspace startup are the remaining part of this feature. Do not treat the whole terminal workflow as complete until frontend PR and browser verification pass.
+- HTTPS behind a TLS-terminating proxy requires `STAFF_TERMINAL_COOKIE_SECURE=true`. No production server or deployment was changed.
