@@ -143,6 +143,31 @@ class DailySalesCloseoutIntegrationTest {
     }
 
     @Test
+    void closedSnapshotFlagsLaterSameDayActivityWithoutChangingLockedTotals() throws Exception {
+        completed("Original sale", "10.00", PaymentMethod.CASH, true);
+        String openBody = mapper.writeValueAsString(new OpenRequest(businessDate, zone.getId(), new BigDecimal("0.00")));
+        MvcResult opened = mvc.perform(post("/api/v1/staff/finance/closeouts/open")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(openBody))
+            .andExpect(status().isCreated()).andReturn();
+        String id = mapper.readTree(opened.getResponse().getContentAsString()).get("closeoutId").asText();
+        mvc.perform(post("/api/v1/staff/finance/closeouts/" + id + "/close")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"countedCash\":10.00,\"externalCardBatchTotal\":0.00}"))
+            .andExpect(status().isOk());
+
+        completed("Late sale", "3.00", PaymentMethod.CASH, true);
+        mvc.perform(get("/api/v1/staff/finance/daily-summary")
+                .param("businessDate", businessDate.toString()).param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.closeoutStatus").value("CLOSED"))
+            .andExpect(jsonPath("$.grossSales").value(10.00))
+            .andExpect(jsonPath("$.activityAfterCloseout").value(true));
+    }
+
+    @Test
     void daylightSavingBusinessDayUsesLocalMidnightBoundaries() throws Exception {
         LocalDate springForward = LocalDate.of(2026, 3, 29);
         mvc.perform(get("/api/v1/staff/finance/daily-summary")
