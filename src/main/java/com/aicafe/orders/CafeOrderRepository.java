@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,7 @@ public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     Optional<CafeOrder> findByPublicId(UUID publicId);
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
     List<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end);
+    Page<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end, Pageable pageable);
     List<CafeOrder> findTop6ByOrderByCreatedAtDesc();
     long countByStatus(String status);
     boolean existsByTableIdAndStatusIn(UUID tableId, List<String> statuses);

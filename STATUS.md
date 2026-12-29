@@ -117,3 +117,23 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Frontend PR #44 merged as `85b693b0f7262ec8e356b459536b4a6d44d15d47`; Frontend CI run #125 passed.
 - Manager Finance workspace is live in frontend main; browser verification against the local SQLite API remains outstanding.
 - Backend PR #22 merged as `1d727bd7a97a3448c30ccd9a993036f2bd0e252d`; Backend CI run #128 passed. Unknown opening float/expected cash are now null until the cash session is opened.
+
+
+## Finance overview and BI framework — implementation in progress
+- Backend branch: `feature/finance-bi-framework`.
+- Adds Manager-only `GET /staff/finance/overview` with inclusive local business-date range and explicit IANA time zone.
+- Returns verified completed-order totals, recorded tender totals, unpaid balance, daily series including zero-order days, and source-level completed-order rows for drill-down and export.
+- Excludes cancelled/non-completed orders. No unsupported discounts, refunds, tax, tips, expenses, COGS, labor, margin or profit are calculated.
+- Limits date ranges to 366 days and rejects ranges with more than 5,000 completed orders so totals are never silently truncated.
+- Integration tests cover aggregation, drill-down source rows, cancelled-order exclusion, Manager-only access and invalid ranges.
+- Next: run backend CI, then add frontend date-range/comparison controls, KPI cards, daily/tender charts, searchable source table and CSV export.
+
+
+## Finance overview and BI framework — implementation in progress
+- Branch: `feature/finance-bi-framework`.
+- Added Manager-only `GET /api/v1/staff/finance/overview?fromDate=&toDate=&timeZone=`.
+- Returns inclusive local-date range aggregates, daily series including zero-order days, and completed-order source rows with timezone-derived business date, completion time, order type, total, payment status/method, collected amount and unpaid balance.
+- Uses completed order timestamp and explicitly recorded full tender fields. Cancelled and unfinished orders are excluded.
+- Inclusive range capped at 366 days; reports above 5,000 completed orders are rejected rather than silently truncated.
+- Tests cover Manager-only access, invalid ranges, cancelled-order exclusion, tender aggregation, daily series and source drill-down rows.
+- Next: CI verification, then merge backend before final frontend verification.

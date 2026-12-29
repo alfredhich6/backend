@@ -1,0 +1,149 @@
+package com.aicafe.finance;
+
+import com.aicafe.orders.CafeOrder;
+import com.aicafe.orders.CafeOrderRepository;
+import java.math.BigDecimal;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class FinanceOverviewService {
+    private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final int MAX_DAYS = 366;
+    private static final int MAX_DETAIL_ROWS = 5000;
+
+    private final CafeOrderRepository orders;
+
+    public FinanceOverviewService(CafeOrderRepository orders) {
+        this.orders = orders;
+    }
+
+    @Transactional(readOnly = true)
+    public FinanceOverview overview(LocalDate fromDate, LocalDate toDate, String timeZoneValue) {
+        if (fromDate == null || toDate == null || toDate.isBefore(fromDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid inclusive date range is required");
+        }
+        long days = ChronoUnit.DAYS.between(fromDate, toDate) + 1;
+        if (days > MAX_DAYS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The reporting range cannot exceed 366 days");
+        }
+        ZoneId zone = zone(timeZoneValue);
+        Instant start = fromDate.atStartOfDay(zone).toInstant();
+        Instant end = toDate.plusDays(1).atStartOfDay(zone).toInstant();
+
+        Page<CafeOrder> page = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
+            "COMPLETED", start, end,
+            PageRequest.of(0, MAX_DETAIL_ROWS + 1, Sort.by(Sort.Direction.ASC, "updatedAt")));
+        if (page.getTotalElements() > MAX_DETAIL_ROWS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "This range contains more than 5,000 completed orders. Narrow the date range to keep the report complete.");
+        }
+
+        Map<LocalDate, MutableDay> daily = new TreeMap<>();
+        for (LocalDate day = fromDate; !day.isAfter(toDate); day = day.plusDays(1)) {
+            daily.put(day, new MutableDay(day));
+        }
+
+        BigDecimal gross = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
+        int paidCount = 0, unpaidCount = 0;
+        List<OrderRow> rows = new ArrayList<>();
+        for (CafeOrder order : page.getContent()) {
+            LocalDate day = order.getUpdatedAt().atZone(zone).toLocalDate();
+            MutableDay bucket = daily.get(day);
+            if (bucket == null) continue;
+            BigDecimal total = amount(order.getTotal());
+            gross = gross.add(total);
+            bucket.completedOrderCount++;
+            BigDecimal collected = ZERO;
+            BigDecimal outstanding = ZERO;
+            String paymentStatus = order.getPaymentStatus() == null ? "UNPAID" : order.getPaymentStatus();
+            String method = order.getPaymentMethod();
+            if ("PAID".equals(paymentStatus)) {
+                paidCount++;
+                bucket.paidOrderCount++;
+                collected = amount(order.getPaidAmount());
+                switch (method == null ? "" : method) {
+                    case "CASH" -> { cash = cash.add(collected); bucket.cashCollected = bucket.cashCollected.add(collected); }
+                    case "CARD" -> { card = card.add(collected); bucket.cardCollected = bucket.cardCollected.add(collected); }
+                    case "OTHER" -> { other = other.add(collected); bucket.otherCollected = bucket.otherCollected.add(collected); }
+                    default -> { }
+                }
+            } else {
+                unpaidCount++;
+                bucket.unpaidOrderCount++;
+                outstanding = total;
+                unpaid = unpaid.add(outstanding);
+                bucket.unpaidBalance = bucket.unpaidBalance.add(outstanding);
+            }
+            bucket.grossSales = bucket.grossSales.add(total);
+            rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
+                total, paymentStatus, method, collected, outstanding));
+        }
+
+        List<DailyRow> dailyRows = daily.values().stream().map(MutableDay::toRecord).toList();
+        return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
+            paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows);
+    }
+
+    private BigDecimal amount(BigDecimal value) {
+        return value == null ? ZERO : value;
+    }
+
+    private ZoneId zone(String value) {
+        try {
+            if (value == null || !ZoneId.getAvailableZoneIds().contains(value)) {
+                throw new DateTimeException("Unknown time zone");
+            }
+            return ZoneId.of(value);
+        } catch (DateTimeException | NullPointerException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid IANA time zone is required");
+        }
+    }
+
+    private static final class MutableDay {
+        private final LocalDate businessDate;
+        private int completedOrderCount;
+        private int paidOrderCount;
+        private int unpaidOrderCount;
+        private BigDecimal grossSales = ZERO;
+        private BigDecimal cashCollected = ZERO;
+        private BigDecimal cardCollected = ZERO;
+        private BigDecimal otherCollected = ZERO;
+        private BigDecimal unpaidBalance = ZERO;
+
+        private MutableDay(LocalDate businessDate) { this.businessDate = businessDate; }
+
+        private DailyRow toRecord() {
+            return new DailyRow(businessDate, completedOrderCount, paidOrderCount, unpaidOrderCount,
+                grossSales, cashCollected, cardCollected, otherCollected, unpaidBalance);
+        }
+    }
+
+    public record FinanceOverview(LocalDate fromDate, LocalDate toDate, String timeZone,
+        Instant periodStart, Instant periodEnd, int completedOrderCount, int paidOrderCount,
+        int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
+        BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
+        List<DailyRow> daily, List<OrderRow> orders) {}
+
+    public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
+        int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
+        BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance) {}
+
+    public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType, BigDecimal total,
+        String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance) {}
+}

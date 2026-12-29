@@ -189,6 +189,57 @@ class DailySalesCloseoutIntegrationTest {
             .andExpect(status().isBadRequest());
     }
 
+
+    @Test
+    void financeOverviewAggregatesDailySeriesAndProvidesSourceOrderRows() throws Exception {
+        completed("Cash", "10.00", PaymentMethod.CASH, true);
+        completed("External card", "5.00", PaymentMethod.CARD, true);
+        completed("Unpaid", "7.00", null, false);
+        cancelled("Cancelled", "8.00");
+
+        mvc.perform(get("/api/v1/staff/finance/overview")
+                .param("fromDate", businessDate.toString())
+                .param("toDate", businessDate.toString())
+                .param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.completedOrderCount").value(3))
+            .andExpect(jsonPath("$.paidOrderCount").value(2))
+            .andExpect(jsonPath("$.unpaidOrderCount").value(1))
+            .andExpect(jsonPath("$.grossSales").value(22.00))
+            .andExpect(jsonPath("$.cashCollected").value(10.00))
+            .andExpect(jsonPath("$.cardCollected").value(5.00))
+            .andExpect(jsonPath("$.otherCollected").value(0.00))
+            .andExpect(jsonPath("$.unpaidBalance").value(7.00))
+            .andExpect(jsonPath("$.daily.length()").value(1))
+            .andExpect(jsonPath("$.daily[0].businessDate").value(businessDate.toString()))
+            .andExpect(jsonPath("$.daily[0].grossSales").value(22.00))
+            .andExpect(jsonPath("$.orders.length()").value(3))
+            .andExpect(jsonPath("$.orders[*].unpaidBalance").value(org.hamcrest.Matchers.hasItem(7)));
+    }
+
+    @Test
+    void financeOverviewIsManagerOnlyAndRejectsInvalidRanges() throws Exception {
+        var request = get("/api/v1/staff/finance/overview")
+            .param("fromDate", businessDate.toString())
+            .param("toDate", businessDate.toString())
+            .param("timeZone", zone.getId());
+        mvc.perform(request).andExpect(status().isUnauthorized());
+        mvc.perform(request.with(user("barista").roles("STAFF"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/staff/finance/overview")
+                .param("fromDate", businessDate.toString())
+                .param("toDate", businessDate.minusDays(1).toString())
+                .param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/staff/finance/overview")
+                .param("fromDate", businessDate.minusDays(366).toString())
+                .param("toDate", businessDate.toString())
+                .param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isBadRequest());
+    }
+
     private CafeOrder completed(String name, String amount, PaymentMethod method, boolean paid) {
         BigDecimal total = new BigDecimal(amount);
         CafeOrder order = new CafeOrder("TAKEAWAY", null, total);
