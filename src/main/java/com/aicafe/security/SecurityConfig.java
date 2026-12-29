@@ -19,6 +19,7 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -61,7 +62,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users, TrustedTerminalService terminalService) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users, ObjectProvider<TrustedTerminalService> terminalServiceProvider) throws Exception {
         http.cors(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/v1/system/status", "/api/v1/system/profile", "/api/v1/menu/**", "/api/v1/orders/**", "/api/v1/tables/available",
@@ -121,9 +122,14 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                 new AntPathRequestMatcher("/api/v1/**")))
-            .logout(Customizer.withDefaults())
+            .logout(Customizer.withDefaults());
+        // WebMvcTest slices may intentionally omit the persistence-backed terminal service.
+        // In the full application it is present and the filter is always installed.
+        TrustedTerminalService terminalService = terminalServiceProvider.getIfAvailable();
+        if (terminalService != null) {
             // A present but invalid terminal cookie must fail closed instead of falling back to JSESSIONID.
-            .addFilterBefore(new TrustedTerminalAuthenticationFilter(terminalService), AnonymousAuthenticationFilter.class);
+            http.addFilterBefore(new TrustedTerminalAuthenticationFilter(terminalService), AnonymousAuthenticationFilter.class);
+        }
         return http.build();
     }
 }
