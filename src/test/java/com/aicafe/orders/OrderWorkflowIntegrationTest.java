@@ -32,6 +32,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -80,6 +81,7 @@ class OrderWorkflowIntegrationTest {
 
 
     @Test
+    @Transactional
     void publicAndStaffOrderPlacementCapturesTheMenuCategorySnapshot() throws Exception {
         MenuCategory category = categories.saveAndFlush(new MenuCategory("Beverages", 1, true));
         MenuItem menuItem = menuItems.saveAndFlush(
