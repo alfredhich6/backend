@@ -68,8 +68,10 @@ public class TrustedTerminalController {
     public void revoke(@PathVariable UUID id) { service.revoke(id); }
 
     @GetMapping("/current")
-    public CurrentTerminalResponse current(Authentication authentication) {
-        return new CurrentTerminalResponse(authentication.getName(), true);
+    public CurrentTerminalResponse current(Authentication authentication, HttpServletRequest request) {
+        String token = cookieValue(request);
+        boolean authorized = service.findCurrent(token).isPresent();
+        return new CurrentTerminalResponse(authentication.getName(), authorized);
     }
 
     @PostMapping("/logout")
