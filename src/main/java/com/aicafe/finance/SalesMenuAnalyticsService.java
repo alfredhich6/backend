@@ -75,11 +75,11 @@ public class SalesMenuAnalyticsService {
                 BigDecimal lineGross = amount(line.getUnitPrice()).multiply(BigDecimal.valueOf(quantity));
                 units += quantity;
 
-                String categoryKey = line.getCategoryId() == null
-                    ? "legacy:" + (line.getCategoryName() == null ? "unattributed" : line.getCategoryName())
-                    : line.getCategoryId() + "|" + categoryName;
                 String categoryName = line.getCategoryName() == null || line.getCategoryName().isBlank()
                     ? "Unattributed (legacy orders)" : line.getCategoryName();
+                String categoryKey = line.getCategoryId() == null
+                    ? "legacy:" + categoryName
+                    : line.getCategoryId() + "|" + categoryName;
                 CategoryAccumulator category = categories.computeIfAbsent(categoryKey,
                     ignored -> new CategoryAccumulator(line.getCategoryId(), categoryName));
                 category.orderIds.add(order.getPublicId());
