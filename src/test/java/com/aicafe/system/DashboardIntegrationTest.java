@@ -1,5 +1,7 @@
 package com.aicafe.system;
 
+import com.aicafe.DatabaseTestData;
+
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -28,13 +30,6 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 class DashboardIntegrationTest {
-    @DynamicPropertySource
-    static void database(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> System.getenv().getOrDefault("TEST_DATABASE_URL",
-            "jdbc:postgresql://localhost:5432/aicafe_test"));
-        registry.add("spring.datasource.username", () -> System.getenv().getOrDefault("TEST_DATABASE_USERNAME", "cafe_test"));
-        registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("TEST_DATABASE_PASSWORD", "cafe_test"));
-    }
 
     @Autowired MockMvc mvc;
     @Autowired CafeOrderRepository orders;
@@ -45,7 +40,7 @@ class DashboardIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE TABLE cafe_order_items, cafe_orders, cafe_tables, staff_users CASCADE");
+        DatabaseTestData.clear(jdbc);
         users.saveAndFlush(new StaffUser("owner", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
         users.saveAndFlush(new StaffUser("barista", encoder.encode("another-strong-password"), StaffRole.STAFF));
     }
