@@ -111,3 +111,9 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Separates gross completed sales, cash/card/other recorded tenders, and unpaid balances. It does not infer refunds, discounts, tax, tips, expenses, inventory, labor, COGS or profit.
 - One café-wide cash session per business date/time zone records opening float, expected cash, counted cash, external card batch total, cash/card variances and variance reason. Closed snapshots are locked; subsequent same-day sales trigger an activity warning.
 - SQLite V5 and PostgreSQL V12 migrations and integration tests are merged. Multiple tills and audited reopen/adjustment remain future work.
+
+
+## Finance frontend merged
+- Frontend PR #44 merged as `85b693b0f7262ec8e356b459536b4a6d44d15d47`; Frontend CI run #125 passed.
+- Manager Finance workspace is live in frontend main; browser verification against the local SQLite API remains outstanding.
+- Backend PR #22 merged as `1d727bd7a97a3448c30ccd9a993036f2bd0e252d`; Backend CI run #128 passed. Unknown opening float/expected cash are now null until the cash session is opened.
