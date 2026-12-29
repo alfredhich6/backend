@@ -19,6 +19,10 @@ public class CafeOrder {
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "table_id") private UUID tableId;
+    @Column(name = "payment_status", nullable = false, length = 20) private String paymentStatus = "UNPAID";
+    @Column(name = "payment_method", length = 20) private String paymentMethod;
+    @Column(name = "paid_amount", precision = 10, scale = 2) private BigDecimal paidAmount;
+    @Column(name = "paid_at") private Instant paidAt;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -32,6 +36,7 @@ public class CafeOrder {
         this.total = total;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+        this.paymentStatus = "UNPAID";
     }
 
     public void addItem(CafeOrderItem item) {
@@ -56,6 +61,23 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
+    public void recordPayment(PaymentMethod method) {
+        if ("CANCELLED".equals(status)) {
+            throw new IllegalStateException("Cancelled orders cannot be paid");
+        }
+        if ("PAID".equals(paymentStatus)) {
+            throw new IllegalStateException("This order has already been paid");
+        }
+        if (method == null) {
+            throw new IllegalArgumentException("A payment method is required");
+        }
+        paymentStatus = "PAID";
+        paymentMethod = method.name();
+        paidAmount = total;
+        paidAt = Instant.now();
+        updatedAt = paidAt;
+    }
+
     public UUID getPublicId() { return publicId; }
     public String getStatus() { return status; }
     public String getOrderType() { return orderType; }
@@ -64,5 +86,9 @@ public class CafeOrder {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public UUID getTableId() { return tableId; }
+    public String getPaymentStatus() { return paymentStatus; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public BigDecimal getPaidAmount() { return paidAmount; }
+    public Instant getPaidAt() { return paidAt; }
     public List<CafeOrderItem> getItems() { return items; }
 }

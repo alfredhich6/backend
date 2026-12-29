@@ -67,6 +67,20 @@ public class OrderWorkflowController {
         return response(order);
     }
 
+    @PatchMapping("/{publicId}/payment")
+    @Transactional
+    public OrderResponse recordPayment(@PathVariable UUID publicId,
+                                       @Valid @RequestBody RecordPaymentRequest request) {
+        CafeOrder order = orders.findByPublicId(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        try {
+            order.recordPayment(request.method());
+        } catch (IllegalStateException | IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
+        return response(order);
+    }
+
     @PatchMapping("/{publicId}/table")
     @Transactional
     public OrderResponse assignTable(@PathVariable UUID publicId,
@@ -100,12 +114,17 @@ public class OrderWorkflowController {
                 item.getQuantity(), item.getUnitPrice()))
             .toList();
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(), order.getTableId(), items);
+            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
+            order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
+            order.getPaidAmount(), order.getPaidAt(), items);
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status) {}
+    public record RecordPaymentRequest(@NotNull PaymentMethod method) {}
     public record AssignTableRequest(UUID tableId) {}
     public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId, List<OrderItemResponse> items) {}
+                                BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
+                                String paymentStatus, String paymentMethod, BigDecimal paidAmount,
+                                Instant paidAt, List<OrderItemResponse> items) {}
 }
