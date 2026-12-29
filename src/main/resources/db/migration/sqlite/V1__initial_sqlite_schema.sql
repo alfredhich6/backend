@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE menu_categories (
     id BLOB NOT NULL PRIMARY KEY,
     name VARCHAR(80) NOT NULL,
