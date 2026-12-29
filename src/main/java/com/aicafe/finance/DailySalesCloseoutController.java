@@ -15,7 +15,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.Authentication;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,7 +59,6 @@ public class DailySalesCloseoutController {
     }
 
     @PostMapping("/closeouts/{id}/close")
-    @Transactional
     public DailySalesCloseoutService.DailySummary close(@PathVariable UUID id,
             @Valid @RequestBody CloseCloseoutRequest request, Authentication authentication) {
         try {
