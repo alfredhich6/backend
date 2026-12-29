@@ -6,11 +6,16 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
+import com.aicafe.menu.MenuCategory;
+import com.aicafe.menu.MenuCategoryRepository;
+import com.aicafe.menu.MenuItem;
+import com.aicafe.menu.MenuItemRepository;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -38,6 +43,8 @@ class OrderWorkflowIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired CafeTableRepository tables;
+    @Autowired MenuCategoryRepository categories;
+    @Autowired MenuItemRepository menuItems;
 
     @BeforeEach
     void clean() {
@@ -69,6 +76,25 @@ class OrderWorkflowIntegrationTest {
         mvc.perform(get("/api/v1/staff/orders").param("status", "READY")
                 .with(user("barista").roles("STAFF")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+
+    @Test
+    void publicAndStaffOrderPlacementCapturesTheMenuCategorySnapshot() throws Exception {
+        MenuCategory category = categories.saveAndFlush(new MenuCategory("Beverages", 1, true));
+        MenuItem menuItem = menuItems.saveAndFlush(
+            new MenuItem(category, "Latte", "Milk coffee", new BigDecimal("4.50"), true));
+
+        mvc.perform(post("/api/v1/orders").with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"orderType\":\"TAKEAWAY\",\"customerName\":\"Guest\",\"items\":[{\"menuItemId\":\"" + menuItem.getId() + "\",\"quantity\":1}]}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.items[0].name").value("Latte"));
+
+        CafeOrder saved = orders.findAllByOrderByCreatedAtAsc().get(0);
+        CafeOrderItem savedLine = saved.getItems().get(0);
+        org.assertj.core.api.Assertions.assertThat(savedLine.getCategoryId()).isEqualTo(category.getId());
+        org.assertj.core.api.Assertions.assertThat(savedLine.getCategoryName()).isEqualTo("Beverages");
     }
 
     @Test
