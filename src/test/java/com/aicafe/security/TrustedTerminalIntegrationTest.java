@@ -12,6 +12,8 @@ import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
 import jakarta.servlet.http.Cookie;
 import java.util.UUID;
+import java.sql.Timestamp;
+import java.time.Instant;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +58,7 @@ class TrustedTerminalIntegrationTest {
             .andExpect(jsonPath("$.rawToken").doesNotExist())
             .andReturn();
         String setCookie = result.getResponse().getHeader("Set-Cookie");
-        assertThat(setCookie).isNotNull().contains("HttpOnly").contains("SameSite=Lax");
+        assertThat(setCookie).isNotNull().contains("HttpOnly").contains("SameSite=Lax").contains("Path=/api/v1/staff");
         String prefix = TrustedTerminalAuthenticationFilter.COOKIE_NAME + "=";
         assertThat(setCookie).startsWith(prefix);
         String rawToken = setCookie.substring(prefix.length(), setCookie.indexOf(';'));
@@ -136,8 +138,8 @@ class TrustedTerminalIntegrationTest {
         StaffUser owner = manager();
         StaffUser barista = staff();
         Cookie cookie = enroll(owner, barista);
-        jdbc.update("UPDATE trusted_terminals SET expires_at = '1970-01-01 00:00:00' WHERE token_hash = ?",
-            TrustedTerminalService.hash(cookie.getValue()));
+        jdbc.update("UPDATE trusted_terminals SET expires_at = ? WHERE token_hash = ?",
+            Timestamp.from(Instant.parse("1970-01-01T00:00:00Z")), TrustedTerminalService.hash(cookie.getValue()));
 
         mvc.perform(get("/api/v1/staff/orders").cookie(cookie))
             .andExpect(status().isUnauthorized());
