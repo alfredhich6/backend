@@ -53,9 +53,13 @@ All routes below require an active Manager session and CSRF protection for write
 These endpoints require an active STAFF or MANAGER account. The server re-checks the current database role and active state on every request. Writes require a valid CSRF token.
 - `GET /staff/orders` — list orders oldest first, including line-item snapshots, current status, `createdAt`, and `updatedAt`. `updatedAt` starts at order creation and changes after every accepted status transition.
 - `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status. The Orders and Kitchen workspaces additionally support client-side search, status filters, workload totals, newest-first display, and manual refresh.
-- `PATCH /staff/orders/{publicId}/status` — change status. Body: `{"status":"ACCEPTED"}`.
-- Allowed transitions are `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions return HTTP 409; an unknown order returns 404.
-- Public receipt lookup remains read-only. Customers cannot change order status.
+- `PATCH /staff/orders/{publicId}/status` — advance the order lifecycle. Ordinary transitions use `{"status":"ACCEPTED"}`. Completing an order requires an explicit payment decision in the same request:
+  - Payment received: `{"status":"COMPLETED","payment":{"paid":true,"method":"CASH","amount":12.50}}`.
+  - Payment not received: `{"status":"COMPLETED","payment":{"paid":false}}`. The order becomes operationally complete but remains `UNPAID` and visible as an outstanding balance.
+- Tender methods are `CASH`, `CARD` (an external card terminal), and `OTHER`. The initial version records one full tender only; the amount must equal the order total. Partial and split tenders require the later tender-ledger increment. The app does not process cards, store card credentials, or connect to a payment gateway.
+- The order lifecycle remains `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. Payment is a recorded financial fact, not a new order status. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions or missing/invalid completion confirmation return HTTP 409; an unknown order returns 404.
+- There is no separate payment-recording endpoint. Payment confirmation is submitted only as part of the existing completion action.
+- Public receipt lookup remains read-only. Customers cannot change order status. Receipt responses include `paymentStatus`, `paymentMethod`, `paidAmount`, and `paidAt`.
 
 ## Staff table service and dine-in assignments
 These endpoints require an active STAFF or MANAGER session. State-changing requests require a valid CSRF token.
