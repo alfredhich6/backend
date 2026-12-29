@@ -107,3 +107,11 @@ All routes below are Manager-only and write operations require the existing CSRF
 Sales are based on completed-order timestamps, not order-placement timestamps. Gross sales include completed orders whether paid or unpaid; unpaid balance is reported separately. Tender totals use only the payment amounts recorded at order completion. CASH, CARD (external terminal), and OTHER are separate. No refunds, discounts, tax, tips, expenses, COGS, labor or profit are inferred because those source records are not yet implemented. This first increment supports one café-wide drawer/closeout per business date and time zone; it does not allocate tenders to multiple tills.
 
 A closed record is immutable in this increment; no reopen or adjustment API exists yet. If later same-day activity is recorded, the daily summary flags `activityAfterCloseout=true` while preserving the locked snapshot. A controlled, audited reopen/late-activity workflow is required before production accounting use.
+
+
+### Finance overview and BI reporting (Manager-only)
+- `GET /staff/finance/overview?fromDate=2026-12-01&toDate=2026-12-29&timeZone=Europe%2FBerlin` — returns a date-range aggregate, one daily row per local business date (including zero-sales dates), and source-level completed-order rows for drill-down/export.
+- Metrics include completed-order count, paid/unpaid order counts, gross completed sales, recorded CASH/CARD/OTHER tenders, and unpaid balance. Sales are attributed by the completion timestamp (`updated_at`) interpreted in the supplied IANA time zone.
+- Cancelled and non-completed orders are excluded. Paid tender values come only from recorded order payment fields. The endpoint does not calculate discounts, refunds, tax, tips, expenses, COGS, labor, margin or profit.
+- Inclusive date range is limited to 366 days. To keep the detail dataset complete and bounded, requests containing more than 5,000 completed orders are rejected; narrow the reporting period rather than presenting a partial total.
+- Source rows expose public order reference, completion timestamp, order type, total, payment state/method, collected amount and unpaid balance. The endpoint is Manager-only and read-only.
