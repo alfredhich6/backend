@@ -162,6 +162,63 @@ class OrderWorkflowIntegrationTest {
         return orders.saveAndFlush(order);
     }
 
+
+    @Test
+    void staffCanRecordFullPaymentAndCustomerReceiptShowsPaidState() throws Exception {
+        CafeOrder order = createOrder("Flat white");
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/payment";
+
+        mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CASH\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+            .andExpect(jsonPath("$.paymentMethod").value("CASH"))
+            .andExpect(jsonPath("$.paidAmount").value(4.50))
+            .andExpect(jsonPath("$.paidAt").isNotEmpty());
+
+        mvc.perform(get("/api/v1/orders/" + order.getPublicId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.paymentStatus").value("PAID"))
+            .andExpect(jsonPath("$.paymentMethod").value("CASH"));
+    }
+
+    @Test
+    void duplicatePaymentIsRejectedWithoutChangingOriginalPayment() throws Exception {
+        CafeOrder order = createOrder("Americano");
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/payment";
+
+        recordPayment(path, "CARD").andExpect(status().isOk());
+        recordPayment(path, "CASH").andExpect(status().isConflict());
+
+        org.assertj.core.api.Assertions.assertThat(
+            orders.findByPublicId(order.getPublicId()).orElseThrow().getPaymentMethod())
+            .isEqualTo("CARD");
+    }
+
+    @Test
+    void cancelledOrderCannotBePaid() throws Exception {
+        CafeOrder order = createOrder("Mocha");
+        update("/api/v1/staff/orders/" + order.getPublicId() + "/status", "CANCELLED")
+            .andExpect(status().isOk());
+
+        recordPayment("/api/v1/staff/orders/" + order.getPublicId() + "/payment", "CASH")
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void anonymousCannotRecordOrderPayment() throws Exception {
+        CafeOrder order = createOrder("Tea");
+        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/payment")
+                .with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"CASH\"}))
+            .andExpect(status().isUnauthorized());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions recordPayment(String path, String method) throws Exception {
+        return mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"" + method + "\"}"));
+    }
+
     @Test
     void inactiveStaffSessionLosesOrderQueueAccess() throws Exception {
         StaffUser staff = users.findByUsernameIgnoreCase("barista").orElseThrow();
