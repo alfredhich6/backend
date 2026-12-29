@@ -27,7 +27,8 @@ CREATE TABLE expense_bills (
     recurring BOOLEAN NOT NULL DEFAULT 0,
     status VARCHAR(20) NOT NULL CHECK (status IN ('OPEN', 'PARTIALLY_PAID', 'PAID')),
     created_at TIMESTAMP NOT NULL,
-    created_by VARCHAR(32) NOT NULL
+    created_by VARCHAR(32) NOT NULL,
+    version BIGINT NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_expense_bills_incurred_date ON expense_bills(incurred_date DESC);
 CREATE INDEX idx_expense_bills_due_date ON expense_bills(due_date);
