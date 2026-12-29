@@ -77,7 +77,7 @@ public class SalesMenuAnalyticsService {
 
                 String categoryKey = line.getCategoryId() == null
                     ? "legacy:" + (line.getCategoryName() == null ? "unattributed" : line.getCategoryName())
-                    : line.getCategoryId().toString();
+                    : line.getCategoryId() + "|" + categoryName;
                 String categoryName = line.getCategoryName() == null || line.getCategoryName().isBlank()
                     ? "Unattributed (legacy orders)" : line.getCategoryName();
                 CategoryAccumulator category = categories.computeIfAbsent(categoryKey,
