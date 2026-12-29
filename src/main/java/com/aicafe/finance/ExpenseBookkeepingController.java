@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.Authentication;
 
 @RestController
@@ -44,7 +45,11 @@ public class ExpenseBookkeepingController {
     @ResponseStatus(HttpStatus.CREATED)
     public ExpenseBookkeepingService.ExpenseView addPayment(@PathVariable UUID id,
         @Valid @RequestBody ExpensePaymentRequest request, Authentication authentication) {
-        return service.addPayment(id, request, authentication.getName());
+        try { return service.addPayment(id, request, authentication.getName()); }
+        catch (ObjectOptimisticLockingFailureException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This bill was updated by another request; refresh and retry the payment", ex);
+        }
     }
 
     public record SupplierRequest(@NotBlank @Size(max=120) String name,
