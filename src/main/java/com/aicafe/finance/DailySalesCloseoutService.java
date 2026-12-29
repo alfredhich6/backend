@@ -101,6 +101,9 @@ public class DailySalesCloseoutService {
 
     private ZoneId zone(String value) {
         try {
+            if (value == null || !ZoneId.getAvailableZoneIds().contains(value)) {
+                throw new DateTimeException("Unknown time zone");
+            }
             return ZoneId.of(value);
         } catch (DateTimeException | NullPointerException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid IANA time zone is required");
