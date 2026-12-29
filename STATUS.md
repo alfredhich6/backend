@@ -85,3 +85,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Invalid, expired, revoked, deactivated-account terminal credentials fail closed on the next staff request. Enrollment invalidates the Manager's pre-existing HTTP session; staff routes remain protected and CSRF/CORS controls remain active.
 - Frontend Manager controls and silent staff-workspace startup are the remaining part of this feature. Do not treat the whole terminal workflow as complete until frontend PR and browser verification pass.
 - HTTPS behind a TLS-terminating proxy requires `STAFF_TERMINAL_COOKIE_SECURE=true`. No production server or deployment was changed.
+
+
+## Trusted staff terminal feature — frontend merged
+- Frontend PR #43 merged to main as `ee882bed791ce42e2c5b818e56f09e1f29c51628`; Frontend CI run #121 passed.
+- Manager UI for workstation assignment, terminal inventory and revocation is merged. Frontend verifies the assigned identity after enrollment, then routes to Orders.
+- The protected staff workspace silently opens when the browser presents a valid HttpOnly terminal cookie. Explicit sign-out revokes the terminal credential and ends any remaining Spring session.
+- Full feature is implemented in both repositories. Real browser end-to-end testing against the locally running SQLite backend remains outstanding; no production server was changed.
