@@ -128,3 +128,24 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Reports are capped at 366 days and 5,000 completed orders; oversized reports are rejected rather than silently truncated.
 - Integration coverage verifies aggregate/tender calculations, daily series, source drill-down, cancelled-order exclusion, Manager-only access and invalid ranges.
 - No unsupported refunds, discounts, tax, tips, expenses, inventory, COGS, labor, margin or profit are inferred.
+
+
+## Sales and menu analytics — implementation in progress
+- Backend branch: `feature/sales-menu-analytics`.
+- Adds immutable category ID/name snapshots to order lines at order placement. Existing historical lines remain unattributed rather than being assigned their current menu category.
+- Adds Manager-only `GET /api/v1/staff/finance/sales-analysis` for completed gross sales by menu item, historical category and order channel, plus units sold and completed order counts.
+- Uses order-line quantity × captured unit-price for item/category gross; channel gross uses completed order total. Cancelled and unfinished orders are excluded.
+- Uses inclusive IANA local business dates; capped at 366 days and 5,000 completed orders.
+- Integration tests cover item/category/channel aggregates, legacy unattributed lines, Manager-only access and invalid dates/time zones.
+- Discounts/refunds/tax/tips/costs/profit are deliberately excluded until source records and workflows exist.
+
+
+## Sales and menu analytics — implementation in progress
+- Branch: `feature/sales-menu-analytics`.
+- SQLite V6 and PostgreSQL V13 migrations add nullable category ID/name snapshots to order lines. New orders capture category identity/name at placement; legacy rows remain null.
+- Adds Manager-only `GET /api/v1/staff/finance/sales-analysis?fromDate=&toDate=&timeZone=`.
+- Returns completed gross sales, order count, units sold, category sales, item sales and order-channel totals. Item/category revenue uses quantity × captured unit price; channel revenue uses completed order total.
+- Historical rows without category snapshots are grouped as unattributed legacy sales; no current menu category is backfilled into history.
+- Integration tests cover aggregates, historical unattributed lines, Manager-only access and invalid date/time-zone inputs.
+- Discounts, refunds, tax, tips, COGS, margin and profit are excluded until source data exists.
+- CI verification pending.

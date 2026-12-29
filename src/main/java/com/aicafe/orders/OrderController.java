@@ -65,7 +65,7 @@ public class OrderController {
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A table can only be selected for dine-in orders");
   }
   CafeOrder order=new CafeOrder(request.orderType(),request.customerName(),total);
-  for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.quantity(),line.item().getPrice()));
+  for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.item().getCategory().getId(),line.item().getCategory().getName(),line.quantity(),line.item().getPrice()));
   if (selectedTable != null) {
    order.assignToTable(selectedTable.getId());
    if (selectedTable.getStatus() == CafeTableStatus.AVAILABLE) selectedTable.updateStatus(CafeTableStatus.OCCUPIED);
