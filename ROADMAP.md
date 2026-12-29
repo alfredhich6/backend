@@ -33,16 +33,24 @@
 - [x] Keep public order lookup read-only and customer totals server-calculated.
 - [x] PostgreSQL integration tests for authorization, status transitions, and queue output.
 
-## Frontend integration support
-- [x] Credentialed CORS for the configured exact frontend origin.
-- [x] Spring Security CORS processing enabled.
-- [x] Allow the CSRF request header for browser writes.
+## Tables and operations
+- [x] Persisted tables with seating capacity and AVAILABLE/OCCUPIED/RESERVED status.
+- [x] Active dine-in order assignment, automatic OCCUPIED state, and safe release rules.
+- [x] Staff dashboard aggregates for order totals, queue, status breakdown, and table occupancy.
 
-## Next workflows
-- [ ] Tables and service-state APIs.
-- [ ] Audit events for security-sensitive Manager actions.
-- [ ] API contract and end-to-end tests for real frontend workflows.
-- [ ] Backup/restore, migration, session secret rotation, and production deployment documentation.
+## Café profile settings
+- [x] Flyway V8 singleton café profile row with safe default branding.
+- [x] Public profile read endpoint for customer-facing branding and contact details.
+- [x] Manager-only profile read/update endpoints with field validation and CSRF.
+- [x] PostgreSQL integration tests for public access, Manager authorization, persistence, and invalid input.
+
+## Next operational work
+- [ ] Back up production database before applying pending migrations, including V8.
+- [ ] Deploy and verify profile endpoints and the frontend Settings workflow.
+- [ ] Verify Tables workflow against deployed API, including V7 dine-in assignment.
+- [ ] Add audit events for security-sensitive Manager actions.
+- [ ] Add API contract and end-to-end tests for real frontend workflows.
+- [ ] Add backup/restore, migration, session secret rotation, and production deployment documentation.
 
 ## First-run Manager procedure
 1. Installer provisions PostgreSQL and configures JDBC URL, database username/password, backend port, allowed frontend origins, and HTTPS/session settings. No default Manager credentials are shipped.
