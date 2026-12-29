@@ -115,3 +115,11 @@ A closed record is immutable in this increment; no reopen or adjustment API exis
 - Cancelled and non-completed orders are excluded. Paid tender values come only from recorded order payment fields. The endpoint does not calculate discounts, refunds, tax, tips, expenses, COGS, labor, margin or profit.
 - Inclusive date range is limited to 366 days. To keep the detail dataset complete and bounded, requests containing more than 5,000 completed orders are rejected; narrow the reporting period rather than presenting a partial total.
 - Source rows expose public order reference, café-local business date, completion timestamp, order type, total, payment state/method, collected amount and unpaid balance. The endpoint is Manager-only and read-only.
+
+
+### Sales and menu analytics (Manager-only)
+- `GET /staff/finance/sales-analysis?fromDate=2026-12-01&toDate=2026-12-29&timeZone=Europe%2FBerlin` — returns completed-order gross sales, completed order count, units sold, sales by historical menu category, sales by menu item, and sales by order channel.
+- Category and item totals are calculated from order-line quantity multiplied by the unit-price snapshot captured when the order was placed. Channel totals use completed order totals. Cancelled and unfinished orders are excluded.
+- New order lines store category ID and category name snapshots, so later menu category renames/reassignments do not rewrite historical category reporting. Existing order lines have no category snapshot and are grouped under `Unattributed (legacy orders)`; item and channel analytics remain available for those orders.
+- The endpoint uses the same inclusive local-date range and IANA time-zone boundaries as Finance overview, with a 366-day maximum and 5,000 completed-order maximum. It rejects oversized reports rather than returning partial results.
+- Discounts, refunds, tax, tips, item cost, COGS, margin and profit are not included because the application does not yet record those source events.
