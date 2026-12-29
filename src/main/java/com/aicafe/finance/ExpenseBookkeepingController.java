@@ -58,7 +58,7 @@ public class ExpenseBookkeepingController {
         @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,
         @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal netAmount,
         @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal taxAmount,
-        @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal grossAmount,
+        @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal grossAmount,
         boolean recurring) {}
 
     public record ExpensePaymentRequest(@NotNull @DecimalMin(value="0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
