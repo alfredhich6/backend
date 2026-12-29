@@ -39,7 +39,21 @@ public class DailySalesCloseoutService {
     public DailySummary summary(LocalDate businessDate, String timeZone) {
         ZoneId zone = zone(timeZone);
         DailySalesCloseout closeout = closeouts.findByBusinessDateAndTimeZone(businessDate, zone.getId()).orElse(null);
-        if (closeout != null && "CLOSED".equals(closeout.getStatus())) return DailySummary.from(closeout);
+        if (closeout != null && "CLOSED".equals(closeout.getStatus())) {
+            DailySummary snapshot = DailySummary.from(closeout);
+            DailySummary live = calculateLive(businessDate, zone, null);
+            boolean changed = snapshot.completedOrderCount() != live.completedOrderCount()
+                || different(snapshot.grossSales(), live.grossSales())
+                || different(snapshot.cashCollected(), live.cashCollected())
+                || different(snapshot.cardCollected(), live.cardCollected())
+                || different(snapshot.otherCollected(), live.otherCollected())
+                || different(snapshot.unpaidBalance(), live.unpaidBalance());
+            return snapshot.withActivityAfterCloseout(changed);
+        }
+        return calculateLive(businessDate, zone, closeout);
+    }
+
+    private DailySummary calculateLive(LocalDate businessDate, ZoneId zone, DailySalesCloseout closeout) {
         Instant start = businessDate.atStartOfDay(zone).toInstant();
         Instant end = businessDate.plusDays(1).atStartOfDay(zone).toInstant();
         List<CafeOrder> completed = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
@@ -69,7 +83,7 @@ public class DailySalesCloseoutService {
             completed.size(), paidCount, unpaidCount, gross, cash, card, other, unpaid,
             opening, opening.add(cash), null, null, null, null,
             closeout == null ? null : closeout.getOpenedAt(),
-            closeout == null ? null : closeout.getOpenedBy(), null, null, null, null);
+            closeout == null ? null : closeout.getOpenedBy(), null, null, null, null, false);
     }
 
     @Transactional
@@ -80,7 +94,7 @@ public class DailySalesCloseoutService {
         if (!"OPEN".equals(closeout.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This closeout is already closed and locked");
         }
-        DailySummary current = summary(closeout.getBusinessDate(), closeout.getTimeZone());
+        DailySummary current = calculateLive(closeout.getBusinessDate(), zone(closeout.getTimeZone()), closeout);
         BigDecimal cashVariance = countedCash.subtract(current.expectedCash());
         BigDecimal cardVariance = externalCardBatchTotal.subtract(current.cardCollected());
         if ((cashVariance.signum() != 0 || cardVariance.signum() != 0)
@@ -99,6 +113,11 @@ public class DailySalesCloseoutService {
         return closeouts.findTop30ByOrderByOpenedAtDesc();
     }
 
+    private boolean different(BigDecimal left, BigDecimal right) {
+        if (left == null || right == null) return left != right;
+        return left.compareTo(right) != 0;
+    }
+
     private ZoneId zone(String value) {
         try {
             if (value == null || !ZoneId.getAvailableZoneIds().contains(value)) {
@@ -115,7 +134,8 @@ public class DailySalesCloseoutService {
         BigDecimal grossSales, BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected,
         BigDecimal unpaidBalance, BigDecimal openingCash, BigDecimal expectedCash, BigDecimal countedCash,
         BigDecimal cashVariance, BigDecimal externalCardBatchTotal, BigDecimal cardVariance,
-        Instant openedAt, String openedBy, Instant closedAt, String closedBy, String varianceReason, String notes) {
+        Instant openedAt, String openedBy, Instant closedAt, String closedBy, String varianceReason, String notes,
+        boolean activityAfterCloseout) {
         static DailySummary from(DailySalesCloseout c) {
             Instant start = c.getBusinessDate().atStartOfDay(ZoneId.of(c.getTimeZone())).toInstant();
             Instant end = c.getBusinessDate().plusDays(1).atStartOfDay(ZoneId.of(c.getTimeZone())).toInstant();
@@ -124,7 +144,15 @@ public class DailySalesCloseoutService {
                 c.getCashCollected(), c.getCardCollected(), c.getOtherCollected(), c.getUnpaidBalance(),
                 c.getOpeningCash(), c.getExpectedCash(), c.getCountedCash(), c.getCashVariance(),
                 c.getExternalCardBatchTotal(), c.getCardVariance(), c.getOpenedAt(), c.getOpenedBy(),
-                c.getClosedAt(), c.getClosedBy(), c.getVarianceReason(), c.getNotes());
+                c.getClosedAt(), c.getClosedBy(), c.getVarianceReason(), c.getNotes(), false);
+        }
+
+        DailySummary withActivityAfterCloseout(boolean changed) {
+            return new DailySummary(businessDate, timeZone, periodStart, periodEnd, closeoutId, closeoutStatus,
+                completedOrderCount, paidOrderCount, unpaidOrderCount, grossSales, cashCollected, cardCollected,
+                otherCollected, unpaidBalance, openingCash, expectedCash, countedCash, cashVariance,
+                externalCardBatchTotal, cardVariance, openedAt, openedBy, closedAt, closedBy, varianceReason,
+                notes, changed);
         }
     }
 }
