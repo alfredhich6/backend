@@ -71,9 +71,10 @@ public class TrustedTerminalService {
     @Transactional
     public Optional<StaffUser> authenticate(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return Optional.empty();
-        Optional<TrustedTerminal> found = terminals.findByTokenHashAndRevokedAtIsNullAndExpiresAtAfter(hash(rawToken), Instant.now());
+        Optional<TrustedTerminal> found = terminals.findByTokenHashAndRevokedAtIsNull(hash(rawToken));
         if (found.isEmpty()) return Optional.empty();
         TrustedTerminal terminal = found.get();
+        if (!terminal.getExpiresAt().isAfter(Instant.now())) return Optional.empty();
         Optional<StaffUser> assigned = users.findById(terminal.getAssignedStaffUserId())
             .filter(u -> u.isActive() && (u.getRole() == StaffRole.STAFF || u.getRole() == StaffRole.MANAGER));
         if (assigned.isEmpty()) return Optional.empty();
@@ -85,7 +86,8 @@ public class TrustedTerminalService {
     @Transactional
     public Optional<TrustedTerminal> findCurrent(String rawToken) {
         if (rawToken == null || rawToken.isBlank()) return Optional.empty();
-        return terminals.findByTokenHashAndRevokedAtIsNullAndExpiresAtAfter(hash(rawToken), Instant.now());
+        return terminals.findByTokenHashAndRevokedAtIsNull(hash(rawToken))
+            .filter(terminal -> terminal.getExpiresAt().isAfter(Instant.now()));
     }
 
     @Transactional
