@@ -20,6 +20,13 @@ Spring Security form login uses the HTTP session. The default login endpoint is 
 - `POST /orders` — submit a customer order; the server calculates the total from current menu prices.
 - `GET /orders/{publicId}` — public receipt and current order status.
 
+
+## Café profile settings
+- `GET /system/profile` — public café display name, tagline, optional contact email, phone, address, and last-updated timestamp. Empty contact fields are returned as null.
+- `GET /staff/settings` — read the persisted café profile; requires an active Manager session.
+- `PUT /staff/settings` — update the profile with a valid CSRF token. Body: `{"displayName":"Corner Café","tagline":"Fresh coffee, kind people","contactEmail":"hello@example.com","contactPhone":"+49 221 123456","address":"Main Street 4"}`. Contact fields may be empty strings to hide them from the public site. Name and tagline are required. The server validates field lengths and email format.
+- Profile data is stored in PostgreSQL by Flyway V8. It does not alter historical order totals, menu prices, or sales metrics.
+
 ## Manager staff administration
 All routes below require an authenticated session with the server-assigned MANAGER role and a valid CSRF token for state-changing requests.
 - `GET /staff/users` — list account ID, username, role, active state, and creation time; never returns password hashes.
