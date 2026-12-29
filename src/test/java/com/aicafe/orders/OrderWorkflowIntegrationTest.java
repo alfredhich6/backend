@@ -167,8 +167,11 @@ class OrderWorkflowIntegrationTest {
     void staffCanCompleteOrderAndRecordFullPaymentInTheSameAction() throws Exception {
         CafeOrder order = createOrder("Flat white");
         String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
+        update(path, "ACCEPTED").andExpect(status().isOk());
+        update(path, "PREPARING").andExpect(status().isOk());
+        update(path, "READY").andExpect(status().isOk());
 
-        completeWithPayment(path, true, "CASH", "4.50")
+        completeWithPayment(path, true, "CASH", "8.50")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("PAID"))
@@ -186,8 +189,11 @@ class OrderWorkflowIntegrationTest {
     @Test
     void staffCanCompleteAnUnpaidOrderAndItRemainsOutstanding() throws Exception {
         CafeOrder order = createOrder("Americano");
-        completeWithPayment("/api/v1/staff/orders/" + order.getPublicId() + "/status",
-            false, null, null)
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
+        update(path, "ACCEPTED").andExpect(status().isOk());
+        update(path, "PREPARING").andExpect(status().isOk());
+        update(path, "READY").andExpect(status().isOk());
+        completeWithPayment(path, false, null, null)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
