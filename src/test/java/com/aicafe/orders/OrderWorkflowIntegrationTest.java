@@ -171,7 +171,7 @@ class OrderWorkflowIntegrationTest {
         update(path, "PREPARING").andExpect(status().isOk());
         update(path, "READY").andExpect(status().isOk());
 
-        completeWithPayment(path, true, "CASH", "8.50")
+        completeWithPayment(path, true, "CASH", "4.50")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("PAID"))
