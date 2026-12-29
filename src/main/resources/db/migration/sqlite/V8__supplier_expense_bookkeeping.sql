@@ -20,7 +20,7 @@ CREATE TABLE expense_bills (
     category VARCHAR(60) NOT NULL,
     incurred_date DATE NOT NULL,
     due_date DATE,
-    currency CHAR(3) NOT NULL,
+    currency VARCHAR(3) NOT NULL,
     net_amount NUMERIC(12,2) NOT NULL CHECK (net_amount >= 0),
     tax_amount NUMERIC(12,2) NOT NULL CHECK (tax_amount >= 0),
     gross_amount NUMERIC(12,2) NOT NULL CHECK (gross_amount >= 0 AND gross_amount = net_amount + tax_amount),
