@@ -63,7 +63,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users) throws Exception {
         http.cors(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
-            .requestMatchers("/api/v1/system/status", "/api/v1/system/profile", "/api/v1/menu/**", "/api/v1/orders/**",
+            .requestMatchers("/api/v1/system/status", "/api/v1/system/profile", "/api/v1/menu/**", "/api/v1/orders/**", "/api/v1/tables/available",
                 "/api/v1/setup/status", "/api/v1/setup/manager", "/api/v1/security/csrf").permitAll()
             // Order operations are available to active STAFF and MANAGER accounts. Check the
             // database on every request so an old session cannot retain access after deactivation.
