@@ -98,6 +98,7 @@ class TrustedTerminalIntegrationTest {
         mvc.perform(get("/api/v1/staff/terminals/current").cookie(cookie))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.username").value("barista"))
+            .andExpect(jsonPath("$.role").value("STAFF"))
             .andExpect(jsonPath("$.authorized").value(true));
     }
 
