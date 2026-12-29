@@ -8,6 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.aicafe.tables.CafeTable;
+import com.aicafe.tables.CafeTableRepository;
+import com.aicafe.tables.CafeTableStatus;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -34,6 +37,7 @@ class OrderWorkflowIntegrationTest {
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CafeTableRepository tables;
 
     @BeforeEach
     void clean() {
@@ -96,6 +100,66 @@ class OrderWorkflowIntegrationTest {
         update(path, "CANCELLED").andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("CANCELLED"));
         update(path, "ACCEPTED").andExpect(status().isConflict());
+    }
+
+    @Test
+    void cancellingDineInOrderAutomaticallyReleasesItsTable() throws Exception {
+        CafeTable table = tables.saveAndFlush(new CafeTable("Window 1", 2));
+        CafeOrder order = createDineInOrder(table);
+        table.updateStatus(CafeTableStatus.OCCUPIED);
+        tables.saveAndFlush(table);
+
+        update("/api/v1/staff/orders/" + order.getPublicId() + "/status", "CANCELLED")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        org.assertj.core.api.Assertions.assertThat(
+            tables.findById(table.getId()).orElseThrow().getStatus())
+            .isEqualTo(CafeTableStatus.AVAILABLE);
+    }
+
+    @Test
+    void completingDineInOrderAutomaticallyReleasesItsTable() throws Exception {
+        CafeTable table = tables.saveAndFlush(new CafeTable("Patio 1", 4));
+        CafeOrder order = createDineInOrder(table);
+        table.updateStatus(CafeTableStatus.OCCUPIED);
+        tables.saveAndFlush(table);
+
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
+        update(path, "ACCEPTED").andExpect(status().isOk());
+        update(path, "PREPARING").andExpect(status().isOk());
+        update(path, "READY").andExpect(status().isOk());
+        update(path, "COMPLETED").andExpect(status().isOk());
+
+        org.assertj.core.api.Assertions.assertThat(
+            tables.findById(table.getId()).orElseThrow().getStatus())
+            .isEqualTo(CafeTableStatus.AVAILABLE);
+    }
+
+    @Test
+    void terminalOrderDoesNotReleaseTableWhileAnotherActiveOrderUsesIt() throws Exception {
+        CafeTable table = tables.saveAndFlush(new CafeTable("Shared Table", 4));
+        CafeOrder first = createDineInOrder(table);
+        CafeOrder second = createDineInOrder(table);
+        table.updateStatus(CafeTableStatus.OCCUPIED);
+        tables.saveAndFlush(table);
+
+        update("/api/v1/staff/orders/" + first.getPublicId() + "/status", "CANCELLED")
+            .andExpect(status().isOk());
+
+        org.assertj.core.api.Assertions.assertThat(
+            tables.findById(table.getId()).orElseThrow().getStatus())
+            .isEqualTo(CafeTableStatus.OCCUPIED);
+        org.assertj.core.api.Assertions.assertThat(
+            orders.findByPublicId(second.getPublicId()).orElseThrow().getStatus())
+            .isEqualTo("RECEIVED");
+    }
+
+    private CafeOrder createDineInOrder(CafeTable table) {
+        CafeOrder order = new CafeOrder("DINE_IN", "Guest", new BigDecimal("8.50"));
+        order.assignToTable(table.getId());
+        order.addItem(new CafeOrderItem(UUID.randomUUID(), "Latte", 1, new BigDecimal("8.50")));
+        return orders.saveAndFlush(order);
     }
 
     @Test
