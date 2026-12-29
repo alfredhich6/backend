@@ -53,3 +53,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Integration tests cover paid completion, unpaid completion, required explicit confirmation, full-total validation, and the customer receipt payment fields.
 - This is bookkeeping for payments collected outside the app. No gateway, card processing, card credentials, or bank integration exists.
 - Do not merge until backend CI passes and the frontend contract is verified.
+
+
+## Current session handoff — 2026-12-29
+
+- The payment-at-completion refactor is merged in backend PR #18 and frontend PR #41. The Complete action now explicitly records paid/unpaid and, when paid, one full tender (CASH, external CARD terminal, or OTHER). Split/partial tender support remains future work.
+- CI for both PR head commits was checked and completed successfully.
+- The previous "payment-at-completion refactor (in progress)" text above is historical and superseded by the merged implementation.
+- Next cross-cutting implementation: secure trusted-terminal authorization for the staff workspace. The current sign-in form and Spring Security form-login session remain active; no trusted-terminal code has been merged yet.
+- A backend architecture decision is being documented before implementation because revocation, session precedence, and account identity must be correct. Staff APIs must remain protected; no public staff endpoints.
+- No production deployment or server changes are authorized by this work.
