@@ -1,6 +1,6 @@
 # Staff terminal trust — architecture decision
 
-**Status:** Proposed; implementation not yet started  
+**Status:** Implementation in progress on `feature/trusted-staff-terminal`  
 **Scope:** Backend authorization and session lifecycle, coordinated with the React staff workspace  
 **Decision owner:** Café product owner
 
@@ -69,6 +69,6 @@ The implementation should settle exact routes and DTOs before coding. The intend
 
 Implement backend persistence, enrollment/revocation services, authentication integration, and integration tests first. Then implement the Manager terminal UI and silent staff-workspace bootstrap in the frontend. Test local HTTP development separately from HTTPS production cookie behavior. Do not deploy or change a production server without explicit approval.
 
-## Open product decision
+## Product decision
 
-The default proposal is a terminal assigned to one existing staff account. Confirm whether the terminal should be assigned to a named staff member (recommended for auditability) or to a dedicated shared STAFF account. Do not implement shared-account behavior implicitly.
+Use a named existing active STAFF or MANAGER account per terminal. This is the chosen model for auditability; do not introduce a shared anonymous identity. The first implementation uses a 30-day credential lifetime, Manager-authorized enrollment, Manager revocation, and server-side live account checks. Credential rotation is performed by revoking and re-enrolling the terminal; automatic rolling rotation is deferred.

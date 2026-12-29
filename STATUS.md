@@ -63,3 +63,16 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Next cross-cutting implementation: secure trusted-terminal authorization for the staff workspace. The current sign-in form and Spring Security form-login session remain active; no trusted-terminal code has been merged yet.
 - A backend architecture decision is being documented before implementation because revocation, session precedence, and account identity must be correct. Staff APIs must remain protected; no public staff endpoints.
 - No production deployment or server changes are authorized by this work.
+
+
+## Trusted staff terminal authorization (implementation in progress)
+- Branch: `feature/trusted-staff-terminal`.
+- Added Manager-authorized enrollment that assigns the workstation to an existing active STAFF or MANAGER account.
+- Terminal credential is 256-bit random; only its SHA-256 hash is stored. Raw credential is issued only as an HttpOnly, SameSite=Lax cookie scoped to `/api/v1/staff`.
+- Enrollment invalidates the Manager's pre-existing HTTP session so it cannot remain as a fallback after the terminal cookie is removed.
+- Terminal authentication runs before authorization. A present invalid/expired/revoked cookie fails closed with 401; it never falls back to a session. Assigned account active state and role are checked on each request.
+- Manager list/revoke APIs, current-terminal status, explicit server-side terminal logout, 30-day expiry, SQLite V4 and PostgreSQL V11 migrations have been added.
+- CSRF and existing exact-origin credentialed CORS remain enabled; no staff route is made public.
+- Integration tests cover anonymous/STAFF denial, named account identity, hashed credential, role-scoped access, immediate revocation, deactivation and expiry.
+- Backend CI for the latest implementation commit passed. Final review and merge are pending; then implement the Manager terminal UI and silent staff-workspace bootstrap in the frontend.
+- For HTTPS behind a TLS-terminating proxy, configure `STAFF_TERMINAL_COOKIE_SECURE=true`; no production server configuration was changed.

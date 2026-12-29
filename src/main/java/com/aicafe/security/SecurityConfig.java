@@ -16,8 +16,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -60,11 +62,21 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, StaffUserRepository users, ObjectProvider<TrustedTerminalService> terminalServiceProvider) throws Exception {
         http.cors(Customizer.withDefaults())
             .authorizeHttpRequests(auth -> auth
             .requestMatchers("/api/v1/system/status", "/api/v1/system/profile", "/api/v1/menu/**", "/api/v1/orders/**", "/api/v1/tables/available",
                 "/api/v1/setup/status", "/api/v1/setup/manager", "/api/v1/security/csrf").permitAll()
+            // Current terminal status and logout are available to active STAFF and MANAGER accounts.
+            .requestMatchers("/api/v1/staff/terminals/current", "/api/v1/staff/terminals/logout").access((authentication, context) -> {
+                Authentication current = authentication.get();
+                boolean staff = current != null && current.isAuthenticated()
+                    && users.findByUsernameIgnoreCase(current.getName())
+                        .filter(user -> user.isActive()
+                            && (user.getRole() == StaffRole.STAFF || user.getRole() == StaffRole.MANAGER))
+                        .isPresent();
+                return new AuthorizationDecision(staff);
+            })
             // Order operations are available to active STAFF and MANAGER accounts. Check the
             // database on every request so an old session cannot retain access after deactivation.
             .requestMatchers("/api/v1/staff/orders", "/api/v1/staff/orders/**").access((authentication, context) -> {
@@ -111,6 +123,13 @@ public class SecurityConfig {
                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                 new AntPathRequestMatcher("/api/v1/**")))
             .logout(Customizer.withDefaults());
+        // WebMvcTest slices may intentionally omit the persistence-backed terminal service.
+        // In the full application it is present and the filter is always installed.
+        TrustedTerminalService terminalService = terminalServiceProvider.getIfAvailable();
+        if (terminalService != null) {
+            // A present but invalid terminal cookie must fail closed instead of falling back to JSESSIONID.
+            http.addFilterBefore(new TrustedTerminalAuthenticationFilter(terminalService), AnonymousAuthenticationFilter.class);
+        }
         return http.build();
     }
 }

@@ -79,3 +79,17 @@ The Windows default is a fresh SQLite database at `C:\\ProgramData\\AICafe\\Data
 - Optionally set `PORT` (defaults to 8080).
 - Set `CORS_ALLOWED_ORIGINS` only to exact browser origins that genuinely need cross-origin access. Prefer serving the UI and API on the same origin.
 - Keep `/api/v1/setup/**` private; use a local connection or SSH local port-forward for first-run setup.
+
+
+## Trusted staff terminals (Manager-authorized)
+All terminal-management routes require an active Manager identity and CSRF protection for writes, except current-terminal status/logout which are available to active STAFF and MANAGER identities.
+- `POST /staff/terminals` — authorize this browser/workstation and assign it to an existing active account. Body: `{"label":"Front counter","assignedStaffUserId":"<staff-user-uuid>"}`. The response contains safe metadata only; the raw credential is set once as an HttpOnly `AICAFE_TERMINAL` cookie.
+- `GET /staff/terminals` — list terminal label, assigned account, creation/last-use/expiry and revocation timestamps. Never returns token hashes or credentials.
+- `DELETE /staff/terminals/{id}` — revoke a terminal immediately. Its next request using the cookie receives HTTP 401.
+- `GET /staff/terminals/current` — report the authenticated account and whether this browser currently has a valid terminal credential.
+- `POST /staff/terminals/logout` — revoke the current terminal credential and clear its cookie. A browser-only cookie clear is not a substitute for server-side revocation.
+- Enrollment requires an already authenticated active Manager, selects an existing active STAFF or MANAGER account, and invalidates the Manager's current HTTP session after issuing the terminal cookie. This prevents that pre-enrollment session ID from remaining as a fallback if the terminal cookie is later removed.
+- Terminal credentials are 256-bit random values. Only SHA-256 hashes are stored. The cookie is HttpOnly, SameSite=Lax, scoped to `/api/v1/staff`, and expires after 30 days (configurable with `app.staff-terminal.ttl-days`). It is Secure on direct HTTPS requests; deployments behind TLS-terminating proxies must set `app.staff-terminal.cookie-secure=true` (or `STAFF_TERMINAL_COOKIE_SECURE=true`).
+- A present invalid, expired, or revoked terminal cookie fails closed with HTTP 401 and does not fall back to a session. Every terminal-authenticated API request re-checks the assigned account's active state and STAFF/MANAGER role in the database. Deactivation therefore blocks the next request.
+- CSRF protection and exact-origin credentialed CORS remain enabled. Do not expose staff APIs publicly. For cross-site frontend/API hosting, review cookie SameSite/Secure policy and use HTTPS; the default Lax policy is intended for same-site deployments and local localhost development.
+- The terminal identity is a named existing account for auditability. No shared anonymous staff identity, password storage, payment credentials, or online payment processing is involved.
