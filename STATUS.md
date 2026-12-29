@@ -92,3 +92,14 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Manager UI for workstation assignment, terminal inventory and revocation is merged. Frontend verifies the assigned identity after enrollment, then routes to Orders.
 - The protected staff workspace silently opens when the browser presents a valid HttpOnly terminal cookie. Explicit sign-out revokes the terminal credential and ends any remaining Spring session.
 - Full feature is implemented in both repositories. Real browser end-to-end testing against the locally running SQLite backend remains outstanding; no production server was changed.
+
+
+## Current implementation — daily sales and Manager closeout
+- Branch: `feature/daily-sales-closeout`.
+- Implemented a Manager-only daily summary and one café-wide closeout per business date/time zone.
+- Business-day boundaries are calculated from an explicit IANA time zone and local midnight, including DST changes. Sales are attributed by the order completion timestamp (`updated_at`), not order placement.
+- Summary separates gross completed sales, paid/unpaid order counts, cash/card/other recorded tenders, and unpaid balance. No unsupported discounts, refunds, tax, tips, expenses, inventory, labor, COGS or profit values are fabricated.
+- Manager opens a daily cash session with opening float, then closes it with counted cash and externally reported card-terminal batch total. Server computes expected cash and cash/card variances; variance reason is mandatory when non-zero.
+- Closeout snapshots are immutable and unique by business date/time zone. This first increment assumes one café-wide till, not multiple tills.
+- SQLite V5 and PostgreSQL V12 migrations, manager-only API, integration tests (including daylight-saving boundaries, tender reconciliation, variance reason, duplicate/locked closeouts) and API docs are included.
+- Still required: run CI, resolve failures, then implement the Manager Finance UI and browser flow. A controlled audited reopen/late-activity workflow and multiple till allocation remain future requirements; do not use this first increment as production-grade statutory accounting.

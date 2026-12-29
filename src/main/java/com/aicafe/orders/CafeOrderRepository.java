@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     Optional<CafeOrder> findByPublicId(UUID publicId);
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
+    List<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end);
     List<CafeOrder> findTop6ByOrderByCreatedAtDesc();
     long countByStatus(String status);
     boolean existsByTableIdAndStatusIn(UUID tableId, List<String> statuses);

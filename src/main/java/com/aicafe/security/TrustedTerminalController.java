@@ -71,8 +71,11 @@ public class TrustedTerminalController {
     @GetMapping("/current")
     public CurrentTerminalResponse current(Authentication authentication, HttpServletRequest request) {
         String token = cookieValue(request);
+        StaffUser account = users.findByUsernameIgnoreCase(authentication.getName())
+            .filter(StaffUser::isActive)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Active staff account required"));
         boolean authorized = service.findCurrent(token).isPresent();
-        return new CurrentTerminalResponse(authentication.getName(), authorized);
+        return new CurrentTerminalResponse(account.getUsername(), account.getRole(), authorized);
     }
 
     @PostMapping("/logout")
@@ -97,5 +100,5 @@ public class TrustedTerminalController {
     public record EnrollmentResponse(UUID id, String label, String assignedUsername, StaffRole assignedRole, Instant expiresAt) {}
     public record TerminalResponse(UUID id, String label, String assignedUsername, StaffRole assignedRole,
             Instant createdAt, Instant lastUsedAt, Instant expiresAt, Instant revokedAt) {}
-    public record CurrentTerminalResponse(String username, boolean authorized) {}
+    public record CurrentTerminalResponse(String username, StaffRole role, boolean authorized) {}
 }
