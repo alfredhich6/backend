@@ -53,9 +53,13 @@ All routes below require an active Manager session and CSRF protection for write
 These endpoints require an active STAFF or MANAGER account. The server re-checks the current database role and active state on every request. Writes require a valid CSRF token.
 - `GET /staff/orders` — list orders oldest first, including line-item snapshots, current status, `createdAt`, and `updatedAt`. `updatedAt` starts at order creation and changes after every accepted status transition.
 - `GET /staff/orders?status=RECEIVED` — optionally filter by one lifecycle status. The Orders and Kitchen workspaces additionally support client-side search, status filters, workload totals, newest-first display, and manual refresh.
-- `PATCH /staff/orders/{publicId}/status` — change status. Body: `{"status":"ACCEPTED"}`.
-- Allowed transitions are `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions return HTTP 409; an unknown order returns 404.
-- Public receipt lookup remains read-only. Customers cannot change order status.
+- `PATCH /staff/orders/{publicId}/status` — advance the order lifecycle. Ordinary transitions use `{"status":"ACCEPTED"}`. Completing an order requires an explicit payment decision in the same request:
+  - Payment received: `{"status":"COMPLETED","payment":{"paid":true,"method":"CASH","amount":12.50}}`.
+  - Payment not received: `{"status":"COMPLETED","payment":{"paid":false}}`. The order becomes operationally complete but remains `UNPAID` and visible as an outstanding balance.
+- Tender methods are `CASH`, `CARD` (an external card terminal), and `OTHER`. The initial version records one full tender only; the amount must equal the order total. Partial and split tenders require the later tender-ledger increment. The app does not process cards, store card credentials, or connect to a payment gateway.
+- The order lifecycle remains `RECEIVED → ACCEPTED → PREPARING → READY → COMPLETED`. Payment is a recorded financial fact, not a new order status. An order may be cancelled from `RECEIVED` or `ACCEPTED` only. Invalid transitions or missing/invalid completion confirmation return HTTP 409; an unknown order returns 404.
+- There is no separate payment-recording endpoint. Payment confirmation is submitted only as part of the existing completion action.
+- Public receipt lookup remains read-only. Customers cannot change order status. Receipt responses include `paymentStatus`, `paymentMethod`, `paidAmount`, and `paidAt`.
 
 ## Staff table service and dine-in assignments
 These endpoints require an active STAFF or MANAGER session. State-changing requests require a valid CSRF token.
@@ -63,7 +67,7 @@ These endpoints require an active STAFF or MANAGER session. State-changing reque
 - `POST /staff/tables` — create a table. Body: `{"label":"Window 1","seats":2}`. Labels are case-insensitively unique; capacity is 1–20 seats.
 - `PATCH /staff/tables/{id}/status` — set `AVAILABLE`, `OCCUPIED`, or `RESERVED`. The server rejects releasing or reserving a table while active orders remain assigned.
 - `PATCH /staff/orders/{publicId}/table` — assign an active dine-in order to a table. Body: `{"tableId":"uuid"}`; send `{"tableId":null}` to unassign it. Assignment marks an available table occupied. Reserved tables reject walk-in assignment. Only active DINE_IN orders can be assigned.
-- Staff order and public receipt responses include nullable `tableId`, which is updated by the table-assignment workflow. Completing/cancelling an order does not automatically make a table available; staff must verify the seating is cleared and then set its status to `AVAILABLE`.
+- Staff order and public receipt responses include nullable `tableId`, which is updated by the table-assignment workflow. Completing or cancelling an order releases its assigned table to `AVAILABLE` only when no other active order remains assigned to that table.
 
 ## Database and deployment
 The Windows default is a fresh SQLite database at `C:\\ProgramData\\AICafe\\Data\\ai-cafe.db`. The API creates the parent directory at startup and SQLite creates the file; Flyway applies the SQLite baseline and Hibernate validates the schema. No PostgreSQL data is imported or modified. Set `AICAFE_DB_PATH` to override the full database file path. Run one backend process per SQLite file and keep the data directory on a local disk, not a network share. Set `CORS_ALLOWED_ORIGINS` to exact trusted browser origins. Credentialed CORS is configured directly in the Spring Security filter chain so headers are applied before authentication/authorization (including HTTP 401 responses). It covers the versioned API and Spring Security `/login` and `/logout` endpoints. The server allows the `X-CSRF-TOKEN` header for browser writes; never use a wildcard origin with credentials. Do not enable forwarded headers unless the deployment has a deliberately configured trusted-proxy boundary.
