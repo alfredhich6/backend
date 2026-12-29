@@ -29,6 +29,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 ## Customer and staff ordering enhancement (merged; backend PR #15 and frontend PR #35; CI passed)
 - Manager-controlled `allow_customer_orders` setting: anonymous customer submissions can be switched off, while active Staff and Managers can always submit.
 - Public dine-in submissions must include an available table ID; the server validates the table and marks it occupied.
+- When a dine-in order is cancelled or completed, its table is automatically returned to AVAILABLE only when no other active order is assigned to it; this runs in the same transaction as the order status update.
 - Public available-table read endpoint supports the customer checkout selector.
 - Staff order entry uses the same POST /api/v1/orders endpoint and shared order queue.
 - Fresh SQLite schema receives the V2 setting migration; the PostgreSQL migration history also has V9 for compatibility.
