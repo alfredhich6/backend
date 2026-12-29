@@ -163,3 +163,16 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - The closeout entity uses @Version Long, while the original SQLite V5 migration declared version INTEGER; SQLite JDBC exposes these as different JDBC types and Hibernate schema validation rejects startup.
 - Branch fix/sqlite-closeout-version-type adds SQLite V7, rebuilding the closeout table with version BIGINT while copying every existing row and version value. The PostgreSQL schema and entity type remain unchanged.
 - Validation and CI are pending. Do not delete the local SQLite database; the forward migration is designed to preserve closeout data.
+
+
+## Supplier and expense bookkeeping — merged 2026-12-29
+- Backend PR #26 merged to `main` as `f12319f43c58883b199996f4385302aed0def572`; backend CI passed on the merged commit.
+- Manager-only endpoints support supplier listing/creation, expense bill listing/creation, and append-only bill payment entries:
+  - `GET/POST /api/v1/staff/finance/suppliers`
+  - `GET/POST /api/v1/staff/finance/expenses`
+  - `POST /api/v1/staff/finance/expenses/{id}/payments`
+- Bills capture supplier, invoice number, description/category, incurred/due dates, ISO currency, net/tax/gross amounts, recurring classification, creator and status.
+- Payment entries capture amount, timestamp, method, reference, note and actor. Partial payments update paid/outstanding totals; overpayment is rejected. Optimistic locking prevents concurrent payment allocation from silently overwriting bill state.
+- SQLite V8 and PostgreSQL V14 are forward-only migrations. Existing café data is preserved.
+- Frontend Manager Finance integration is in ai-cafe PR #47; not yet merged at the time of this status update.
+- Recurring is descriptive only. No receipt attachment, supplier credits, PO matching, AP aging, general-ledger posting or profit/COGS reporting is implemented. No gateway or bank integration.
