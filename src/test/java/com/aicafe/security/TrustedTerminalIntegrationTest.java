@@ -55,10 +55,12 @@ class TrustedTerminalIntegrationTest {
             .andExpect(jsonPath("$.assignedRole").value(assigned.getRole().name()))
             .andExpect(jsonPath("$.rawToken").doesNotExist())
             .andReturn();
-        Cookie cookie = result.getResponse().getCookie(TrustedTerminalAuthenticationFilter.COOKIE_NAME);
-        assertThat(cookie).isNotNull();
-        assertThat(cookie.isHttpOnly()).isTrue();
-        return cookie;
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertThat(setCookie).isNotNull().contains("HttpOnly").contains("SameSite=Lax");
+        String prefix = TrustedTerminalAuthenticationFilter.COOKIE_NAME + "=";
+        assertThat(setCookie).startsWith(prefix);
+        String rawToken = setCookie.substring(prefix.length(), setCookie.indexOf(';'));
+        return new Cookie(TrustedTerminalAuthenticationFilter.COOKIE_NAME, rawToken);
     }
 
     @Test
