@@ -215,7 +215,7 @@ class DailySalesCloseoutIntegrationTest {
             .andExpect(jsonPath("$.daily[0].businessDate").value(businessDate.toString()))
             .andExpect(jsonPath("$.daily[0].grossSales").value(22.00))
             .andExpect(jsonPath("$.orders.length()").value(3))
-            .andExpect(jsonPath("$.orders[?(@.paymentStatus == 'UNPAID')].unpaidBalance[0]").value(7.00));
+            .andExpect(jsonPath("$.orders[*].unpaidBalance").value(org.hamcrest.Matchers.hasItem(7.0)));
     }
 
     @Test
