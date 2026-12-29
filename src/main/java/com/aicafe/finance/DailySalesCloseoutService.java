@@ -67,7 +67,7 @@ public class DailySalesCloseoutService {
             closeout == null ? null : closeout.getId(),
             closeout == null ? "NOT_OPEN" : "OPEN",
             completed.size(), paidCount, unpaidCount, gross, cash, card, other, unpaid,
-            opening, opening.add(cash), null, null, null, null, null, null,
+            opening, opening.add(cash), null, null, null, null,
             closeout == null ? null : closeout.getOpenedAt(),
             closeout == null ? null : closeout.getOpenedBy(), null, null, null, null);
     }
