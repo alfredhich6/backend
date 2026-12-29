@@ -103,3 +103,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Closeout snapshots are immutable and unique by business date/time zone. This first increment assumes one café-wide till, not multiple tills.
 - SQLite V5 and PostgreSQL V12 migrations, manager-only API, integration tests (including daylight-saving boundaries, tender reconciliation, variance reason, duplicate/locked closeouts) and API docs are included.
 - Still required: run CI, resolve failures, then implement the Manager Finance UI and browser flow. A controlled audited reopen/late-activity workflow and multiple till allocation remain future requirements; do not use this first increment as production-grade statutory accounting.
+
+
+## Daily sales and Manager closeout — backend merged 2026-12-29
+- Backend PR #21 merged as `3263ee958939513309825b18335ffdd9bade0aec`; latest backend CI run #125 passed.
+- Manager-only daily summary uses completed-order timestamps and explicit IANA business time zone with DST-aware local-day boundaries.
+- Separates gross completed sales, cash/card/other recorded tenders, and unpaid balances. It does not infer refunds, discounts, tax, tips, expenses, inventory, labor, COGS or profit.
+- One café-wide cash session per business date/time zone records opening float, expected cash, counted cash, external card batch total, cash/card variances and variance reason. Closed snapshots are locked; subsequent same-day sales trigger an activity warning.
+- SQLite V5 and PostgreSQL V12 migrations and integration tests are merged. Multiple tills and audited reopen/adjustment remain future work.
