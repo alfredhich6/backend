@@ -164,13 +164,13 @@ class OrderWorkflowIntegrationTest {
 
 
     @Test
-    void staffCanRecordFullPaymentAndCustomerReceiptShowsPaidState() throws Exception {
+    void staffCanCompleteOrderAndRecordFullPaymentInTheSameAction() throws Exception {
         CafeOrder order = createOrder("Flat white");
-        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/payment";
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
 
-        mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"CASH\"}"))
+        completeWithPayment(path, true, "CASH", "4.50")
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("PAID"))
             .andExpect(jsonPath("$.paymentMethod").value("CASH"))
             .andExpect(jsonPath("$.paidAmount").value(4.50))
@@ -178,45 +178,50 @@ class OrderWorkflowIntegrationTest {
 
         mvc.perform(get("/api/v1/orders/" + order.getPublicId()))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("PAID"))
             .andExpect(jsonPath("$.paymentMethod").value("CASH"));
     }
 
     @Test
-    void duplicatePaymentIsRejectedWithoutChangingOriginalPayment() throws Exception {
+    void staffCanCompleteAnUnpaidOrderAndItRemainsOutstanding() throws Exception {
         CafeOrder order = createOrder("Americano");
-        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/payment";
+        completeWithPayment("/api/v1/staff/orders/" + order.getPublicId() + "/status",
+            false, null, null)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
+            .andExpect(jsonPath("$.paidAmount").doesNotExist());
+    }
 
-        recordPayment(path, "CARD").andExpect(status().isOk());
-        recordPayment(path, "CASH").andExpect(status().isConflict());
+    @Test
+    void completingOrderRequiresExplicitPaidOrUnpaidConfirmation() throws Exception {
+        CafeOrder order = createOrder("Mocha");
+        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/status")
+                .with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\"}"))
+            .andExpect(status().isConflict());
 
         org.assertj.core.api.Assertions.assertThat(
-            orders.findByPublicId(order.getPublicId()).orElseThrow().getPaymentMethod())
-            .isEqualTo("CARD");
+            orders.findByPublicId(order.getPublicId()).orElseThrow().getStatus())
+            .isEqualTo("RECEIVED");
     }
 
     @Test
-    void cancelledOrderCannotBePaid() throws Exception {
-        CafeOrder order = createOrder("Mocha");
-        update("/api/v1/staff/orders/" + order.getPublicId() + "/status", "CANCELLED")
-            .andExpect(status().isOk());
-
-        recordPayment("/api/v1/staff/orders/" + order.getPublicId() + "/payment", "CASH")
-            .andExpect(status().isConflict());
-    }
-
-    @Test
-    void anonymousCannotRecordOrderPayment() throws Exception {
+    void paymentAmountMustMatchTheFullOrderTotalInThisInitialTenderVersion() throws Exception {
         CafeOrder order = createOrder("Tea");
-        mvc.perform(patch("/api/v1/staff/orders/" + order.getPublicId() + "/payment")
-                .with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"CASH\"}"))
-            .andExpect(status().isUnauthorized());
-    }
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/status";
+        update(path, "ACCEPTED").andExpect(status().isOk());
+        update(path, "PREPARING").andExpect(status().isOk());
+        update(path, "READY").andExpect(status().isOk());
 
-    private org.springframework.test.web.servlet.ResultActions recordPayment(String path, String method) throws Exception {
-        return mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\"method\":\"" + method + "\"}"));
+        completeWithPayment(path, true, "CARD", "3.00")
+            .andExpect(status().isConflict());
+
+        org.assertj.core.api.Assertions.assertThat(
+            orders.findByPublicId(order.getPublicId()).orElseThrow().getStatus())
+            .isEqualTo("READY");
     }
 
     @Test
@@ -236,7 +241,20 @@ class OrderWorkflowIntegrationTest {
     }
 
     private org.springframework.test.web.servlet.ResultActions update(String path, String status) throws Exception {
+        String body = "COMPLETED".equals(status)
+            ? "{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"
+            : "{\"status\":\"" + status + "\"}";
         return mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + status + "\"}"));
+            .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions completeWithPayment(
+            String path, boolean paid, String method, String amount) throws Exception {
+        String payment = paid
+            ? "{\"paid\":true,\"method\":\"" + method + "\",\"amount\":" + amount + "}"
+            : "{\"paid\":false}";
+        return mvc.perform(patch(path).with(user("barista").roles("STAFF")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"status\":\"COMPLETED\",\"payment\":" + payment + "}"));
     }
 }
