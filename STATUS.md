@@ -26,7 +26,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - The SQLite cutover intentionally starts empty; no PostgreSQL data import or PostgreSQL database changes are part of this work.
 - Integration tests are being moved to SQLite and the CI PostgreSQL service is being removed.
 
-## Customer and staff ordering enhancement (in review)
+## Customer and staff ordering enhancement (merged; backend PR #15 and frontend PR #35; CI passed)
 - Manager-controlled `allow_customer_orders` setting: anonymous customer submissions can be switched off, while active Staff and Managers can always submit.
 - Public dine-in submissions must include an available table ID; the server validates the table and marks it occupied.
 - Public available-table read endpoint supports the customer checkout selector.
