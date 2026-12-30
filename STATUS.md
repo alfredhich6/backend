@@ -361,3 +361,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - COGS amounts remain grouped in the currency recorded at completion; no historical currency conversion or invented FX is applied.
 - Only completed orders with `POSTED` costing contribute to COGS totals. Pending and NOT_ASSESSED orders are visible in coverage counts but excluded.
 - Integration tests verify currency separation and Manager-only access. Post-merge Backend CI is running; no production deployment.
+
+
+## Optional inventory module — sales remain independent (2026-12-30)
+- Backend completion flow now distinguishes a café that does not track ingredients from an order with incomplete recipe coverage.
+- If none of the sold order lines has a recipe snapshot, the order completes normally, no stock movement is attempted, and costing is marked `NOT_ASSESSED` with an explicit “inventory tracking is not configured” explanation. It is not mislabeled as a recoverable `PENDING` costing failure.
+- If at least one sold item has a recipe but another sold item has no recipe snapshot, the all-or-nothing stock issue remains unposted and costing is `PENDING` with a clear unmapped-item explanation. Existing stock/valuation blockers retain their retry rules.
+- Added order-workflow integration assertions for successful unpaid order completion when inventory is not configured. This is backend hardening; CI must pass before merge. No database migration is required because the existing `NOT_ASSESSED` status and note columns are reused.
