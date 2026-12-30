@@ -337,8 +337,8 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is a current theoretical recipe-cost estimate only. It does not deduct stock, allocate costs to completed sales, calculate COGS, margin or profit. No production migration or deployment.
 
 
-## Recipe ingredient source-location mapping — implementation in review (2026-12-30)
-- Branch `feature/recipe-line-source-locations` adds an optional stock location to each immutable recipe ingredient line. New Manager-created recipes can assign a source location per ingredient; old recipe versions remain explicitly unassigned and unchanged.
+## Recipe ingredient source-location mapping — merged (2026-12-30)
+- Backend PR #61 merged as `e37469f82f3babff0405da7b8d3150d4f7cfdf35`; exact-head CI run #52729656150 and post-merge CI run #52729919691 passed. The merged implementation adds an optional stock location to each immutable recipe ingredient line. New Manager-created recipes can assign a source location per ingredient; old recipe versions remain explicitly unassigned and unchanged.
 - Recipe history responses expose the saved source location. The location-based theoretical cost endpoint now uses each line's assigned location; its selected location is only a fallback for legacy unassigned lines.
 - Adds SQLite V20 and PostgreSQL V26 migrations, Manager recipe API validation for active locations, and integration coverage for recipes sourcing different ingredients from different locations.
-- This is preparation for auditable sales stock issues and COGS; no stock is deducted on order completion yet. CI is pending. No production migration or deployment.
+- This is preparation for auditable sales stock issues and COGS; no stock is deducted on order completion yet. No production deployment. SQLite V20 and PostgreSQL V26 migrations will run automatically on next backend startup; no production database migration has been performed.

@@ -96,6 +96,6 @@
 
 
 ## Recipe ingredient source locations
-- [ ] Assign an active stock location to each ingredient line in new recipe versions, preserving old unassigned recipe versions (backend branch `feature/recipe-line-source-locations`; in review).
+- [x] Assign an active stock location to each ingredient line in new recipe versions, preserving old unassigned recipe versions (backend PR #61).
 - [ ] Use each line's assigned location for theoretical recipe cost; retain an explicit fallback only for legacy recipes.
 - [ ] Use the immutable recipe/location snapshot as the source for a future order-completion stock issue and actual COGS ledger.
