@@ -89,7 +89,7 @@ class InventoryCostCoverageIntegrationTest {
             .andExpect(status().isBadRequest());
 
         mvc.perform(get("/api/v1/staff/inventory/cost-coverage")
-                .param("fromDate", today).param("toDate", LocalDate.now().plusDays(1).toString()).param("timeZone", "UTC")
+                .param("fromDate", LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString()).param("toDate", today).param("timeZone", "UTC")
                 .with(user("coverage-manager").roles("MANAGER")))
             .andExpect(status().isBadRequest());
     }
