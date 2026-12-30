@@ -54,9 +54,6 @@ public class InventoryCostCoverageService {
         Map<String, IngredientAccumulator> grouped = new LinkedHashMap<>();
         int pricedReceipts = 0;
         int unpricedReceipts = 0;
-        BigDecimal pricedQuantity = ZERO;
-        BigDecimal unpricedQuantity = ZERO;
-        BigDecimal totalQuantity = ZERO;
 
         for (InventoryStockMovement movement : page.getContent()) {
             Ingredient ingredient = movement.getIngredient();
@@ -65,7 +62,6 @@ public class InventoryCostCoverageService {
             IngredientAccumulator row = grouped.computeIfAbsent(key,
                 ignored -> new IngredientAccumulator(ingredient, location));
             BigDecimal quantity = movement.getQuantityBase();
-            totalQuantity = totalQuantity.add(quantity);
             row.totalReceiptCount++;
             row.totalQuantity = row.totalQuantity.add(quantity);
 
@@ -73,14 +69,12 @@ public class InventoryCostCoverageService {
             IngredientPurchasePack pack = movement.getPurchasePack();
             if (price == null || pack == null) {
                 unpricedReceipts++;
-                unpricedQuantity = unpricedQuantity.add(quantity);
                 row.unpricedReceiptCount++;
                 row.unpricedQuantity = row.unpricedQuantity.add(quantity);
                 continue;
             }
 
             pricedReceipts++;
-            pricedQuantity = pricedQuantity.add(quantity);
             row.pricedReceiptCount++;
             row.pricedQuantity = row.pricedQuantity.add(quantity);
             CurrencyAccumulator currency = row.currencies.computeIfAbsent(price.getCurrency(),
@@ -99,12 +93,12 @@ public class InventoryCostCoverageService {
             .map(IngredientAccumulator::toRecord)
             .sorted(Comparator.comparing(IngredientCoverage::ingredientName)
                 .thenComparing(IngredientCoverage::locationName)).toList();
-        BigDecimal coverage = totalQuantity.signum() == 0 ? ZERO
-            : pricedQuantity.multiply(BigDecimal.valueOf(100))
-                .divide(totalQuantity, 2, RoundingMode.HALF_UP);
+        BigDecimal receiptCoverage = page.getContent().isEmpty() ? ZERO
+            : BigDecimal.valueOf(pricedReceipts).multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(page.getContent().size()), 2, RoundingMode.HALF_UP);
 
         return new CostCoverageReport(fromDate, toDate, zone.getId(), page.getContent().size(),
-            pricedReceipts, unpricedReceipts, totalQuantity, pricedQuantity, unpricedQuantity, coverage, ingredients);
+            pricedReceipts, unpricedReceipts, receiptCoverage, ingredients);
     }
 
     private ZoneId zone(String value) {
@@ -171,7 +165,6 @@ public class InventoryCostCoverageService {
         BigDecimal unpricedQuantityBase, BigDecimal priceCoveragePercent, List<CurrencyCoverage> currencies) {}
 
     public record CostCoverageReport(LocalDate fromDate, LocalDate toDate, String timeZone,
-        int receiptCount, int pricedReceiptCount, int unpricedReceiptCount, BigDecimal totalQuantityBase,
-        BigDecimal pricedQuantityBase, BigDecimal unpricedQuantityBase, BigDecimal priceCoveragePercent,
-        List<IngredientCoverage> ingredients) {}
+        int receiptCount, int pricedReceiptCount, int unpricedReceiptCount,
+        BigDecimal receiptPriceCoveragePercent, List<IngredientCoverage> ingredients) {}
 }
