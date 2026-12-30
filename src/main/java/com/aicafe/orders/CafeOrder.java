@@ -23,6 +23,10 @@ public class CafeOrder {
     @Column(name = "payment_method", length = 20) private String paymentMethod;
     @Column(name = "paid_amount", precision = 10, scale = 2) private BigDecimal paidAmount;
     @Column(name = "paid_at") private Instant paidAt;
+    @Column(name = "inventory_costing_status", nullable = false, length = 20) private String inventoryCostingStatus = "NOT_ASSESSED";
+    @Column(name = "inventory_cogs_amount", precision = 24, scale = 9) private BigDecimal inventoryCogsAmount;
+    @Column(name = "inventory_cogs_currency", length = 3) private String inventoryCogsCurrency;
+    @Column(name = "inventory_costing_note", length = 500) private String inventoryCostingNote;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -93,6 +97,18 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
+    public void markInventoryCostingPending(String note) {
+        this.inventoryCostingStatus = "PENDING";
+        this.inventoryCogsAmount = null;
+        this.inventoryCogsCurrency = null;
+        this.inventoryCostingNote = note == null || note.isBlank() ? "Inventory costing needs review" : note.trim();
+    }
+    public void markInventoryCostingPosted(BigDecimal amount, String currency) {
+        this.inventoryCostingStatus = "POSTED";
+        this.inventoryCogsAmount = amount.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.inventoryCogsCurrency = currency;
+        this.inventoryCostingNote = null;
+    }
     public UUID getPublicId() { return publicId; }
     public String getStatus() { return status; }
     public String getOrderType() { return orderType; }
@@ -106,4 +122,8 @@ public class CafeOrder {
     public BigDecimal getPaidAmount() { return paidAmount; }
     public Instant getPaidAt() { return paidAt; }
     public List<CafeOrderItem> getItems() { return items; }
+    public String getInventoryCostingStatus() { return inventoryCostingStatus; }
+    public BigDecimal getInventoryCogsAmount() { return inventoryCogsAmount; }
+    public String getInventoryCogsCurrency() { return inventoryCogsCurrency; }
+    public String getInventoryCostingNote() { return inventoryCostingNote; }
 }
