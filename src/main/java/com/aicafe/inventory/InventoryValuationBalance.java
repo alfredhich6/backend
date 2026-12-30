@@ -40,6 +40,13 @@ public class InventoryValuationBalance {
         this.updatedAt = Instant.now();
         this.status = "VALUED";
     }
+    public void applyAdjustment(BigDecimal quantityDelta, BigDecimal valueDelta,
+            BigDecimal resultingQuantity, BigDecimal resultingValue) {
+        this.quantityBase = resultingQuantity.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.inventoryValue = resultingValue.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.updatedAt = Instant.now();
+        this.status = "VALUED";
+    }
     public BigDecimal averageUnitCost() {
         return quantityBase.signum() == 0 ? null : inventoryValue.divide(quantityBase, 9, java.math.RoundingMode.HALF_UP);
     }

@@ -110,6 +110,122 @@ public class InventoryValuationService {
             baseAmount, resultingQuantity, resultingValue, current.getBaseCurrency(), reference, actor));
     }
 
+    @Transactional
+    public void applyWaste(UUID requestId, Ingredient ingredient, InventoryLocation location,
+            BigDecimal quantity, String reason, String reference, String actor) {
+        BigDecimal afterQuantity = stockBalance(ingredient, location);
+        BigDecimal beforeQuantity = afterQuantity.add(quantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        if (!isSynchronized(state, beforeQuantity)) return;
+        BigDecimal cost = issueValue(state, quantity);
+        BigDecimal resultingValue = state.getInventoryValue().subtract(cost).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (resultingValue.signum() < 0) return;
+        applyMovementEvent(requestId, "WASTE", ingredient, location, quantity.negate(), cost.negate(),
+            afterQuantity, resultingValue, state, reason, reference, actor);
+    }
+
+    @Transactional
+    public void applyCount(UUID requestId, Ingredient ingredient, InventoryLocation location,
+            BigDecimal countedQuantity, BigDecimal delta, String reason, String actor) {
+        BigDecimal afterQuantity = stockBalance(ingredient, location);
+        BigDecimal beforeQuantity = afterQuantity.subtract(delta).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        if (!isSynchronized(state, beforeQuantity) || delta.signum() == 0) return;
+        BigDecimal valueDelta;
+        BigDecimal resultingValue;
+        if (countedQuantity.signum() == 0) {
+            valueDelta = state.getInventoryValue().negate();
+            resultingValue = BigDecimal.ZERO.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        } else {
+            if (state.getQuantityBase().signum() == 0) return;
+            valueDelta = state.averageUnitCost().multiply(delta).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+            resultingValue = state.getInventoryValue().add(valueDelta).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        }
+        if (resultingValue.signum() < 0) return;
+        applyMovementEvent(requestId, "COUNT_ADJUSTMENT", ingredient, location, delta, valueDelta,
+            countedQuantity, resultingValue, state, reason, null, actor);
+    }
+
+    @Transactional
+    public void applyTransfer(UUID requestId, Ingredient ingredient, InventoryLocation source,
+            InventoryLocation destination, BigDecimal quantity, String reason, String reference, String actor) {
+        BigDecimal sourceAfter = stockBalance(ingredient, source);
+        BigDecimal destinationAfter = stockBalance(ingredient, destination);
+        BigDecimal sourceBefore = sourceAfter.add(quantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal destinationBefore = destinationAfter.subtract(quantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        InventoryValuationBalance sourceState = currentBalance(ingredient, source);
+        InventoryValuationBalance destinationState = currentBalance(ingredient, destination);
+        if (!isSynchronized(sourceState, sourceBefore) || destinationBefore.signum() < 0) return;
+        if (destinationState == null) {
+            // Do not assign a cost to transferred stock if older stock at the destination is unvalued.
+            if (destinationBefore.signum() != 0) return;
+        } else if (!isSynchronized(destinationState, destinationBefore)) {
+            return;
+        }
+        BigDecimal transferValue = issueValue(sourceState, quantity);
+        BigDecimal sourceValueAfter = sourceState.getInventoryValue().subtract(transferValue)
+            .setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (sourceValueAfter.signum() < 0) return;
+        BigDecimal destinationValueAfter = destinationState == null ? transferValue
+            : destinationState.getInventoryValue().add(transferValue).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        BigDecimal destinationQuantityAfter = destinationAfter.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        String currency = sourceState.getCurrency();
+        UUID outRequest = derivedRequestId(requestId, "TRANSFER_OUT", source.getId());
+        UUID inRequest = derivedRequestId(requestId, "TRANSFER_IN", destination.getId());
+        applyMovementEvent(outRequest, "TRANSFER_OUT", ingredient, source, quantity.negate(), transferValue.negate(),
+            sourceAfter, sourceValueAfter, sourceState, reason, reference, actor);
+        if (destinationState == null) {
+            InventoryValuationBalance created = new InventoryValuationBalance(ingredient, destination,
+                destinationQuantityAfter, destinationValueAfter, currency);
+            balances.saveAndFlush(created);
+            events.saveAndFlush(new InventoryValuationEvent(inRequest,
+                fingerprint(requestId + "|TRANSFER_IN|" + destination.getId() + "|" + canonical(quantity)
+                    + "|" + canonical(transferValue)), ingredient, destination, "TRANSFER_IN", quantity,
+                transferValue, destinationQuantityAfter, destinationValueAfter, currency, reference, reason, actor));
+        } else {
+            applyMovementEvent(inRequest, "TRANSFER_IN", ingredient, destination, quantity, transferValue,
+                destinationAfter, destinationValueAfter, destinationState, reason, reference, actor);
+        }
+    }
+
+    private void applyMovementEvent(UUID requestId, String eventType, Ingredient ingredient, InventoryLocation location,
+            BigDecimal quantityDelta, BigDecimal valueDelta, BigDecimal resultingQuantity, BigDecimal resultingValue,
+            InventoryValuationBalance state, String reason, String reference, String actor) {
+        if (resultingQuantity.signum() < 0 || resultingValue.signum() < 0
+                || resultingQuantity.precision() > 18 || resultingValue.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock valuation adjustment exceeds supported limits");
+        InventoryCostingSettings current = currentSettings();
+        if (!state.getCurrency().equals(current.getBaseCurrency())) return;
+        String fingerprint = fingerprint(eventType + "|" + requestId + "|" + ingredient.getId() + "|"
+            + location.getId() + "|" + canonical(quantityDelta) + "|" + canonical(valueDelta)
+            + "|" + canonical(resultingQuantity) + "|" + canonical(resultingValue) + "|" + clean(reason));
+        state.applyAdjustment(quantityDelta, valueDelta, resultingQuantity, resultingValue);
+        balances.saveAndFlush(state);
+        events.saveAndFlush(new InventoryValuationEvent(requestId, fingerprint, ingredient, location, eventType,
+            quantityDelta, valueDelta, resultingQuantity, resultingValue, current.getBaseCurrency(),
+            reference, reason, actor));
+    }
+
+    private InventoryValuationBalance currentBalance(Ingredient ingredient, InventoryLocation location) {
+        return balances.findByIngredient_IdAndLocation_Id(ingredient.getId(), location.getId()).orElse(null);
+    }
+    private BigDecimal stockBalance(Ingredient ingredient, InventoryLocation location) {
+        BigDecimal value = movements.balance(ingredient.getId(), location.getId());
+        return value == null ? BigDecimal.ZERO.setScale(QUANTITY_SCALE) : value.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+    }
+    private boolean isSynchronized(InventoryValuationBalance state, BigDecimal expectedQuantity) {
+        return state != null && state.getCurrency().equals(currentSettings().getBaseCurrency())
+            && state.getQuantityBase().compareTo(expectedQuantity) == 0;
+    }
+    private BigDecimal issueValue(InventoryValuationBalance state, BigDecimal quantity) {
+        if (quantity.compareTo(state.getQuantityBase()) == 0)
+            return state.getInventoryValue().setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        return state.averageUnitCost().multiply(quantity).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+    }
+    private UUID derivedRequestId(UUID requestId, String leg, UUID locationId) {
+        return UUID.nameUUIDFromBytes((requestId + "|" + leg + "|" + locationId).getBytes(StandardCharsets.UTF_8));
+    }
+
     @Transactional(readOnly = true)
     public List<EventView> events(UUID ingredientId, UUID locationId) {
         return events.findTop200ByIngredient_IdAndLocation_IdOrderByRecordedAtDesc(ingredientId, locationId)
