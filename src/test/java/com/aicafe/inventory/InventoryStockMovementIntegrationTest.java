@@ -132,10 +132,8 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].locationId").value(barId))
-            .andExpect(jsonPath("$[0].inventoryValue").value(5.0))
-            .andExpect(jsonPath("$[1].locationId").value(kitchenId))
-            .andExpect(jsonPath("$[1].inventoryValue").value(43.75));
+            .andExpect(jsonPath("$[?(@.locationId == '%s')].inventoryValue".formatted(barId)).value(java.util.List.of(5.0)))
+            .andExpect(jsonPath("$[?(@.locationId == '%s')].inventoryValue".formatted(kitchenId)).value(java.util.List.of(43.75)));
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
@@ -354,8 +352,8 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"))
-            .andExpect(jsonPath("$[1].valuationStatus").value("OUT_OF_SYNC"));
+            .andExpect(jsonPath("$[?(@.locationId == '%s')].valuationStatus".formatted(destinationId)).value(java.util.List.of("UNVALUED")))
+            .andExpect(jsonPath("$[?(@.locationId == '%s')].valuationStatus".formatted(sourceId)).value(java.util.List.of("OUT_OF_SYNC")));
     }
 
     @Test
