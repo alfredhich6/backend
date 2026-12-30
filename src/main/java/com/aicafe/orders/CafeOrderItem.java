@@ -1,26 +1,53 @@
 package com.aicafe.orders;
+
+import com.aicafe.inventory.InventoryRecipe;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.util.UUID;
-@Entity @Table(name="cafe_order_items")
+
+@Entity
+@Table(name = "cafe_order_items")
 public class CafeOrderItem {
- @Id @GeneratedValue private UUID id;
- @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="order_id",nullable=false) private CafeOrder order;
- @Column(name="menu_item_id",nullable=false) private UUID menuItemId;
- @Column(name="item_name",nullable=false,length=120) private String itemName;
- @Column(name="category_id") private UUID categoryId;
- @Column(name="category_name",length=80) private String categoryName;
- @Column(nullable=false) private int quantity;
- @Column(name="unit_price",nullable=false,precision=10,scale=2) private BigDecimal unitPrice;
- protected CafeOrderItem(){}
- public CafeOrderItem(UUID menuItemId,String name,int quantity,BigDecimal price){
-  this(menuItemId,name,null,null,quantity,price);
- }
- public CafeOrderItem(UUID menuItemId,String name,UUID categoryId,String categoryName,int quantity,BigDecimal price){
-  this.menuItemId=menuItemId;this.itemName=name;this.categoryId=categoryId;this.categoryName=categoryName;
-  this.quantity=quantity;this.unitPrice=price;
- }
- void setOrder(CafeOrder order){this.order=order;}
- public UUID getMenuItemId(){return menuItemId;} public String getItemName(){return itemName;} public UUID getCategoryId(){return categoryId;} public String getCategoryName(){return categoryName;}
- public int getQuantity(){return quantity;} public BigDecimal getUnitPrice(){return unitPrice;}
+    @Id @GeneratedValue private UUID id;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "order_id", nullable = false) private CafeOrder order;
+    @Column(name = "menu_item_id", nullable = false) private UUID menuItemId;
+    @Column(name = "item_name", nullable = false, length = 120) private String itemName;
+    @Column(name = "category_id") private UUID categoryId;
+    @Column(name = "category_name", length = 80) private String categoryName;
+    @Column(nullable = false) private int quantity;
+    @Column(name = "unit_price", nullable = false, precision = 10, scale = 2) private BigDecimal unitPrice;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recipe_id") private InventoryRecipe recipe;
+
+    protected CafeOrderItem() {}
+
+    public CafeOrderItem(UUID menuItemId, String name, int quantity, BigDecimal price) {
+        this(menuItemId, name, null, null, quantity, price, null);
+    }
+
+    public CafeOrderItem(UUID menuItemId, String name, UUID categoryId, String categoryName,
+            int quantity, BigDecimal price) {
+        this(menuItemId, name, categoryId, categoryName, quantity, price, null);
+    }
+
+    public CafeOrderItem(UUID menuItemId, String name, UUID categoryId, String categoryName,
+            int quantity, BigDecimal price, InventoryRecipe recipe) {
+        this.menuItemId = menuItemId;
+        this.itemName = name;
+        this.categoryId = categoryId;
+        this.categoryName = categoryName;
+        this.quantity = quantity;
+        this.unitPrice = price;
+        this.recipe = recipe;
+    }
+
+    void setOrder(CafeOrder order) { this.order = order; }
+    public UUID getMenuItemId() { return menuItemId; }
+    public String getItemName() { return itemName; }
+    public UUID getCategoryId() { return categoryId; }
+    public String getCategoryName() { return categoryName; }
+    public int getQuantity() { return quantity; }
+    public BigDecimal getUnitPrice() { return unitPrice; }
+    public InventoryRecipe getRecipe() { return recipe; }
 }
