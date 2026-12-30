@@ -10,6 +10,8 @@ import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
 import com.aicafe.inventory.InventorySaleConsumptionService;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUserRepository;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.HttpStatus;
@@ -30,12 +32,14 @@ public class OrderWorkflowController {
     private final CafeOrderRepository orders;
     private final CafeTableRepository tables;
     private final InventorySaleConsumptionService saleConsumption;
+    private final StaffUserRepository staffUsers;
 
     public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
-            InventorySaleConsumptionService saleConsumption) {
+            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers) {
         this.orders = orders;
         this.tables = tables;
         this.saleConsumption = saleConsumption;
+        this.staffUsers = staffUsers;
     }
 
     @GetMapping
@@ -85,6 +89,26 @@ public class OrderWorkflowController {
         return response(order);
     }
 
+    @PostMapping("/{publicId}/inventory-costing/retry")
+    @Transactional
+    public OrderResponse retryInventoryCosting(@PathVariable UUID publicId, Authentication authentication) {
+        boolean manager = authentication != null && staffUsers.findByUsernameIgnoreCase(authentication.getName())
+            .filter(user -> user.isActive() && user.getRole() == StaffRole.MANAGER).isPresent();
+        if (!manager) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "Only an active Manager can retry completed-order inventory costing");
+
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"COMPLETED".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only completed orders can have inventory costing retried");
+        if ("POSTED".equals(order.getInventoryCostingStatus())) return response(order);
+        if (!"PENDING".equals(order.getInventoryCostingStatus()) || !order.isInventoryCostingRetryable())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This order's inventory costing is not eligible for retry; its saved recipe snapshot needs correction for future orders");
+        saleConsumption.consumeForCompletedOrder(order, authentication.getName());
+        return response(order);
+    }
+
     @PatchMapping("/{publicId}/table")
     @Transactional
     public OrderResponse assignTable(@PathVariable UUID publicId,
@@ -122,7 +146,7 @@ public class OrderWorkflowController {
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
             order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
             isManager() ? order.getInventoryCogsAmount() : null,
-            isManager() ? order.getInventoryCogsCurrency() : null, order.getInventoryCostingNote(), items);
+            isManager() ? order.getInventoryCogsCurrency() : null, order.getInventoryCostingNote(), order.isInventoryCostingRetryable(), items);
     }
 
     private boolean isManager() {
@@ -142,5 +166,5 @@ public class OrderWorkflowController {
                                 BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
                                 Instant paidAt, String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
-                                String inventoryCogsCurrency, String inventoryCostingNote, List<OrderItemResponse> items) {}
+                                String inventoryCogsCurrency, String inventoryCostingNote, boolean inventoryCostingRetryable, List<OrderItemResponse> items) {}
 }
