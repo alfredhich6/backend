@@ -128,7 +128,6 @@ public class InventoryValuationService {
     public void applyCount(UUID requestId, Ingredient ingredient, InventoryLocation location,
             BigDecimal countedQuantity, BigDecimal delta, String reason, String actor) {
         BigDecimal afterQuantity = stockBalance(ingredient, location);
-        BigDecimal beforeQuantity = afterQuantity.subtract(delta).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
         InventoryValuationBalance state = currentBalance(ingredient, location);
         if (state == null || delta.signum() == 0) return;
         BigDecimal valuedQuantity = state.getQuantityBase();
