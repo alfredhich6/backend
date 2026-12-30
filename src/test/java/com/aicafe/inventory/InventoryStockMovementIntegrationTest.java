@@ -242,7 +242,7 @@ class InventoryStockMovementIntegrationTest {
                      "reference":"DELIVERY-NO-INVOICE","reason":"Physical stock received; cost not available"}
                     """.formatted(UUID.randomUUID(), ingredientId, locationId)))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$[0].movementType").value("MANUAL_RECEIPT"))
+            .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
             .andExpect(jsonPath("$[0].quantityBase").value(1500.0));
 
         mvc.perform(get("/api/v1/staff/inventory/balances")
