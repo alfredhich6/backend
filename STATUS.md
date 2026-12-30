@@ -311,10 +311,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - No schema migration was required. No production migration or deployment.
 
 
-## Controlled base-currency change — implementation in review (2026-12-30)
-- Branch `feature/inventory-base-currency-change` adds Manager-only POST `/api/v1/staff/inventory/valuation/base-currency` and GET `/currency-changes`.
+## Controlled base-currency change — merged (2026-12-30)
+- Backend PR #50 merged as `a9433238ae4bcc46a62f0509d8f540a3ee038bef`; exact-head CI run #52723331133 passed. The merged implementation adds Manager-only POST `/api/v1/staff/inventory/valuation/base-currency` and GET `/currency-changes`.
 - A change requires the expected current currency, target ISO currency, positive manually supplied rate (units of new base currency per one unit of old base currency), rate date, rate source note and reason. No automatic FX lookup is used.
 - All currently held stock must have a synchronized, evidence-backed valuation before conversion. Any unvalued or out-of-sync positive stock blocks the change; no partial conversion or guessed value is allowed.
 - Conversion revalues each ingredient/location snapshot atomically, appends a source-to-new-base valuation event, records a global currency-change audit event, and advances the settings effective timestamp. Historical receipt events and source-currency invoice records are not rewritten.
 - The settings singleton is locked before ingredient locks; all stock-writing flows acquire the same settings lock before ingredient locks to serialize currency changes against receipts, waste, transfers, counts and opening valuations.
-- SQLite V18 and PostgreSQL V24 add the forward-only audit schema and event type. CI is pending. No production migration or deployment.
+- SQLite V18 and PostgreSQL V24 add the forward-only audit schema and event type. Post-merge CI run #52723845063 is still running. No production migration or deployment.
