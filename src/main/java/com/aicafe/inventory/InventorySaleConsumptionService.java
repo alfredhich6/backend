@@ -109,7 +109,7 @@ public class InventorySaleConsumptionService {
             onHand = onHand.setScale(SCALE, RoundingMode.HALF_UP);
             if (onHand.compareTo(issue.quantity) < 0) {
                 order.markInventoryCostingPending("Insufficient stock at " + location.getName()
-                    + " for ingredient " + ingredient.getName());
+                    + " for ingredient " + ingredient.getName(), true);
                 return;
             }
             InventoryValuationBalance state = valuationBalances
@@ -117,7 +117,7 @@ public class InventorySaleConsumptionService {
             if (state == null || !"VALUED".equals(state.getStatus())
                     || !currency.equals(state.getCurrency()) || state.getQuantityBase().compareTo(onHand) != 0) {
                 order.markInventoryCostingPending("Moving-average valuation is missing or out of sync for "
-                    + ingredient.getName() + " at " + location.getName());
+                    + ingredient.getName() + " at " + location.getName(), true);
                 return;
             }
             BigDecimal issueValue = issue.quantity.compareTo(state.getQuantityBase()) == 0
