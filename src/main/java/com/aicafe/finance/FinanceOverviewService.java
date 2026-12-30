@@ -99,7 +99,10 @@ public class FinanceOverviewService {
                 ? "NOT_ASSESSED" : order.getInventoryCostingStatus();
             BigDecimal cogsAmount = order.getInventoryCogsAmount();
             String cogsCurrency = order.getInventoryCogsCurrency();
-            if ("POSTED".equals(costingStatus) && cogsAmount != null && cogsCurrency != null) {
+            if ("POSTED".equals(costingStatus) && (cogsAmount == null || cogsCurrency == null)) {
+                costingStatus = "PENDING";
+            }
+            if ("POSTED".equals(costingStatus)) {
                 cogsPostedCount++;
                 cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
                 cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
@@ -107,8 +110,7 @@ public class FinanceOverviewService {
                 dailyCogs.computeIfAbsent(businessDay, ignored -> new TreeMap<>())
                     .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(businessDay, cogsCurrency))
                     .add(cogsAmount);
-            } else if ("PENDING".equals(costingStatus) || "POSTED".equals(costingStatus)) {
-                // A malformed POSTED row is treated as incomplete, never as zero-cost food.
+            } else if ("PENDING".equals(costingStatus)) {
                 cogsPendingCount++;
             } else {
                 cogsNotAssessedCount++;
