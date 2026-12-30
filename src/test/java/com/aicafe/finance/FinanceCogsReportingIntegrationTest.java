@@ -1,6 +1,10 @@
 package com.aicafe.finance;
 
 import com.aicafe.DatabaseTestData;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.test.web.servlet.MvcResult;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
 import com.aicafe.orders.OrderStatus;
@@ -32,6 +36,7 @@ class FinanceCogsReportingIntegrationTest {
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
 
     @BeforeEach
     void setup() {
@@ -59,7 +64,7 @@ class FinanceCogsReportingIntegrationTest {
 
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         String url = "/api/v1/staff/finance/overview?fromDate=" + today + "&toDate=" + today + "&timeZone=UTC";
-        mvc.perform(get(url).with(user("cogs-manager").roles("MANAGER")))
+        MvcResult result = mvc.perform(get(url).with(user("cogs-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.cogsPostedOrderCount").value(2))
             .andExpect(jsonPath("$.cogsPendingOrderCount").value(1))
@@ -70,8 +75,12 @@ class FinanceCogsReportingIntegrationTest {
             .andExpect(jsonPath("$.cogsTotalsByCurrency[1].currency").value("USD"))
             .andExpect(jsonPath("$.cogsTotalsByCurrency[1].amount").value(3.00))
             .andExpect(jsonPath("$.dailyCogs.length()").value(2))
-            .andExpect(jsonPath("$.orders[?(@.inventoryCostingStatus == 'PENDING')].length()").value(1))
-            .andExpect(jsonPath("$.orders[?(@.inventoryCostingStatus == 'POSTED')].length()").value(2));
+            .andReturn();
+        JsonNode rows = mapper.readTree(result.getResponse().getContentAsString()).path("orders");
+        long pendingRows = count(rows, "PENDING");
+        long postedRows = count(rows, "POSTED");
+        assertEquals(1L, pendingRows);
+        assertEquals(2L, postedRows);
     }
 
     @Test
@@ -81,6 +90,12 @@ class FinanceCogsReportingIntegrationTest {
                 .param("fromDate", today.toString()).param("toDate", today.toString()).param("timeZone", "UTC")
                 .with(user("cogs-staff").roles("STAFF")))
             .andExpect(status().isForbidden());
+    }
+
+    private long count(JsonNode rows, String status) {
+        long count = 0;
+        for (JsonNode row : rows) if (status.equals(row.path("inventoryCostingStatus").asText())) count++;
+        return count;
     }
 
     private CafeOrder completedOrder(String name, BigDecimal total) {
