@@ -86,7 +86,16 @@ The existing supplier price history does not yet fully describe recoverable/non-
 3. Integrate priced receipts with manual FX capture and moving-average calculation.
 4. Integrate waste, transfers, and physical counts with valuation rules above.
 5. Add Inventory UI for valuation setup, rates, audit history, and completeness warnings.
-6. Add controlled base-currency revaluation.
+6. Add controlled base-currency revaluation: require a Manager-entered conversion rate (new base units per one old base unit), rate date, source and reason; convert every synchronized valued ingredient/location balance in one transaction; record both a global currency-change audit event and per-balance append-only valuation events; block the change if any positive on-hand quantity is unvalued or out of sync. Never rewrite historical supplier prices, receipt events or prior valuation snapshots.
 7. Only then derive recipe costs and theoretical COGS; do not claim realized COGS/profit until stock consumption is tied to actual sold quantities and correction workflows.
 
 The valuation foundation, opening valuation, priced-receipt integration, and waste/transfer/count valuation are merged. Manager valuation UI is merged. Count gains without cost evidence remain explicitly unvalued and make the valuation balance visibly out of sync until a later verified count or controlled cost-evidence workflow resolves the quantity. Controlled base-currency revaluation remains planned. No production database migration or deployment is part of this work.
+
+
+## Controlled base-currency change policy
+- The initial base currency is EUR, but it is not permanent. A Manager may change it only through the dedicated audited workflow.
+- The Manager must supply the exchange rate as **new base currency units per one old base currency unit**, plus the rate date, a source note and a reason. The application does not fetch or invent rates.
+- All non-zero on-hand ingredient/location quantities must have a fully synchronized valuation in the current base currency. If any quantity is unvalued or out of sync, the entire currency change is rejected. Resolve the stock evidence first; do not partially convert the café.
+- The conversion updates every existing valued ingredient/location snapshot in one transaction, preserves quantity, converts value using decimal-safe rounding, and records the old currency/value, new currency/value, rate, rate date/source, actor, reason and effective timestamp.
+- Historical receipt events and supplier price records remain in their original currencies and are never rewritten. The current base currency setting is effective-dated; earlier valuation events retain their original currency.
+- Stock-writing operations and currency changes share a settings-row lock acquired before ingredient locks, preventing a concurrent receipt/count/transfer from committing against a stale base currency.

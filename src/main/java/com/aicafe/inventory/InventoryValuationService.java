@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Currency;
+import java.util.Locale;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,22 +26,153 @@ public class InventoryValuationService {
     private final InventoryCostingSettingsRepository settings;
     private final InventoryValuationBalanceRepository balances;
     private final InventoryValuationEventRepository events;
+    private final InventoryCurrencyChangeEventRepository currencyChanges;
     private final IngredientRepository ingredients;
     private final InventoryLocationRepository locations;
     private final InventoryStockMovementRepository movements;
 
     public InventoryValuationService(InventoryCostingSettingsRepository settings,
             InventoryValuationBalanceRepository balances, InventoryValuationEventRepository events,
-            IngredientRepository ingredients, InventoryLocationRepository locations,
+            InventoryCurrencyChangeEventRepository currencyChanges, IngredientRepository ingredients, InventoryLocationRepository locations,
             InventoryStockMovementRepository movements) {
         this.settings = settings; this.balances = balances; this.events = events;
-        this.ingredients = ingredients; this.locations = locations; this.movements = movements;
+        this.currencyChanges = currencyChanges; this.ingredients = ingredients; this.locations = locations; this.movements = movements;
     }
 
     @Transactional(readOnly = true)
     public SettingsView settings() {
         InventoryCostingSettings current = currentSettings();
         return new SettingsView(current.getCostingMethod(), current.getBaseCurrency(), current.getEffectiveAt());
+    }
+
+    // All stock-writing transactions acquire this singleton lock before an ingredient lock.
+    // A currency change acquires the same lock first, preventing concurrent receipts/counts
+    // from committing values in the previous currency after the conversion.
+    @Transactional
+    public void lockCostingSettings() {
+        settings.lockCurrent();
+        currentSettings();
+    }
+
+    @Transactional
+    public CurrencyChangeView changeBaseCurrency(CurrencyChangeCommand command, String actor) {
+        String expectedCurrency = clean(command.expectedCurrentCurrency()).toUpperCase(Locale.ROOT);
+        String newCurrency = clean(command.newCurrency()).toUpperCase(Locale.ROOT);
+        validateCurrency(expectedCurrency);
+        validateCurrency(newCurrency);
+        if (expectedCurrency.equals(newCurrency))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The new base currency must differ from the current currency");
+        BigDecimal rate = command.exchangeRateToNewBase();
+        if (rate == null || rate.signum() <= 0 || rate.scale() > 12 || rate.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a positive exchange rate with at most 12 decimal places");
+        if (command.exchangeRateDate() == null || command.exchangeRateDate().isAfter(LocalDate.now()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exchange-rate date is required and cannot be in the future");
+        String source = clean(command.exchangeRateSource());
+        String reason = clean(command.reason());
+        if (source.isBlank() || source.length() > 200 || reason.isBlank() || reason.length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exchange-rate source and reason are required");
+        rate = rate.setScale(12, RoundingMode.HALF_UP);
+        String requestFingerprint = fingerprint(expectedCurrency + "|" + newCurrency + "|"
+            + canonical(rate) + "|" + command.exchangeRateDate() + "|" + source + "|" + reason);
+
+        var existing = currencyChanges.findByRequestId(command.requestId());
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(requestFingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Request ID was already used for a different currency change");
+            return CurrencyChangeView.from(existing.get());
+        }
+
+        // Lock order is settings row first, then ingredient rows in stable ID order.
+        settings.lockCurrent();
+        InventoryCostingSettings current = currentSettings();
+        if (!current.getBaseCurrency().equals(expectedCurrency))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The base currency has changed since this form was loaded; refresh and review the current balances");
+
+        for (Ingredient ingredient : ingredients.findAllByOrderByIdAsc())
+            ingredients.lockForStockMovement(ingredient.getId());
+
+        existing = currencyChanges.findByRequestId(command.requestId());
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(requestFingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Request ID was already used for a different currency change");
+            return CurrencyChangeView.from(existing.get());
+        }
+        if (!currentSettings().getBaseCurrency().equals(expectedCurrency))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The base currency changed; refresh and retry");
+
+        Map<String, Object[]> stock = movements.balances().stream().collect(Collectors.toMap(
+            row -> key((UUID) row[0], (UUID) row[3]), row -> row));
+        List<InventoryValuationBalance> valuationRows = balances.findAll();
+        Map<String, InventoryValuationBalance> valued = valuationRows.stream()
+            .collect(Collectors.toMap(b -> key(b.getIngredient().getId(), b.getLocation().getId()), b -> b));
+
+        // Do not convert a partial/unknown valuation. The Manager must reconcile all stock
+        // quantities and establish evidence-backed values before changing the base currency.
+        for (Object[] row : stock.values()) {
+            BigDecimal onHand = ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+            if (onHand.signum() == 0) continue;
+            InventoryValuationBalance state = valued.get(key((UUID) row[0], (UUID) row[3]));
+            if (state == null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Base currency cannot change while on-hand stock has no supported valuation; value or reconcile every affected ingredient and location first");
+            if (state.getQuantityBase().compareTo(onHand) != 0 || !state.getCurrency().equals(expectedCurrency)
+                    || !"VALUED".equals(state.getStatus()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Base currency cannot change while an inventory valuation is out of sync; reconcile the affected stock first");
+        }
+        for (InventoryValuationBalance state : valuationRows) {
+            Object[] row = stock.get(key(state.getIngredient().getId(), state.getLocation().getId()));
+            BigDecimal onHand = row == null ? BigDecimal.ZERO.setScale(QUANTITY_SCALE)
+                : ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+            if (state.getQuantityBase().compareTo(onHand) != 0 || !state.getCurrency().equals(expectedCurrency)
+                    || !"VALUED".equals(state.getStatus()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Base currency cannot change while an inventory valuation is out of sync; reconcile the affected stock first");
+        }
+
+        Instant effectiveAt = Instant.now();
+        String reference = "Currency change " + command.requestId();
+        int revalued = 0;
+        for (InventoryValuationBalance state : valuationRows) {
+            BigDecimal oldValue = state.getInventoryValue();
+            BigDecimal newValue = oldValue.multiply(rate).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+            if (newValue.signum() < 0 || newValue.precision() > 24)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Converted inventory value exceeds supported precision");
+            UUID eventRequestId = UUID.nameUUIDFromBytes((command.requestId() + "|BASE_CURRENCY_REVALUATION|"
+                + state.getIngredient().getId() + "|" + state.getLocation().getId()).getBytes(StandardCharsets.UTF_8));
+            String eventFingerprint = fingerprint(requestFingerprint + "|" + state.getIngredient().getId()
+                + "|" + state.getLocation().getId() + "|" + canonical(oldValue) + "|" + canonical(newValue));
+            events.saveAndFlush(new InventoryValuationEvent(eventRequestId, eventFingerprint,
+                state.getIngredient(), state.getLocation(), oldValue, newValue, state.getQuantityBase(),
+                expectedCurrency, newCurrency, rate, command.exchangeRateDate(), source, reference, reason, actor));
+            state.revalue(newValue, newCurrency);
+            balances.saveAndFlush(state);
+            revalued++;
+        }
+
+        current.changeBaseCurrency(newCurrency, effectiveAt);
+        settings.saveAndFlush(current);
+        InventoryCurrencyChangeEvent audit = currencyChanges.saveAndFlush(new InventoryCurrencyChangeEvent(
+            command.requestId(), requestFingerprint, expectedCurrency, newCurrency, rate,
+            command.exchangeRateDate(), source, reason, actor, effectiveAt, revalued));
+        return CurrencyChangeView.from(audit);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CurrencyChangeView> currencyChangeHistory() {
+        return currencyChanges.findTop100ByOrderByRecordedAtDesc().stream().map(CurrencyChangeView::from).toList();
+    }
+
+    private void validateCurrency(String code) {
+        if (code.length() != 3 || !code.matches("[A-Z]{3}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use a three-letter ISO currency code");
+        try {
+            Currency currency = Currency.getInstance(code);
+            if (!currency.getCurrencyCode().equals(code) || "XXX".equals(code))
+                throw new IllegalArgumentException("Not a supported currency");
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported ISO currency code");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -254,6 +389,7 @@ public class InventoryValuationService {
             return view(existingEvent.get());
         }
 
+        lockCostingSettings();
         ingredients.lockForStockMovement(command.ingredientId());
         Ingredient ingredient = ingredients.findById(command.ingredientId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingredient not found"));
@@ -318,6 +454,17 @@ public class InventoryValuationService {
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
+    public record CurrencyChangeCommand(UUID requestId, String expectedCurrentCurrency, String newCurrency,
+        BigDecimal exchangeRateToNewBase, LocalDate exchangeRateDate, String exchangeRateSource, String reason) {}
+    public record CurrencyChangeView(UUID requestId, String fromCurrency, String toCurrency,
+        BigDecimal exchangeRateToNewBase, LocalDate exchangeRateDate, String exchangeRateSource,
+        String reason, String recordedBy, Instant recordedAt, Instant effectiveAt, int revaluedBalanceCount) {
+        static CurrencyChangeView from(InventoryCurrencyChangeEvent e) {
+            return new CurrencyChangeView(e.getRequestId(), e.getFromCurrency(), e.getToCurrency(),
+                e.getExchangeRate(), e.getExchangeRateDate(), e.getExchangeRateSource(), e.getReason(),
+                e.getRecordedBy(), e.getRecordedAt(), e.getEffectiveAt(), e.getRevaluedBalanceCount());
+        }
+    }
     public record OpeningCommand(UUID requestId, UUID ingredientId, UUID locationId,
         BigDecimal confirmedQuantity, BigDecimal totalValue, String reference, String reason) {}
     public record SettingsView(String costingMethod, String baseCurrency, java.time.Instant effectiveAt) {}

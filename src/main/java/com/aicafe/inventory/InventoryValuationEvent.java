@@ -15,7 +15,7 @@ public class InventoryValuationEvent {
     @JoinColumn(name = "ingredient_id", nullable = false) private Ingredient ingredient;
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id", nullable = false) private InventoryLocation location;
-    @Column(name = "event_type", nullable = false, length = 24) private String eventType;
+    @Column(name = "event_type", nullable = false, length = 32) private String eventType;
     @Column(name = "quantity_delta", nullable = false, precision = 18, scale = 9) private BigDecimal quantityDelta;
     @Column(name = "value_delta", nullable = false, precision = 24, scale = 9) private BigDecimal valueDelta;
     @Column(name = "resulting_quantity", nullable = false, precision = 18, scale = 9) private BigDecimal resultingQuantity;
@@ -68,6 +68,22 @@ public class InventoryValuationEvent {
         this.recordedBy = actor; this.recordedAt = Instant.now();
         this.sourceCurrency = null; this.sourceAmount = null; this.exchangeRateToBase = null;
         this.exchangeRateDate = null; this.exchangeRateSource = null; this.baseAmount = valueDelta;
+    }
+    public InventoryValuationEvent(UUID requestId, String fingerprint, Ingredient ingredient, InventoryLocation location,
+            BigDecimal oldValue, BigDecimal newValue, BigDecimal resultingQuantity, String oldCurrency,
+            String newCurrency, BigDecimal exchangeRate, java.time.LocalDate exchangeRateDate,
+            String exchangeRateSource, String reference, String reason, String actor) {
+        this.requestId = requestId; this.requestFingerprint = fingerprint; this.ingredient = ingredient;
+        this.location = location; this.eventType = "BASE_CURRENCY_REVALUATION";
+        this.quantityDelta = BigDecimal.ZERO.setScale(9);
+        this.valueDelta = newValue.subtract(oldValue).setScale(9, java.math.RoundingMode.HALF_UP);
+        this.resultingQuantity = resultingQuantity.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.resultingValue = newValue.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.currency = newCurrency; this.reference = clean(reference); this.reason = reason.trim();
+        this.recordedBy = actor; this.recordedAt = Instant.now();
+        this.sourceCurrency = oldCurrency; this.sourceAmount = oldValue.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.exchangeRateToBase = exchangeRate; this.exchangeRateDate = exchangeRateDate;
+        this.exchangeRateSource = clean(exchangeRateSource); this.baseAmount = this.resultingValue;
     }
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     public UUID getId() { return id; }

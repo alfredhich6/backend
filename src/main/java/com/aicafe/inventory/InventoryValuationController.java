@@ -26,6 +26,19 @@ public class InventoryValuationController {
         return service.events(ingredientId, locationId);
     }
 
+    @GetMapping("/currency-changes")
+    public List<InventoryValuationService.CurrencyChangeView> currencyChanges() {
+        return service.currencyChangeHistory();
+    }
+
+    @PostMapping("/base-currency")
+    public InventoryValuationService.CurrencyChangeView changeBaseCurrency(@Valid @RequestBody CurrencyChangeRequest request,
+            Authentication authentication) {
+        return service.changeBaseCurrency(new InventoryValuationService.CurrencyChangeCommand(request.requestId(),
+            request.expectedCurrentCurrency(), request.newCurrency(), request.exchangeRateToNewBase(),
+            request.exchangeRateDate(), request.exchangeRateSource(), request.reason()), authentication.getName());
+    }
+
     @PostMapping("/opening")
     @ResponseStatus(HttpStatus.CREATED)
     public InventoryValuationService.ValuationView opening(@Valid @RequestBody OpeningRequest request,
@@ -34,6 +47,14 @@ public class InventoryValuationController {
             request.locationId(), request.confirmedQuantity(), request.totalValue(), request.reference(), request.reason()),
             authentication.getName());
     }
+
+    public record CurrencyChangeRequest(@NotNull UUID requestId,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String expectedCurrentCurrency,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String newCurrency,
+        @NotNull @DecimalMin(value="0.000000000001") @Digits(integer=12, fraction=12) BigDecimal exchangeRateToNewBase,
+        @NotNull java.time.LocalDate exchangeRateDate,
+        @NotBlank @Size(max=200) String exchangeRateSource,
+        @NotBlank @Size(max=500) String reason) {}
 
     public record OpeningRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin("0.0") @Digits(integer=9, fraction=9) BigDecimal confirmedQuantity,

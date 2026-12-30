@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface IngredientRepository extends JpaRepository<Ingredient, UUID> {
     List<Ingredient> findAllByOrderByNameAsc();
+    List<Ingredient> findAllByOrderByIdAsc();
     boolean existsByNameIgnoreCase(String name);
 
     // A no-op row update serializes stock checks and writes for this ingredient on SQLite and PostgreSQL.

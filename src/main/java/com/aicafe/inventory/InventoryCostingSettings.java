@@ -15,4 +15,8 @@ public class InventoryCostingSettings {
     public String getCostingMethod() { return costingMethod; }
     public String getBaseCurrency() { return baseCurrency; }
     public Instant getEffectiveAt() { return effectiveAt; }
+    public void changeBaseCurrency(String currency, Instant effectiveAt) {
+        this.baseCurrency = currency;
+        this.effectiveAt = effectiveAt;
+    }
 }
