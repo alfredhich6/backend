@@ -273,7 +273,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 
 ## Moving weighted average costing policy — documented 2026-12-30
-- Approved policy document: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md` on branch `docs/inventory-moving-average-policy`; documentation PR is pending.
+- Approved policy document: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md`, merged in backend PR #43 (commit `708650fb4e1daed0fa6812337c05735c2cb43e6c`). Frontend policy/roadmap update is merged in frontend PR #65 (commit `efecdb8ebb20f708b3b0f2ffbd3f2a6f2f01f7f8`).
 - Costing method is moving weighted average, separately for each ingredient at each stock location. Initial valuation base currency is EUR and is intended to be configurable through a future controlled, audited revaluation workflow.
 - The document defines receipt FX capture, opening stock valuation, unpriced stock treatment, waste/issues, transfer value conservation, stock-count gains/losses, currency changes, audit/idempotency and decimal-safe calculation requirements.
 - **No valuation engine, costing schema, API, or UI has been implemented yet.** Existing inventory quantities and supplier price history remain separate from inventory valuation. Existing stock is not assigned guessed costs.
