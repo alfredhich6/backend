@@ -228,14 +228,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - No production server or deployment configuration was changed.
 
 
-## Recipe and bill-of-materials foundation — in review (2026-12-30)
+## Recipe and bill-of-materials foundation — merged 2026-12-30
 
-- Current branch: `feature/recipe-bom-management`.
-- Adds versioned recipes linked to existing menu items. Each revision records a positive batch yield in saleable portions (EACH), notes, creator and timestamp.
+- Backend PR #33 merged to `main` as `2d46dcf098bb80c9d59cfe3d563b86ddc93a4187`; PR CI run #162 passed on exact head `a215678e4667337478064eac505cb1644b6a0fd7`.
+- Adds append-only versioned recipes linked to existing menu items. Each revision records positive batch yield in saleable portions (EACH), notes, creator and timestamp.
 - Recipe lines link active ingredients and store positive quantities in each ingredient's canonical base unit (G, KG, ML, L or EACH). Duplicate ingredient lines in one revision are rejected.
-- Recipe revisions are append-only: creating a replacement produces the next version and preserves the earlier recipe and its lines. Menu-item row locking and a unique (menu_item_id, version) constraint serialize revision numbering.
+- New revisions preserve earlier recipe headers and ingredient lines. Menu-item row locking and a unique (menu_item_id, version) constraint serialize revision numbering.
 - Manager-only APIs: `GET /api/v1/staff/inventory/recipes`, `GET /api/v1/staff/inventory/recipes/menu-items/{menuItemId}`, and `POST /api/v1/staff/inventory/recipes`.
 - SQLite V12 and PostgreSQL V18 are forward-only migrations. Recipe records reference existing menu items and ingredients; existing stock and purchase records are not rewritten.
-- This increment defines recipes only. It does not deduct stock, calculate theoretical usage, allocate purchase prices, calculate recipe cost/COGS/margin/profit, or create automatic production batches.
-- Integration tests cover version history, menu-item links, canonical units, invalid/duplicate/inactive ingredients and Manager-only authorization. CI and review are pending.
+- Recipe definitions only: no stock deduction, theoretical usage, purchase-price allocation, recipe cost/COGS/margin/profit, or automatic production batches.
 - No production deployment or server changes.
