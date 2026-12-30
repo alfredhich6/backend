@@ -321,7 +321,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 
 ## Evidence-backed valuation for additional counted stock — implementation in review (2026-12-30)
-- PR #53 on branch `feature/inventory-count-gain-evidence-ci` adds Manager-only POST `/api/v1/staff/inventory/valuation/evidence-adjustment`.
+- PR #54 on branch `feature/inventory-count-gain-evidence-verified` adds Manager-only POST `/api/v1/staff/inventory/valuation/evidence-adjustment`.
 - The Manager confirms the exact live on-hand quantity and supplies the source currency, source amount, reason and optional reference. Foreign-currency evidence additionally requires a manually supplied positive rate, rate date and source note; same-base-currency evidence uses an exact 1:1 identity rate.
 - The endpoint values only the positive quantity difference between the known valued snapshot and current physical stock. It adds that evidence-backed amount to the existing inventory value and brings the valuation quantity into sync; it never re-prices the previously valued quantity.
 - The event preserves source currency/amount, rate/date/source, base amount, quantity/value delta, resulting balance, actor and timestamp. Exact retries are idempotent. Stale confirmed quantities, missing prior valuation, non-positive differences and unsupported costs are rejected.
