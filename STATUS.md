@@ -178,7 +178,14 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Recurring is descriptive only. No receipt attachment, supplier credits, PO matching, AP aging, general-ledger posting or profit/COGS reporting is implemented. No gateway or bank integration.
 
 
-## Inventory & recipe costing — first increment in review
+## Inventory & recipe costing — first increment merged 2026-12-30
+- Backend PR #28 merged to main as `cc646d8bd6624fbe4307c52fb1ab792219f12f9f`; PR CI run #151 passed.
+- Manager-only APIs now support ingredient and inventory-location master records, with case-insensitive duplicate protection and activation/deactivation rather than hard deletion.
+- SQLite V9 and PostgreSQL V15 are forward-only migrations; no existing data is reset.
+- Frontend PR #48 merged as `c01db1bfa1402915fa1d1efba5443344a19b9a64`; frontend PR CI run #135 passed (API client tests and production build).
+- Ingredient base units currently supported: G, KG, ML, L and EACH. These are canonical base units; purchase-unit conversions are not yet implemented.
+- This is setup data only. No stock quantities, stock movements, supplier purchase prices, inventory valuation, recipe BOM, COGS or profit are calculated.
+- Next: purchase-unit conversions and supplier price history, then append-only stock movements/receipts, recipes, theoretical usage and stock variance. No production deployment.
 - Branch: `feature/inventory-master-data`.
 - Adds Manager-only ingredient master data with a defined base unit (G, KG, ML, L, EACH), notes, active/inactive state and case-insensitive duplicate protection.
 - Adds Manager-only stock-location master data with descriptions, active/inactive state and case-insensitive duplicate protection.
