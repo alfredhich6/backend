@@ -231,7 +231,8 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
             .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
             .andExpect(jsonPath("$.inventoryCogsCurrency").value((Object) null))
-            .andExpect(jsonPath("$.inventoryCostingNote").isNotEmpty());
+            .andExpect(jsonPath("$.inventoryCostingNote").isNotEmpty())
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
 
         org.junit.jupiter.api.Assertions.assertEquals(0,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
@@ -241,6 +242,52 @@ class InventoryRecipeCostingIntegrationTest {
                 Integer.class));
         org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2000")
             .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+    }
+
+
+    @Test
+    void managerCanRetryPendingCostingAfterMissingValuationIsEstablished() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Retry sale cost supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Retry sale flour", "G");
+        String milkId = createIngredient("Retry sale milk", "ML");
+        String locationId = createLocation("Retry sale store");
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        receive(milkPack, null, locationId);
+        String menuItemId = createMenuItem("Retry sale pancake");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
+
+        String orderId = placeOrder(menuItemId, 2);
+        String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
+        advanceToReady(orderPath);
+        completeUnpaid(orderPath)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
+
+        String retryPath = "/api/v1/staff/orders/" + orderId + "/inventory-costing/retry";
+        mvc.perform(post(retryPath).with(user("recipe-cost-staff").roles("STAFF")).with(csrf()))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/staff/inventory/valuation/opening")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s",
+                     "confirmedQuantity":3000,"totalValue":3.00,"reference":"Opening milk cost",
+                     "reason":"Manager established evidence-backed opening value"}
+                    """.formatted(UUID.randomUUID(), milkId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post(retryPath).with(user("recipe-cost-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
+            .andExpect(jsonPath("$.inventoryCogsAmount").value(1.0))
+            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
+                Integer.class));
     }
 
     private String placeOrder(String menuItemId, int quantity) throws Exception {
