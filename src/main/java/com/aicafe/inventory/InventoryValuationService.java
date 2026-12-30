@@ -78,7 +78,7 @@ public class InventoryValuationService {
     @Transactional
     public ValuationView open(OpeningCommand command, String actor) {
         String fingerprint = fingerprint(command.ingredientId() + "|" + command.locationId() + "|"
-            + canonical(command.totalValue()) + "|" + clean(command.reference()) + "|" + clean(command.reason()));
+            + canonical(command.confirmedQuantity()) + "|" + canonical(command.totalValue()) + "|" + clean(command.reference()) + "|" + clean(command.reason()));
         var existingEvent = events.findByRequestId(command.requestId());
         if (existingEvent.isPresent()) {
             if (!existingEvent.get().getRequestFingerprint().equals(fingerprint))
