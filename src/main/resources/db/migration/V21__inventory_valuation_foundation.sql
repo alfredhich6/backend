@@ -1,5 +1,5 @@
 CREATE TABLE inventory_costing_settings (
-    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    id INTEGER PRIMARY KEY CHECK (id = 1),
     costing_method VARCHAR(32) NOT NULL CHECK (costing_method = 'MOVING_WEIGHTED_AVERAGE'),
     base_currency VARCHAR(3) NOT NULL CHECK (base_currency ~ '^[A-Z]{3}$'),
     effective_at TIMESTAMP WITH TIME ZONE NOT NULL
