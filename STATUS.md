@@ -278,3 +278,16 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - The document defines receipt FX capture, opening stock valuation, unpriced stock treatment, waste/issues, transfer value conservation, stock-count gains/losses, currency changes, audit/idempotency and decimal-safe calculation requirements.
 - **No valuation engine, costing schema, API, or UI has been implemented yet.** Existing inventory quantities and supplier price history remain separate from inventory valuation. Existing stock is not assigned guessed costs.
 - Next implementation increments: valuation schema/settings and opening valuation; then priced receipt FX and moving-average calculation; then issues/transfers/counts; then Manager UI and controlled currency revaluation. No production migration/deployment.
+
+
+## Moving weighted-average supplier receipt valuation — implementation in review
+
+- Branch: `feature/inventory-receipt-weighted-average`.
+- Priced supplier receipts now calculate source invoice amount from the exact linked purchase-price record and pack count, then apply the moving weighted-average formula per ingredient and location.
+- Base-currency receipts record an explicit 1:1 rate. Foreign-currency receipts are valued only when a Manager supplies a positive exchange rate, rate date, and source note; no rate is fetched or inferred.
+- Valuation events preserve source currency/amount, exchange rate/date/source, converted base amount, actor, timestamp, and resulting quantity/value. The original supplier price record remains unchanged.
+- Unpriced receipts and foreign-currency receipts without a rate still update physical stock only; they remain UNVALUED or become OUT_OF_SYNC rather than receiving an invented cost. A later priced receipt does not silently value earlier unpriced stock.
+- SQLite V16 and PostgreSQL V22 extend the append-only valuation event ledger. The existing V15/V21 valuation foundation is retained.
+- Integration tests cover EUR receipt valuation, successive-receipt weighted-average blending, manual USD-to-EUR conversion, unpriced stock remaining unvalued, idempotent stock receipt retries, and existing inventory workflows.
+- This increment does not yet cost waste, transfers, or count adjustments. No COGS, margin, profit, automatic FX lookup, currency-change workflow, or frontend valuation UI is included.
+- No production migration or deployment.
