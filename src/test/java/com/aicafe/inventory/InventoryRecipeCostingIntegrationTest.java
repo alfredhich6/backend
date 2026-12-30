@@ -292,7 +292,7 @@ class InventoryRecipeCostingIntegrationTest {
         receive(coffeePack, createPrice(coffeePack, "EUR", "44.00"), locationId);
         String cappuccinoId = createMenuItem("Mixed recipe cappuccino");
         String croissantId = createMenuItem("Mixed recipe croissant");
-        createRecipe(cappuccinoId, "1", coffeeId, "18", coffeeId, "0.000000001", locationId, locationId);
+        createSingleLineRecipe(cappuccinoId, "1", coffeeId, "18", locationId);
 
         String orderId = placeOrderWithItems(cappuccinoId, 2, croissantId, 1);
         String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
@@ -422,6 +422,19 @@ class InventoryRecipeCostingIntegrationTest {
         mvc.perform(post("/api/v1/staff/inventory/receipts")
                 .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+    }
+
+    private void createSingleLineRecipe(String menuItemId, String yield, String ingredientId,
+            String quantity, String locationId) throws Exception {
+        mvc.perform(post("/api/v1/staff/inventory/recipes")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"menuItemId":"%s","yieldQuantity":%s,"notes":"Single ingredient test recipe","lines":[
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"}
+                    ]}
+                    """.formatted(menuItemId, yield, ingredientId, quantity, locationId)))
             .andExpect(status().isCreated());
     }
 
