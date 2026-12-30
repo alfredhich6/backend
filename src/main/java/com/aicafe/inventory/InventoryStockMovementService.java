@@ -146,6 +146,8 @@ public class InventoryStockMovementService {
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
             command.requestId(), fingerprint, ingredient, location, "WASTE", quantity.negate(), null,
             null, command.reference(), command.reason(), actor));
+        valuation.applyWaste(command.requestId(), ingredient, location, quantity,
+            command.reason(), command.reference(), actor);
         return List.of(MovementView.from(saved));
     }
 
@@ -171,6 +173,8 @@ public class InventoryStockMovementService {
         InventoryStockMovement incoming = new InventoryStockMovement(command.requestId(), fingerprint, ingredient,
             destination, "TRANSFER_IN", quantity, null, null, command.reference(), command.reason(), actor);
         movements.saveAllAndFlush(List.of(outgoing, incoming));
+        valuation.applyTransfer(command.requestId(), ingredient, source, destination, quantity,
+            command.reason(), command.reference(), actor);
         return movements.findAllByOperationIdOrderByRecordedAtAsc(command.requestId())
             .stream().map(MovementView::from).toList();
     }
@@ -192,6 +196,7 @@ public class InventoryStockMovementService {
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
             command.requestId(), fingerprint, ingredient, location, "COUNT_ADJUSTMENT", delta,
             counted, null, null, command.reason(), actor));
+        valuation.applyCount(command.requestId(), ingredient, location, counted, delta, command.reason(), actor);
         return List.of(MovementView.from(saved));
     }
 
