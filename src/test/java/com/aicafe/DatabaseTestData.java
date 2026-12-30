@@ -6,6 +6,8 @@ public final class DatabaseTestData {
     private DatabaseTestData() {}
 
     public static void clear(JdbcTemplate jdbc) {
+        jdbc.execute("DELETE FROM inventory_recipe_lines");
+        jdbc.execute("DELETE FROM inventory_recipes");
         jdbc.execute("DELETE FROM inventory_stock_movements");
         jdbc.execute("DELETE FROM ingredient_purchase_prices");
         jdbc.execute("DELETE FROM ingredient_purchase_packs");
