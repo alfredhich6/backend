@@ -103,8 +103,9 @@ public class FinanceOverviewService {
                 cogsPostedCount++;
                 cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
                 cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
-                dailyCogs.computeIfAbsent(day, ignored -> new TreeMap<>())
-                    .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(day, cogsCurrency))
+                LocalDate businessDay = day;
+                dailyCogs.computeIfAbsent(businessDay, ignored -> new TreeMap<>())
+                    .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(businessDay, cogsCurrency))
                     .add(cogsAmount);
             } else if ("PENDING".equals(costingStatus) || "POSTED".equals(costingStatus)) {
                 // A malformed POSTED row is treated as incomplete, never as zero-cost food.
