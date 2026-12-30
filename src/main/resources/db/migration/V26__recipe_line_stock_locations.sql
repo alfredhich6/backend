@@ -1,0 +1,2 @@
+ALTER TABLE inventory_recipe_lines ADD COLUMN stock_location_id UUID REFERENCES inventory_locations(id);
+CREATE INDEX idx_inventory_recipe_lines_stock_location ON inventory_recipe_lines(stock_location_id);
