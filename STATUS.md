@@ -248,13 +248,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V13/PostgreSQL V19 add a nullable recipe snapshot reference. Existing order rows remain preserved.
 - Analysis only; no automatic stock deduction, valuation, recipe costing, COGS, margin or profit.
 
-## Receipt-to-supplier-price linkage — in review (2026-12-30)
+## Receipt-to-supplier-price linkage — merged 2026-12-30
 
-- Branch: `feature/receipt-price-linkage`.
-- Stock receipts can reference the exact append-only supplier price-history record used for that delivery. The selected price must belong to the same purchase pack and cannot be future-effective.
-- The receipt's idempotency fingerprint includes the selected price record, so a retry with a different price selection is rejected rather than silently replayed.
-- Receipt movement history returns the linked price currency, amount per pack, effective date and invoice reference. Existing receipts remain valid with a null price link.
-- SQLite V14 and PostgreSQL V20 add a nullable foreign-key reference; existing movement rows are retained.
-- This is source linkage only: no inventory valuation, FIFO/weighted-average allocation, recipe costing, COGS, margin or profit.
-- Integration tests cover valid linkage, cross-pack rejection, price-aware idempotency, and existing receipt/stock workflows. CI and review pending.
+- Backend PR #37 merged to `main` as `40beec65c30bc5cd6a074b890c1a3ea1e9803c18`; backend PR CI run #174 passed on exact merge-test head `e083eeb406d6ff51bcf797099960fe66bb2d09ea`.
+- Stock receipt requests may reference an existing append-only supplier price-history record. The backend verifies that the price belongs to the exact purchase pack and is not future-effective.
+- Receipt movement rows preserve the selected price-record ID; movement responses expose currency, per-pack price, effective date and invoice reference for audit/drill-down.
+- Price linkage is optional so deliveries can still be received when invoice pricing has not yet been entered. Existing receipts remain unpriced and are not backfilled.
+- Request fingerprints include the selected price record; the null-price fingerprint remains compatible with receipts created before this change.
+- SQLite V14 and PostgreSQL V20 add a nullable price-source foreign key. Existing stock and purchase records are retained.
+- This is cost-source traceability only. It does not allocate purchase cost to stock, calculate inventory valuation, choose FIFO/weighted-average costing, or calculate recipe cost/COGS/margin/profit.
 - No production deployment or server changes.
