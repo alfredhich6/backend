@@ -454,7 +454,7 @@ public class InventoryValuationService {
                     || (command.exchangeRateSource() != null && !command.exchangeRateSource().isBlank()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Base-currency evidence uses an exact 1:1 rate; omit foreign-currency rate fields");
             rate = BigDecimal.ONE;
-            rateDate = LocalDate.now();
+            rateDate = null;
             rateSource = "BASE_CURRENCY_IDENTITY";
         } else {
             rate = command.exchangeRateToBase();
