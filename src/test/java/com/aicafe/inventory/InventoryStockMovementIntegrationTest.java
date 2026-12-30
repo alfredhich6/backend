@@ -153,6 +153,40 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void successivePricedReceiptsBlendUsingMovingWeightedAverage() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Average Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Weighted coffee", "G");
+        String locationId = createLocation("Weighted stock");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String firstPrice = createPrice(packId, "EUR", "25.00");
+        String secondPrice = createPrice(packId, "EUR", "30.00");
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2}
+                    """.formatted(UUID.randomUUID(), packId, firstPrice, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, secondPrice, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].onHand").value(30000.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(80.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.002666667));
+    }
+
+    @Test
     void foreignCurrencyReceiptRequiresAndAuditsManualExchangeRate() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("FX Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Imported cocoa", "G");
