@@ -90,7 +90,7 @@ public class InventoryStockMovementService {
             pack, purchasePrice, command.reference(), null, actor));
         if (purchasePrice != null) {
             String baseCurrency = valuation.settings().baseCurrency();
-            BigDecimal sourceAmount = purchasePrice.getPricePerPack().multiply(command.packCount());
+            BigDecimal sourceAmount = purchasePrice.getPricePerPack().multiply(command.packCount()).setScale(9, RoundingMode.HALF_UP);
             BigDecimal exchangeRate = null;
             LocalDate rateDate = command.exchangeRateDate();
             String rateSource = command.exchangeRateSource();
