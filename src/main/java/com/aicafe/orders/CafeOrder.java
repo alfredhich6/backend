@@ -27,6 +27,7 @@ public class CafeOrder {
     @Column(name = "inventory_cogs_amount", precision = 24, scale = 9) private BigDecimal inventoryCogsAmount;
     @Column(name = "inventory_cogs_currency", length = 3) private String inventoryCogsCurrency;
     @Column(name = "inventory_costing_note", length = 500) private String inventoryCostingNote;
+    @Column(name = "inventory_costing_retryable", nullable = false) private boolean inventoryCostingRetryable;
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CafeOrderItem> items = new ArrayList<>();
 
@@ -97,17 +98,19 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
-    public void markInventoryCostingPending(String note) {
+    public void markInventoryCostingPending(String note, boolean retryable) {
         this.inventoryCostingStatus = "PENDING";
         this.inventoryCogsAmount = null;
         this.inventoryCogsCurrency = null;
         this.inventoryCostingNote = note == null || note.isBlank() ? "Inventory costing needs review" : note.trim();
+        this.inventoryCostingRetryable = retryable;
     }
     public void markInventoryCostingPosted(BigDecimal amount, String currency) {
         this.inventoryCostingStatus = "POSTED";
         this.inventoryCogsAmount = amount.setScale(9, java.math.RoundingMode.HALF_UP);
         this.inventoryCogsCurrency = currency;
         this.inventoryCostingNote = null;
+        this.inventoryCostingRetryable = false;
     }
     public UUID getPublicId() { return publicId; }
     public String getStatus() { return status; }
@@ -126,4 +129,5 @@ public class CafeOrder {
     public BigDecimal getInventoryCogsAmount() { return inventoryCogsAmount; }
     public String getInventoryCogsCurrency() { return inventoryCogsCurrency; }
     public String getInventoryCostingNote() { return inventoryCostingNote; }
+    public boolean isInventoryCostingRetryable() { return inventoryCostingRetryable; }
 }
