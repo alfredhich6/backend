@@ -225,7 +225,7 @@ class InventoryValuationIntegrationTest {
             .andExpect(jsonPath("$[0].valuationStatus").value("OUT_OF_SYNC"))
             .andExpect(jsonPath("$[0].valuedQuantity").value(10000))
             .andExpect(jsonPath("$[0].unvaluedQuantity").value(1000))
-            .andExpect(jsonPath("$[0].inventoryValue").doesNotExist());
+            .andExpect(jsonPath("$[0].inventoryValue").value(org.hamcrest.Matchers.nullValue()));
 
         UUID requestId = UUID.randomUUID();
         String evidencePayload = """
