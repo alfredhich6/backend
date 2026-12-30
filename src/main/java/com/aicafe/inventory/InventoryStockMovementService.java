@@ -209,6 +209,7 @@ public class InventoryStockMovementService {
     }
 
     private Ingredient requireActiveIngredient(UUID id) {
+        valuation.lockCostingSettings();
         ingredients.lockForStockMovement(id);
         Ingredient ingredient = ingredients.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingredient not found"));
