@@ -82,3 +82,8 @@
 - [x] Complete controlled, effective-dated base-currency revaluation (backend PR #50).
 - [ ] Add evidenced valuation adjustments for previously unvalued stock/count gains where required.
 - [ ] Only after recipe usage and stock valuation are complete, design cost allocation and COGS. Do not infer profit or margin.
+
+
+## Evidence-backed count-gain valuation
+- [ ] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average (backend branch `feature/inventory-count-gain-evidence-clean`; in review).
+- [ ] Add the corresponding Manager Inventory form and audit display.
