@@ -132,7 +132,7 @@ public class InventoryStockMovementService {
     @Transactional
     public List<MovementView> manualReceive(ManualReceiptCommand command, String actor) {
         String fingerprint = fingerprint("MANUAL_RECEIPT|" + command.ingredientId() + "|" + command.locationId()
-            + "|" + canonical(command.quantityBase()) + "|" + canonical(command.unitCostBase())
+            + "|" + canonical(command.quantityBase()) + "|" + canonical(command.totalValue())
             + "|" + clean(command.reference()) + "|" + clean(command.reason()));
         List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
         if (replay != null) return replay.stream().map(MovementView::from).toList();
@@ -150,14 +150,11 @@ public class InventoryStockMovementService {
             command.requestId(), fingerprint, ingredient, location, "MANUAL_RECEIPT", quantity, null,
             null, command.reference(), reason, actor));
 
-        if (command.unitCostBase() != null) {
-            BigDecimal unitCost = command.unitCostBase();
-            if (unitCost.signum() <= 0 || unitCost.scale() > 9 || unitCost.precision() > 24)
+        if (command.totalValue() != null) {
+            BigDecimal totalValue = command.totalValue();
+            if (totalValue.signum() <= 0 || totalValue.scale() > 9 || totalValue.precision() > 24)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Known unit cost must be positive and use the current inventory base currency");
-            BigDecimal totalValue = unitCost.multiply(quantity).setScale(9, RoundingMode.HALF_UP);
-            if (totalValue.signum() <= 0 || totalValue.precision() > 24)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manual receipt value exceeds supported precision");
+                    "Known total receipt value must be positive and use the current inventory base currency");
             String currency = valuation.settings().baseCurrency();
             valuation.applyPricedReceipt(command.requestId(), ingredient, location, quantity, totalValue,
                 currency, BigDecimal.ONE, LocalDate.now(), "MANUAL_BASE_CURRENCY_ENTRY",
@@ -309,7 +306,7 @@ public class InventoryStockMovementService {
             BigDecimal packCount, String reference, BigDecimal exchangeRateToBase,
             LocalDate exchangeRateDate, String exchangeRateSource) {}
     public record ManualReceiptCommand(UUID requestId, UUID ingredientId, UUID locationId,
-            BigDecimal quantityBase, BigDecimal unitCostBase, String reference, String reason) {}
+            BigDecimal quantityBase, BigDecimal totalValue, String reference, String reason) {}
     public record WasteCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal quantityBase, String reason, String reference) {}
     public record TransferCommand(UUID requestId, UUID ingredientId, UUID sourceLocationId, UUID destinationLocationId,
                                   BigDecimal quantityBase, String reason, String reference) {}
