@@ -147,7 +147,7 @@ public class InventoryStockMovementService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required for a manual stock receipt");
 
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
-            command.requestId(), fingerprint, ingredient, location, "MANUAL_RECEIPT", quantity, null,
+            command.requestId(), fingerprint, ingredient, location, "RECEIPT", quantity, null,
             null, command.reference(), reason, actor));
 
         if (command.totalValue() != null) {
