@@ -170,6 +170,95 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void manualReceiptsWorkWithoutAnySupplierOrPurchasePackAndUseMovingWeightedAverage() throws Exception {
+        String ingredientId = createIngredient("Manual coffee beans", "G");
+        String locationId = createLocation("Manual main storage");
+        UUID firstRequest = UUID.randomUUID();
+        String firstReceipt = """
+            {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":2000,
+             "totalValue":40.00,"reference":"CASH-RECEIPT-001","reason":"Manually recorded delivery"}
+            """.formatted(firstRequest, ingredientId, locationId);
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(firstReceipt))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
+            .andExpect(jsonPath("$[0].quantityBase").value(2000.0))
+            .andExpect(jsonPath("$[0].purchasePackId").value(nullValue()))
+            .andExpect(jsonPath("$[0].supplierName").value(nullValue()));
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(firstReceipt))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].quantityBase").value(2000.0));
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(firstReceipt.replace("40.00", "60.00")))
+            .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":2000,
+                     "totalValue":48.00,"reference":"CASH-RECEIPT-002","reason":"Second manually recorded delivery"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].onHand").value(4000.0));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].onHand").value(4000.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(88.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.022));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/events")
+                .param("ingredientId", ingredientId).param("locationId", locationId)
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void manualReceiptWithoutKnownCostAddsPhysicalStockButDoesNotInventValuation() throws Exception {
+        String ingredientId = createIngredient("Unpriced manual cocoa", "G");
+        String locationId = createLocation("Unpriced stock room");
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":1500,
+                     "reference":"DELIVERY-NO-INVOICE","reason":"Physical stock received; cost not available"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
+            .andExpect(jsonPath("$[0].quantityBase").value(1500.0));
+
+        mvc.perform(get("/api/v1/staff/inventory/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].onHand").value(1500.0));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"))
+            .andExpect(jsonPath("$[0].inventoryValue").value(nullValue()))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(nullValue()));
+    }
+
+    @Test
     void successivePricedReceiptsBlendUsingMovingWeightedAverage() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Average Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Weighted coffee", "G");

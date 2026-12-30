@@ -95,6 +95,19 @@ All terminal-management routes require an active Manager identity and CSRF prote
 - The terminal identity is a named existing account for auditability. No shared anonymous staff identity, password storage, payment credentials, or online payment processing is involved.
 
 
+## Inventory management and manual stock receipts
+
+Inventory is usable without supplier or Purchasing records. All routes below require an authenticated STAFF or MANAGER session; state-changing requests require CSRF protection. Ingredient and stock-location administration and stock movements are part of Inventory itself.
+
+- `GET /staff/inventory/ingredients` and `POST /staff/inventory/ingredients` — list/create ingredients with a canonical base unit (`G`, `KG`, `ML`, `L`, or `EACH`).
+- `GET /staff/inventory/locations` and `POST /staff/inventory/locations` — list/create stock locations.
+- `GET /staff/inventory/balances` and `GET /staff/inventory/movements` — read current quantities and the append-only movement ledger.
+- `POST /staff/inventory/manual-receipts` — record physical stock received outside the application, without a supplier, purchase pack, or purchase order. Body: `{"requestId":"<uuid>","ingredientId":"<uuid>","locationId":"<uuid>","quantityBase":2000,"totalValue":40.00,"reference":"optional","reason":"Manually recorded delivery"}`. `totalValue` is optional and, when supplied, must be a positive amount in the current inventory valuation base currency. Omit it when the cost is unknown; physical quantity is still recorded, but valuation remains unvalued/out of sync rather than assigning an estimated cost.
+- `POST /staff/inventory/waste`, `POST /staff/inventory/transfers`, and `POST /staff/inventory/counts` — record waste, inter-location transfers, and physical counts with required reasons.
+- `GET /staff/inventory/valuation/settings`, `GET /staff/inventory/valuation/balances`, `GET /staff/inventory/valuation/events`, and `POST /staff/inventory/valuation/opening` — read valuation settings/balances/history and establish a Manager-controlled opening valuation for existing ledger stock.
+
+Manual receipt total values update the same per-ingredient/location moving weighted average as other evidence-backed priced receipts. Request IDs make stock operations idempotent. Unknown costs are never inferred. Supplier-linked receipt and supplier-price endpoints remain available as an optional Purchasing integration; they are not prerequisites for Inventory-only operation.
+
 ## Daily sales and Manager closeout
 
 All routes below are Manager-only and write operations require the existing CSRF token. A business day is defined by a calendar date plus an explicit IANA time-zone ID; calculations use local midnight boundaries converted to instants, including daylight-saving changes.

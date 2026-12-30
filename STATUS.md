@@ -375,3 +375,12 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Do not subtract these amounts or draw a combined sales-versus-ingredient-contribution chart until a shared café financial currency is defined, captured immutably for sales, and reconciled with inventory valuation currency changes. No FX may be inferred.
 - Current completed-order totals are not yet a full net-sales basis: discounts/refunds and tax/tip treatment are not yet implemented as transaction-level adjustments. Contribution reporting must wait for those definitions and records as well as compatible currency and complete COGS coverage.
 - The product requirement remains: once currency and cost coverage are compatible and complete, show ingredient contribution (net sales less actual ingredient COGS), not net profit. Until then, keep sales and COGS separate and label the missing dependency clearly.
+
+
+## Inventory-only manual receipt workflow — implementation in progress (2026-12-30)
+
+- Added Manager/staff API support for recording a manual stock receipt by ingredient, location and base-unit quantity, without creating or linking a supplier, purchase pack or purchase order.
+- Optional total receipt value is entered in the current inventory valuation base currency and feeds the same moving weighted-average valuation event stream. If cost is unknown, the physical stock movement is retained but no value is invented; the valuation is visibly UNVALUED or OUT_OF_SYNC as appropriate.
+- Added integration coverage for supplier-free manual receipts, weighted-average blending across two priced receipts, idempotent retries, and unpriced stock remaining unvalued.
+- No database migration is required; the existing stock movement and valuation ledgers are reused. Existing supplier-linked receipt APIs remain available for the future optional Purchasing workflow.
+- Frontend manual receipt UI and removal of supplier/purchase-pack dependencies from Inventory loading are being delivered in the matching frontend PR. Do not mark the module complete until both PRs pass CI and local Windows SQLite end-to-end testing succeeds.

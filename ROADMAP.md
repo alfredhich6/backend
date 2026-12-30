@@ -114,3 +114,13 @@
 ## Actual COGS reporting
 - [x] Add Manager Finance reporting for posted recipe-based ingredient COGS, grouped by business date and currency, with pending/not-assessed coverage and order-level drill-down.
 - [ ] Add contribution margin only after revenue allocation, discounts/refunds/tax treatment and complete cost attribution are supported.
+
+
+## Inventory independence from Purchasing
+
+- [x] Add a supplier-independent manual stock receipt API using ingredient, location, quantity and optional documented total value in the current base currency.
+- [x] Reuse the stock movement ledger and moving weighted-average valuation; do not infer a cost when the receipt value is omitted.
+- [x] Add integration tests for priced/unpriced manual receipts, weighted-average blending and idempotent retries.
+- [ ] Merge the matching frontend workflow and verify both repositories' CI.
+- [ ] Complete local Windows SQLite testing of Inventory alone before marking Inventory complete.
+- [ ] After the optional Purchasing module is implemented, test supplier-linked receipts flowing into Inventory and test Purchasing's own workflows independently.
