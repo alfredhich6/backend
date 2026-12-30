@@ -106,3 +106,11 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 - If the evidence is in the current base currency, the application records an exact 1:1 identity rate. Foreign-currency evidence requires a positive Manager-entered rate, rate date and source note. No automatic FX lookup is used.
 - The evidence value applies only to the positive quantity difference between the existing known-valued quantity and the live physical quantity. The previous valued quantity and its historical moving average are not rewritten; the new evidence amount is added to the existing inventory value and the resulting quantity becomes synchronized.
 - The endpoint rejects stale quantity confirmation, no positive unvalued quantity, missing prior valuation, non-valued prior state, or an evidence amount that cannot be represented safely. Existing opening valuation remains the route for stock with no prior valuation record.
+
+
+## Location-based theoretical recipe cost estimate
+- Cost estimates use the latest append-only recipe version for each menu item and a Manager-selected inventory location.
+- Each recipe line is multiplied by that ingredient's current moving-weighted-average unit cost at the selected location. All line values must be in the current base currency and their valuation quantities must exactly match the movement ledger.
+- A batch total and per-menu-unit estimate are returned only when every recipe line is valued and synchronized. If any line is unvalued, out of sync or has no usable average unit cost, the total is null and the response identifies the missing line(s) and coverage percentage.
+- Menu items without a recipe are explicitly marked NO_RECIPE. Estimates use the current recipe and current valuation; they are not historical COGS for prior orders.
+- This report does not deduct stock, allocate recipe cost to sales, calculate COGS, margin or profit, or imply that stock on hand is sufficient to produce a full batch.
