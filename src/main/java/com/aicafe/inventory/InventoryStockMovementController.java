@@ -29,7 +29,8 @@ public class InventoryStockMovementController {
     public List<InventoryStockMovementService.MovementView> receive(@Valid @RequestBody ReceiptRequest request,
             Authentication authentication) {
         return service.receive(new InventoryStockMovementService.ReceiptCommand(request.requestId(), request.purchasePackId(),
-            request.purchasePriceId(), request.locationId(), request.packCount(), request.reference()), authentication.getName());
+            request.purchasePriceId(), request.locationId(), request.packCount(), request.reference(),
+            request.exchangeRateToBase(), request.exchangeRateDate(), request.exchangeRateSource()), authentication.getName());
     }
 
     @PostMapping("/waste")
@@ -59,7 +60,9 @@ public class InventoryStockMovementController {
 
     public record ReceiptRequest(@NotNull UUID requestId, @NotNull UUID purchasePackId, UUID purchasePriceId,
         @NotNull UUID locationId, @NotNull @DecimalMin(value="0.000001") @Digits(integer=12,fraction=6) BigDecimal packCount,
-        @Size(max=100) String reference) {}
+        @Size(max=100) String reference,
+        @DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
+        java.time.LocalDate exchangeRateDate, @Size(max=200) String exchangeRateSource) {}
     public record WasteRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin(value="0.000001") @Digits(integer=9,fraction=9) BigDecimal quantityBase,
         @NotBlank @Size(max=500) String reason, @Size(max=100) String reference) {}
