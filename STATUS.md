@@ -240,27 +240,15 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - No production deployment or server changes.
 
 
-## Theoretical ingredient usage and stock variance — merged 2026-12-30
+## Theoretical ingredient usage and stock variance — in review (2026-12-30)
 
-- Backend PR #35 merged to `main` as `6b4c039de8037719aa0af7ca5f7b566892e24f0b`; PR CI run #167 passed on exact head `84dfdb4ad15d47ab601ffe04eed4ef5fb3773bdb`.
+- Branch: `feature/inventory-usage-analysis`.
 - New order lines snapshot the latest recipe revision at order placement. Orders placed before a recipe exists remain unmapped; later recipe changes do not rewrite historical order-line snapshots.
 - Manager-only read-only endpoint: `GET /api/v1/staff/inventory/usage-analysis?fromDate=&toDate=&timeZone=`.
-- The report calculates theoretical ingredient usage from completed order quantities and the recipe revision captured on each order line, scaling batch quantities by recipe yield with decimal-safe arithmetic.
-- The report separately aggregates recorded waste as positive quantities and stock-count adjustments as signed quantities, by ingredient and location. It reports menu units without a recipe snapshot rather than backfilling them.
+- The report calculates theoretical ingredient usage from completed order quantities and the recipe revision captured on each order line, scaling batch quantities by recipe yield.
+- The report separately aggregates recorded waste as positive quantities and stock-count adjustments as signed quantities. It explicitly reports menu units without a recipe snapshot rather than backfilling them.
 - Uses inclusive IANA business-date boundaries; maximum 366 days, 5,000 completed orders and 10,000 waste/count movements. Oversized reports are rejected, not silently truncated.
 - SQLite V13 and PostgreSQL V19 add a nullable recipe-version reference to order lines. Existing order lines remain null and existing records are preserved.
 - This is analysis only: no stock deduction, automated consumption, purchase-price allocation, inventory valuation, recipe costing, COGS, margin or profit.
-- No production deployment or server changes.
-
-
-## Receipt-level supplier price traceability — in review (2026-12-30)
-
-- Branch: `feature/receipt-price-linkage`.
-- Stock receipt requests may reference an existing append-only supplier price-history record for the selected purchase pack. The backend verifies that the price belongs to that exact pack.
-- Receipt movement rows preserve the selected price-record ID; movement responses expose currency, per-pack price, effective date and invoice reference for audit/drill-down.
-- Price linkage is optional so deliveries can still be received when invoice pricing has not yet been entered. Existing receipts remain unpriced and are not backfilled.
-- Request fingerprints include the selected price record; the null-price fingerprint remains compatible with receipts created before this change.
-- SQLite V14 and PostgreSQL V20 add a nullable price-source foreign key. No existing stock or purchase records are rewritten.
-- This is cost-source traceability only. It does not allocate purchase cost to stock, calculate inventory valuation, choose FIFO/weighted-average costing, or calculate recipe cost/COGS/margin/profit.
-- Integration tests cover correct price linkage, retry behavior and rejection of a price from a different purchase pack. CI and review pending.
+- Integration tests cover recipe revision snapshots, theoretical quantities, unmapped historical orders, waste/count aggregation and Manager-only access. CI and review pending.
 - No production deployment or server changes.
