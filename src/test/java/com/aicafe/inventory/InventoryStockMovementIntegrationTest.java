@@ -1,0 +1,167 @@
+package com.aicafe.inventory;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.finance.Supplier;
+import com.aicafe.finance.SupplierRepository;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class InventoryStockMovementIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired StaffUserRepository users;
+    @Autowired SupplierRepository suppliers;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+
+    @BeforeEach
+    void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("stock-manager", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
+        users.saveAndFlush(new StaffUser("stock-staff", encoder.encode("another-strong-password"), StaffRole.STAFF));
+    }
+
+    @Test
+    void receivesTransfersWastesAndCountsWithoutAllowingNegativeStock() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Stock Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Coffee beans", "G");
+        String kitchenId = createLocation("Main kitchen");
+        String barId = createLocation("Coffee bar");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        UUID receiptRequest = UUID.randomUUID();
+        String receipt = """
+            {"requestId":"%s","purchasePackId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
+            """.formatted(receiptRequest, packId, kitchenId);
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(receipt))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
+            .andExpect(jsonPath("$[0].quantityBase").value(20000.0))
+            .andExpect(jsonPath("$[0].recordedBy").value("stock-manager"));
+
+        // A retry with the same request ID and payload returns the original receipt instead of adding stock twice.
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(receipt))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].quantityBase").value(20000.0));
+        org.junit.jupiter.api.Assertions.assertEquals(1,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE operation_id = ?",
+                Integer.class, UUID.fromString(receiptRequest)));
+
+        mvc.perform(post("/api/v1/staff/inventory/waste")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":500,"reason":"Spillage"}
+                    """.formatted(UUID.randomUUID(), ingredientId, kitchenId)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].quantityBase").value(-500.0));
+
+        mvc.perform(post("/api/v1/staff/inventory/transfers")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","sourceLocationId":"%s","destinationLocationId":"%s","quantityBase":2000,"reason":"Move stock to service bar"}
+                    """.formatted(UUID.randomUUID(), ingredientId, kitchenId, barId)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":17250,"reason":"Weekly physical count"}
+                    """.formatted(UUID.randomUUID(), ingredientId, kitchenId)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$[0].quantityBase").value(-250.0))
+            .andExpect(jsonPath("$[0].countedQuantityBase").value(17250.0));
+
+        mvc.perform(post("/api/v1/staff/inventory/waste")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":18000,"reason":"Invalid excessive waste"}
+                    """.formatted(UUID.randomUUID(), ingredientId, kitchenId)))
+            .andExpect(status().isConflict());
+
+        mvc.perform(get("/api/v1/staff/inventory/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].onHand").value(17250.0))
+            .andExpect(jsonPath("$[1].onHand").value(2000.0));
+
+        mvc.perform(get("/api/v1/staff/inventory/movements")
+                .param("ingredientId", ingredientId)
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(5));
+    }
+
+    @Test
+    void stockMovementEndpointsRemainManagerOnly() throws Exception {
+        mvc.perform(get("/api/v1/staff/inventory/balances")
+                .with(user("stock-staff").roles("STAFF")))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":0,"reason":"Count"}
+                    """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
+            .andExpect(status().isForbidden());
+    }
+
+    private String createIngredient(String name, String unit) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/ingredients")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + name + "\",\"baseUnit\":\"" + unit + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createLocation(String name) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/locations")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + name + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createPack(String ingredientId, String supplierId, String label, int quantity, String unit) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"ingredientId":"%s","supplierId":"%s","packLabel":"%s","packQuantity":%d,"packUnit":"%s"}
+                    """.formatted(ingredientId, supplierId, label, quantity, unit)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+}
