@@ -185,8 +185,17 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
             .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value(1.0))
+            .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
             .andExpect(jsonPath("$.inventoryCostingNote").value((Object) null));
+
+        MvcResult managerOrders = mvc.perform(get("/api/v1/staff/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        var managerRows = mapper.readTree(managerOrders.getResponse().getContentAsString());
+        var completedCostedOrder = java.util.stream.StreamSupport.stream(managerRows.spliterator(), false)
+            .filter(row -> orderId.equals(row.path("id").asText())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(1.0, completedCostedOrder.path("inventoryCogsAmount").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals("EUR", completedCostedOrder.path("inventoryCogsCurrency").asText());
 
         org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("1700.000000000"),
             movements.balance(UUID.fromString(flourId), UUID.fromString(locationId)));
