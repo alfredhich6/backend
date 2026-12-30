@@ -119,3 +119,9 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 ## Delivery note — location-based recipe cost estimate
 - Backend PR #59 implements the Manager-only location-based theoretical recipe cost endpoint. It uses the latest recipe version and current synchronized moving-average ingredient costs; totals are withheld if any line is unvalued or out of sync.
 - It does not allocate ingredient cost to historical sales, deduct stock, or calculate COGS, margin or profit.
+
+
+## Recipe line source-location policy
+- Each new recipe ingredient line can identify the stock location from which that ingredient is expected to be issued. The location is part of the immutable recipe version and therefore follows the recipe snapshot attached to newly placed orders.
+- Existing recipe versions remain unassigned; no location is guessed or backfilled. The theoretical cost report uses an explicitly selected fallback location only for legacy lines without a saved source location.
+- This mapping is groundwork only. It does not deduct stock, create sale issues, or calculate actual COGS. A later order-completion issue must validate the exact recipe snapshot, source location, available stock, idempotency and moving-average valuation before posting.
