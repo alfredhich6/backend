@@ -14,18 +14,22 @@ public class InventoryRecipeLine {
     @JoinColumn(name = "recipe_id", nullable = false) private InventoryRecipe recipe;
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "ingredient_id", nullable = false) private Ingredient ingredient;
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "stock_location_id") private InventoryLocation stockLocation;
     @Column(name = "quantity_base", nullable = false, precision = 18, scale = 9) private BigDecimal quantityBase;
     @Column(name = "line_order", nullable = false) private int lineOrder;
 
     protected InventoryRecipeLine() {}
-    public InventoryRecipeLine(Ingredient ingredient, BigDecimal quantityBase, int lineOrder) {
+    public InventoryRecipeLine(Ingredient ingredient, InventoryLocation stockLocation, BigDecimal quantityBase, int lineOrder) {
         this.ingredient = ingredient;
+        this.stockLocation = stockLocation;
         this.quantityBase = quantityBase;
         this.lineOrder = lineOrder;
     }
     void setRecipe(InventoryRecipe recipe) { this.recipe = recipe; }
     public UUID getId() { return id; }
     public Ingredient getIngredient() { return ingredient; }
+    public InventoryLocation getStockLocation() { return stockLocation; }
     public BigDecimal getQuantityBase() { return quantityBase; }
     public int getLineOrder() { return lineOrder; }
 }

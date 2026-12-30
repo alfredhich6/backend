@@ -29,7 +29,7 @@ public class InventoryRecipeController {
             Authentication authentication) {
         return service.create(request.menuItemId(), request.yieldQuantity(), request.notes(),
             request.lines().stream().map(line -> new InventoryRecipeService.RecipeLineRequest(
-                line.ingredientId(), line.quantityBase())).toList(), authentication.getName());
+                line.ingredientId(), line.quantityBase(), line.stockLocationId())).toList(), authentication.getName());
     }
 
     public record RecipeRequest(@NotNull UUID menuItemId,
@@ -37,5 +37,6 @@ public class InventoryRecipeController {
             @Size(max = 1000) String notes,
             @NotEmpty @Size(max = 100) List<@Valid RecipeLine> lines) {}
     public record RecipeLine(@NotNull UUID ingredientId,
-            @NotNull @DecimalMin("0.000000001") @Digits(integer = 9, fraction = 9) BigDecimal quantityBase) {}
+            @NotNull @DecimalMin("0.000000001") @Digits(integer = 9, fraction = 9) BigDecimal quantityBase,
+            UUID stockLocationId) {}
 }

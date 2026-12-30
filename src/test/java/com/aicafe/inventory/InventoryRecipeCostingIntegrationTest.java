@@ -56,7 +56,7 @@ class InventoryRecipeCostingIntegrationTest {
         receive(milkPack, milkPrice, locationId);
 
         String menuItemId = createMenuItem("Pancake cost test");
-        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
                 .param("locationId", locationId)
@@ -93,7 +93,7 @@ class InventoryRecipeCostingIntegrationTest {
 
         String recipeMenuItem = createMenuItem("Incomplete pancake");
         String noRecipeMenuItem = createMenuItem("Uncosted tea");
-        createRecipe(recipeMenuItem, "10", flourId, "1500", milkId, "2000");
+        createRecipe(recipeMenuItem, "10", flourId, "1500", milkId, "2000", locationId, locationId);
 
         MvcResult result = mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
                 .param("locationId", locationId)
@@ -113,6 +113,36 @@ class InventoryRecipeCostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals("UNVALUED", recipeRow.path("lines").get(1).path("valuationStatus").asText());
         org.junit.jupiter.api.Assertions.assertEquals("NO_RECIPE", noRecipeRow.path("status").asText());
         org.junit.jupiter.api.Assertions.assertTrue(noRecipeRow.path("estimatedBatchCost").isNull());
+    }
+
+
+    @Test
+    void recipeLinesUseTheirAssignedStockLocationsInsteadOfTheFallbackLocation() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Multi-location recipe supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Location flour", "G");
+        String milkId = createIngredient("Location milk", "ML");
+        String fallbackLocationId = createLocation("Fallback prep store");
+        String flourLocationId = createLocation("Flour dry store");
+
+        String flourPack = createPack(flourId, supplier.getId().toString(), "Flour 2 kg", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), flourLocationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "Milk 3 L", 3, "L");
+        receive(milkPack, createPrice(milkPack, "EUR", "3.00"), fallbackLocationId);
+
+        String menuItemId = createMenuItem("Multi-location pancake");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", flourLocationId, fallbackLocationId);
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
+                .param("locationId", fallbackLocationId)
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].status").value("COSTED_ESTIMATE"))
+            .andExpect(jsonPath("$[0].estimatedBatchCost").value(5.0))
+            .andExpect(jsonPath("$[0].lines[0].stockLocationId").value(flourLocationId))
+            .andExpect(jsonPath("$[0].lines[0].stockLocationName").value("Flour dry store"))
+            .andExpect(jsonPath("$[0].lines[0].averageUnitCost").value(0.002))
+            .andExpect(jsonPath("$[0].lines[1].stockLocationId").value(fallbackLocationId))
+            .andExpect(jsonPath("$[0].lines[1].stockLocationName").value("Fallback prep store"));
     }
 
     @Test
@@ -201,16 +231,16 @@ class InventoryRecipeCostingIntegrationTest {
     }
 
     private void createRecipe(String menuItemId, String yield, String flourId, String flourQty,
-            String milkId, String milkQty) throws Exception {
+            String milkId, String milkQty, String flourLocationId, String milkLocationId) throws Exception {
         mvc.perform(post("/api/v1/staff/inventory/recipes")
                 .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"menuItemId":"%s","yieldQuantity":%s,"notes":"Cost estimate recipe","lines":[
-                      {"ingredientId":"%s","quantityBase":%s},
-                      {"ingredientId":"%s","quantityBase":%s}
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"},
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"}
                     ]}
-                    """.formatted(menuItemId, yield, flourId, flourQty, milkId, milkQty)))
+                    """.formatted(menuItemId, yield, flourId, flourQty, flourLocationId, milkId, milkQty, milkLocationId)))
             .andExpect(status().isCreated());
     }
 
