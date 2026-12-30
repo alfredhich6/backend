@@ -69,6 +69,47 @@ public class InventoryValuationService {
         }).toList();
     }
 
+    // Invoked inside the stock-receipt transaction after the ingredient row lock is held.
+    @Transactional
+    public void applyPricedReceipt(UUID requestId, Ingredient ingredient, InventoryLocation location,
+            BigDecimal receivedQuantity, BigDecimal sourceAmount, String sourceCurrency,
+            BigDecimal exchangeRate, java.time.LocalDate exchangeRateDate, String exchangeRateSource,
+            BigDecimal baseAmount, String reference, String actor) {
+        InventoryCostingSettings current = currentSettings();
+        BigDecimal afterQuantity = movements.balance(ingredient.getId(), location.getId());
+        if (afterQuantity == null) afterQuantity = BigDecimal.ZERO;
+        afterQuantity = afterQuantity.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        BigDecimal beforeQuantity = afterQuantity.subtract(receivedQuantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        if (beforeQuantity.signum() < 0) return;
+
+        InventoryValuationBalance state = balances.findByIngredient_IdAndLocation_Id(
+            ingredient.getId(), location.getId()).orElse(null);
+        BigDecimal resultingQuantity;
+        BigDecimal resultingValue;
+        if (state == null) {
+            // A priced first receipt can establish value only when there was no older unvalued stock.
+            if (beforeQuantity.signum() != 0) return;
+            resultingQuantity = receivedQuantity.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+            resultingValue = baseAmount.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+            state = balances.saveAndFlush(new InventoryValuationBalance(
+                ingredient, location, resultingQuantity, resultingValue, current.getBaseCurrency()));
+        } else {
+            // Never blend a new price into a balance whose quantity is already out of sync.
+            if (state.getQuantityBase().compareTo(beforeQuantity) != 0
+                    || !state.getCurrency().equals(current.getBaseCurrency())) return;
+            resultingQuantity = state.getQuantityBase().add(receivedQuantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+            resultingValue = state.getInventoryValue().add(baseAmount).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+            state.applyReceipt(receivedQuantity, baseAmount);
+            balances.saveAndFlush(state);
+        }
+        String fingerprint = fingerprint("RECEIPT_VALUATION|" + requestId + "|" + canonical(receivedQuantity)
+            + "|" + canonical(sourceAmount) + "|" + sourceCurrency + "|" + canonical(exchangeRate)
+            + "|" + exchangeRateDate + "|" + clean(exchangeRateSource) + "|" + canonical(baseAmount));
+        events.saveAndFlush(new InventoryValuationEvent(requestId, fingerprint, ingredient, location,
+            receivedQuantity, sourceAmount, sourceCurrency, exchangeRate, exchangeRateDate, exchangeRateSource,
+            baseAmount, resultingQuantity, resultingValue, current.getBaseCurrency(), reference, actor));
+    }
+
     @Transactional(readOnly = true)
     public List<EventView> events(UUID ingredientId, UUID locationId) {
         return events.findTop200ByIngredient_IdAndLocation_IdOrderByRecordedAtDesc(ingredientId, locationId)
@@ -158,11 +199,15 @@ public class InventoryValuationService {
         String currency, String valuationStatus, java.time.Instant updatedAt) {}
     public record EventView(UUID id, UUID requestId, UUID ingredientId, UUID locationId, String eventType,
         BigDecimal quantityDelta, BigDecimal valueDelta, BigDecimal resultingQuantity, BigDecimal resultingValue,
-        String currency, String reference, String reason, String recordedBy, java.time.Instant recordedAt) {
+        String currency, String reference, String reason, String recordedBy, java.time.Instant recordedAt,
+        String sourceCurrency, BigDecimal sourceAmount, BigDecimal exchangeRateToBase,
+        java.time.LocalDate exchangeRateDate, String exchangeRateSource, BigDecimal baseAmount) {
         static EventView from(InventoryValuationEvent e) {
             return new EventView(e.getId(), e.getRequestId(), e.getIngredient().getId(), e.getLocation().getId(),
                 e.getEventType(), e.getQuantityDelta(), e.getValueDelta(), e.getResultingQuantity(),
-                e.getResultingValue(), e.getCurrency(), e.getReference(), e.getReason(), e.getRecordedBy(), e.getRecordedAt());
+                e.getResultingValue(), e.getCurrency(), e.getReference(), e.getReason(), e.getRecordedBy(), e.getRecordedAt(),
+                e.getSourceCurrency(), e.getSourceAmount(), e.getExchangeRateToBase(), e.getExchangeRateDate(),
+                e.getExchangeRateSource(), e.getBaseAmount());
         }
     }
 }

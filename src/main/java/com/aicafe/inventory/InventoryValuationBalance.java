@@ -34,6 +34,12 @@ public class InventoryValuationBalance {
     public String getCurrency() { return currency; }
     public String getStatus() { return status; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public void applyReceipt(BigDecimal receivedQuantity, BigDecimal receiptValue) {
+        this.quantityBase = this.quantityBase.add(receivedQuantity).setScale(9, java.math.RoundingMode.HALF_UP);
+        this.inventoryValue = this.inventoryValue.add(receiptValue).setScale(9, java.math.RoundingMode.HALF_UP);
+        this.updatedAt = Instant.now();
+        this.status = "VALUED";
+    }
     public BigDecimal averageUnitCost() {
         return quantityBase.signum() == 0 ? null : inventoryValue.divide(quantityBase, 9, java.math.RoundingMode.HALF_UP);
     }

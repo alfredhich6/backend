@@ -14,6 +14,7 @@ import com.aicafe.staff.StaffUserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
+import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +77,15 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(jsonPath("$[0].purchasePriceCurrency").value("EUR"))
             .andExpect(jsonPath("$[0].purchasePricePerPack").value(25.0))
             .andExpect(jsonPath("$[0].purchasePriceInvoiceReference").value("INV-PRICE-001"));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].currency").value("EUR"))
+            .andExpect(jsonPath("$[0].onHand").value(20000.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(50.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0025));
 
         // Reusing the request ID with a different supplier-price link must not silently replay a different payload.
         mvc.perform(post("/api/v1/staff/inventory/receipts")
@@ -143,6 +153,92 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void successivePricedReceiptsBlendUsingMovingWeightedAverage() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Average Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Weighted coffee", "G");
+        String locationId = createLocation("Weighted stock");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String firstPrice = createPrice(packId, "EUR", "25.00");
+        String secondPrice = createPrice(packId, "EUR", "30.00");
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2}
+                    """.formatted(UUID.randomUUID(), packId, firstPrice, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, secondPrice, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].onHand").value(30000.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(80.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.002666667));
+    }
+
+    @Test
+    void foreignCurrencyReceiptRequiresAndAuditsManualExchangeRate() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("FX Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Imported cocoa", "G");
+        String locationId = createLocation("Imported goods");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "1 kg pack", 1, "KG");
+        String priceId = createPrice(packId, "USD", "20.00");
+        LocalDate rateDate = LocalDate.now().minusDays(1);
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, priceId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"));
+
+        String pricedIngredientId = createIngredient("Priced cocoa", "G");
+        String pricedPackId = createPack(pricedIngredientId, supplier.getId().toString(), "1 kg priced pack", 1, "KG");
+        String pricedPriceId = createPrice(pricedPackId, "USD", "20.00");
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1,
+                     "exchangeRateToBase":0.92,"exchangeRateDate":"%s","exchangeRateSource":"Manager-entered invoice-date rate"}
+                    """.formatted(UUID.randomUUID(), pricedPackId, pricedPriceId, locationId, rateDate)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/events")
+                .param("ingredientId", pricedIngredientId).param("locationId", locationId)
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].eventType").value("RECEIPT_VALUATION"))
+            .andExpect(jsonPath("$[0].sourceCurrency").value("USD"))
+            .andExpect(jsonPath("$[0].sourceAmount").value(20.0))
+            .andExpect(jsonPath("$[0].exchangeRateToBase").value(0.92))
+            .andExpect(jsonPath("$[0].exchangeRateDate").value(rateDate.toString()))
+            .andExpect(jsonPath("$[0].baseAmount").value(18.4));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void receiptRejectsPriceHistoryFromAnotherPurchasePack() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Second Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Sugar", "G");
@@ -193,12 +289,16 @@ class InventoryStockMovementIntegrationTest {
     }
 
     private String createPrice(String packId) throws Exception {
+        return createPrice(packId, "EUR", "25.00");
+    }
+
+    private String createPrice(String packId, String currency, String amount) throws Exception {
         MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"currency":"EUR","pricePerPack":25.00,"effectiveDate":"%s","invoiceReference":"INV-PRICE-001"}
-                    """.formatted(java.time.LocalDate.now())))
+                    {"currency":"%s","pricePerPack":%s,"effectiveDate":"%s","invoiceReference":"INV-PRICE-001"}
+                    """.formatted(currency, amount, java.time.LocalDate.now())))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }

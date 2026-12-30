@@ -1,6 +1,6 @@
 # Inventory costing policy — moving weighted average
 
-**Status:** Approved implementation policy; valuation code is not yet implemented.
+**Status:** Approved policy; valuation settings/opening valuation are merged, and priced-receipt integration is under review.
 **Initial method:** Moving weighted average (per ingredient and stock location).
 **Initial valuation base currency:** EUR.
 
@@ -89,4 +89,4 @@ The existing supplier price history does not yet fully describe recoverable/non-
 6. Add controlled base-currency revaluation.
 7. Only then derive recipe costs and theoretical COGS; do not claim realized COGS/profit until stock consumption is tied to actual sold quantities and correction workflows.
 
-No production database migration or deployment is part of this work.
+The valuation foundation and opening valuation are merged. Priced receipt integration is under review; waste, transfer, count valuation, currency revaluation, and UI remain later increments. No production database migration or deployment is part of this work.
