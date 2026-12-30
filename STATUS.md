@@ -344,20 +344,20 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is preparation for auditable sales stock issues and COGS; no stock is deducted on order completion yet. No production deployment. SQLite V20 and PostgreSQL V26 migrations will run automatically on next backend startup; no production database migration has been performed.
 
 
-## Completed-order stock consumption and actual ingredient COGS — in review (2026-12-30)
-- Backend branch `feature/order-completion-stock-consumption` attempts an all-or-nothing sale issue inside the existing order-completion transaction.
+## Completed-order stock consumption and actual ingredient COGS — merged (2026-12-30)
+- Backend PR #63 merged as `bc1d99bcd6b94e65b73ee9153f10794bf923afd7`; its exact-head CI passed. It adds all-or-nothing sale issues inside the existing order-completion transaction.
 - It uses each order line's immutable recipe snapshot and each recipe ingredient's assigned source location. Ingredient requirements are normalized to the ingredient base unit and aggregated by ingredient/location.
 - Before any stock write, the service locks the costing settings and ingredient rows in stable order, then verifies every required ingredient/location is active, has sufficient physical stock, and has a synchronized `VALUED` moving-average balance in the current base currency.
 - If any item lacks a recipe/location, stock is insufficient, or valuation is missing/out of sync, the order still completes but its costing state is `PENDING`; no sale issue is posted for any ingredient. Only recoverable stock/valuation blockers are marked retryable.
 - If every line passes, stock movements and valuation events are posted as `SALE_ISSUE` and the order stores the actual COGS total and currency. Order row locking and deterministic issue IDs protect against duplicate completion submissions.
 - Existing completed orders migrate as `NOT_ASSESSED`; no historic stock is deducted or historic COGS invented.
 - Managers can retry only recoverable pending costing after correcting stock or valuation; the order row lock and deterministic operation IDs prevent duplicate postings. Missing recipe/location snapshots are not retryable because completed orders retain their original recipe snapshot.
-- SQLite V21 and PostgreSQL V27 migrations; integration tests cover successful consumption, all-or-nothing pending behavior, Manager-only retry, and duplicate-safe posting. CI pending. No production migration/deployment.
+- SQLite V21 and PostgreSQL V27 migrations; integration tests cover successful consumption, all-or-nothing pending behavior, Manager-only retry, and duplicate-safe posting. No production migration/deployment; post-merge CI for the later Finance report is tracked separately.
 
 
-## Actual ingredient COGS Finance reporting — implementation in review (2026-12-30)
-- Backend branch `feature/finance-actual-cogs-report` extends the Manager-only Finance overview with actual recipe-based ingredient COGS grouped by business date and currency.
+## Actual ingredient COGS Finance reporting — merged (2026-12-30)
+- Backend PR #65 merged as `8259230645a23707ee691cf543a72cd06a04c7d9`; it extends the Manager-only Finance overview with actual recipe-based ingredient COGS grouped by business date and currency.
 - The report includes posted COGS order count, pending count, historical/not-assessed count, currency totals, daily currency totals and per-order costing status/reason.
 - COGS amounts remain grouped in the currency recorded at completion; no historical currency conversion or invented FX is applied.
 - Only completed orders with `POSTED` costing contribute to COGS totals. Pending and NOT_ASSESSED orders are visible in coverage counts but excluded.
-- Integration tests verify currency separation and Manager-only access. CI pending. No production deployment.
+- Integration tests verify currency separation and Manager-only access. Post-merge Backend CI is running; no production deployment.
