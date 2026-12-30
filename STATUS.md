@@ -252,3 +252,16 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is analysis only: no stock deduction, automated consumption, purchase-price allocation, inventory valuation, recipe costing, COGS, margin or profit.
 - Integration tests cover recipe revision snapshots, theoretical quantities, unmapped historical orders, waste/count aggregation and Manager-only access. CI and review pending.
 - No production deployment or server changes.
+
+
+## Receipt-level supplier price traceability — in review (2026-12-30)
+
+- Branch: `feature/receipt-price-linkage`.
+- Stock receipt requests may reference an existing append-only supplier price-history record for the selected purchase pack. The backend verifies that the price belongs to that exact pack.
+- Receipt movement rows preserve the selected price-record ID; movement responses expose currency, per-pack price, effective date and invoice reference for audit/drill-down.
+- Price linkage is optional so deliveries can still be received when invoice pricing has not yet been entered. Existing receipts remain unpriced and are not backfilled.
+- Request fingerprints include the selected price record; the null-price fingerprint remains compatible with receipts created before this change.
+- SQLite V14 and PostgreSQL V20 add a nullable price-source foreign key. No existing stock or purchase records are rewritten.
+- This is cost-source traceability only. It does not allocate purchase cost to stock, calculate inventory valuation, choose FIFO/weighted-average costing, or calculate recipe cost/COGS/margin/profit.
+- Integration tests cover correct price linkage, retry behavior and rejection of a price from a different purchase pack. CI and review pending.
+- No production deployment or server changes.
