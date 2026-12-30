@@ -132,4 +132,5 @@
 - [x] Record shortage quantities without inventing inventory or COGS for unavailable ingredients.
 - [x] Keep physical stock movements accurate when available stock is unvalued; exclude unknown cost from COGS and expose valuation reconciliation.
 - [x] Distinguish PARTIALLY_COSTED orders from fully POSTED, PENDING and NOT_ASSESSED in the API and Finance overview.
-- [ ] Pass backend and frontend CI, then verify the scenarios against the local Windows SQLite database.
+- [x] Pass backend CI and frontend CI (backend PR #68, run #52764259054; frontend PR #86, run #52764174217).
+- [ ] Verify the scenarios against the local Windows SQLite database.
