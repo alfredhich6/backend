@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -21,13 +22,16 @@ public class InventoryStockMovementService {
     private final IngredientRepository ingredients;
     private final InventoryLocationRepository locations;
     private final IngredientPurchasePackRepository packs;
+    private final IngredientPurchasePriceRepository purchasePrices;
     private final InventoryStockMovementRepository movements;
 
     public InventoryStockMovementService(IngredientRepository ingredients, InventoryLocationRepository locations,
-            IngredientPurchasePackRepository packs, InventoryStockMovementRepository movements) {
+            IngredientPurchasePackRepository packs, IngredientPurchasePriceRepository purchasePrices,
+            InventoryStockMovementRepository movements) {
         this.ingredients = ingredients;
         this.locations = locations;
         this.packs = packs;
+        this.purchasePrices = purchasePrices;
         this.movements = movements;
     }
 
@@ -46,8 +50,9 @@ public class InventoryStockMovementService {
 
     @Transactional
     public List<MovementView> receive(ReceiptCommand command, String actor) {
+        String priceToken = command.purchasePriceId() == null ? "" : "|" + command.purchasePriceId();
         String fingerprint = fingerprint("RECEIPT|" + command.purchasePackId() + "|" + command.locationId()
-            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()));
+            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()) + priceToken);
         List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
         if (replay != null) return replay.stream().map(MovementView::from).toList();
 
@@ -60,13 +65,22 @@ public class InventoryStockMovementService {
         Supplier supplier = pack.getSupplier();
         if (!pack.isActive() || !supplier.isActive())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Purchase pack or supplier is inactive");
+        IngredientPurchasePrice purchasePrice = null;
+        if (command.purchasePriceId() != null) {
+            purchasePrice = purchasePrices.findById(command.purchasePriceId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Supplier price record not found"));
+            if (!purchasePrice.getPurchasePack().getId().equals(pack.getId()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected supplier price belongs to a different purchase pack");
+            if (purchasePrice.getEffectiveDate().isAfter(LocalDate.now()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A future-effective price cannot be linked to a receipt");
+        }
         BigDecimal quantity = command.packCount().multiply(pack.getBaseQuantity()).setScale(SCALE, RoundingMode.HALF_UP);
         if (quantity.signum() <= 0 || quantity.precision() > 18)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Received quantity exceeds supported precision");
         validateEach(quantity, ingredient);
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
             command.requestId(), fingerprint, ingredient, location, "RECEIPT", quantity, null,
-            pack, command.reference(), null, actor));
+            pack, purchasePrice, command.reference(), null, actor));
         return List.of(MovementView.from(saved));
     }
 
@@ -203,7 +217,8 @@ public class InventoryStockMovementService {
         }
     }
 
-    public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID locationId, BigDecimal packCount, String reference) {}
+    public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID purchasePriceId, UUID locationId,
+            BigDecimal packCount, String reference) {}
     public record WasteCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal quantityBase, String reason, String reference) {}
     public record TransferCommand(UUID requestId, UUID ingredientId, UUID sourceLocationId, UUID destinationLocationId,
                                   BigDecimal quantityBase, String reason, String reference) {}
@@ -214,15 +229,21 @@ public class InventoryStockMovementService {
     public record MovementView(UUID id, UUID operationId, UUID ingredientId, String ingredientName, String baseUnit,
         UUID locationId, String locationName, String movementType, BigDecimal quantityBase,
         BigDecimal countedQuantityBase, UUID purchasePackId, String purchasePackLabel, String supplierName,
+        UUID purchasePriceId, String purchasePriceCurrency, BigDecimal purchasePricePerPack,
+        java.time.LocalDate purchasePriceEffectiveDate, String purchasePriceInvoiceReference,
         String reference, String reason, String recordedBy, java.time.Instant recordedAt) {
         static MovementView from(InventoryStockMovement movement) {
             IngredientPurchasePack pack = movement.getPurchasePack();
+            IngredientPurchasePrice price = movement.getPurchasePrice();
             return new MovementView(movement.getId(), movement.getOperationId(), movement.getIngredient().getId(),
                 movement.getIngredient().getName(), movement.getIngredient().getBaseUnit(), movement.getLocation().getId(),
                 movement.getLocation().getName(), movement.getMovementType(), movement.getQuantityBase(),
                 movement.getCountedQuantityBase(), pack == null ? null : pack.getId(),
                 pack == null ? null : pack.getPackLabel(), pack == null ? null : pack.getSupplier().getName(),
-                movement.getReference(), movement.getReason(), movement.getRecordedBy(), movement.getRecordedAt());
+                price == null ? null : price.getId(), price == null ? null : price.getCurrency(),
+                price == null ? null : price.getPricePerPack(), price == null ? null : price.getEffectiveDate(),
+                price == null ? null : price.getInvoiceReference(), movement.getReference(), movement.getReason(),
+                movement.getRecordedBy(), movement.getRecordedAt());
         }
     }
 }
