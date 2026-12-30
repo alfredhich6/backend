@@ -76,9 +76,8 @@ public class InventoryUsageAnalysisService {
                 BigDecimal portions = BigDecimal.valueOf(item.getQuantity());
                 for (InventoryRecipeLine line : recipe.getLines()) {
                     Ingredient ingredient = line.getIngredient();
-                    BigDecimal perPortion = line.getQuantityBase()
+                    BigDecimal used = line.getQuantityBase().multiply(portions)
                         .divide(recipe.getYieldQuantity(), SCALE, RoundingMode.HALF_UP);
-                    BigDecimal used = perPortion.multiply(portions).setScale(SCALE, RoundingMode.HALF_UP);
                     UsageAccumulator row = theoretical.computeIfAbsent(ingredient.getId(),
                         ignored -> new UsageAccumulator(ingredient));
                     row.quantity = row.quantity.add(used);
@@ -95,18 +94,19 @@ public class InventoryUsageAnalysisService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "This range contains more than 10,000 waste/count movements. Narrow the date range.");
 
-        Map<UUID, MovementAccumulator> waste = new LinkedHashMap<>();
-        Map<UUID, MovementAccumulator> counts = new LinkedHashMap<>();
+        Map<String, MovementAccumulator> waste = new LinkedHashMap<>();
+        Map<String, MovementAccumulator> counts = new LinkedHashMap<>();
         for (InventoryStockMovement movement : movementPage.getContent()) {
             Ingredient ingredient = movement.getIngredient();
+            String locationKey = ingredient.getId() + "|" + movement.getLocation().getId();
             if ("WASTE".equals(movement.getMovementType())) {
-                MovementAccumulator row = waste.computeIfAbsent(ingredient.getId(),
-                    ignored -> new MovementAccumulator(ingredient));
+                MovementAccumulator row = waste.computeIfAbsent(locationKey,
+                    ignored -> new MovementAccumulator(ingredient, movement.getLocation()));
                 row.quantity = row.quantity.add(movement.getQuantityBase().abs());
                 row.count++;
             } else {
-                MovementAccumulator row = counts.computeIfAbsent(ingredient.getId(),
-                    ignored -> new MovementAccumulator(ingredient));
+                MovementAccumulator row = counts.computeIfAbsent(locationKey,
+                    ignored -> new MovementAccumulator(ingredient, movement.getLocation()));
                 row.quantity = row.quantity.add(movement.getQuantityBase());
                 row.count++;
             }
@@ -116,10 +116,11 @@ public class InventoryUsageAnalysisService {
             menuItemUnits, mappedUnits, unmappedUnits, unmappedLines,
             theoretical.values().stream().map(UsageAccumulator::toRecord)
                 .sorted(Comparator.comparing(IngredientQuantity::quantityBase).reversed()).toList(),
-            waste.values().stream().map(MovementAccumulator::toRecord)
-                .sorted(Comparator.comparing(IngredientQuantity::quantityBase).reversed()).toList(),
-            counts.values().stream().map(MovementAccumulator::toRecord)
-                .sorted(Comparator.comparing(IngredientQuantity::ingredientName)).toList());
+            waste.values().stream().map(MovementAccumulator::toLocationRecord)
+                .sorted(Comparator.comparing(IngredientLocationQuantity::quantityBase).reversed()).toList(),
+            counts.values().stream().map(MovementAccumulator::toLocationRecord)
+                .sorted(Comparator.comparing(IngredientLocationQuantity::ingredientName)
+                    .thenComparing(IngredientLocationQuantity::locationName)).toList());
     }
 
     private ZoneId zone(String value) {
@@ -145,19 +146,25 @@ public class InventoryUsageAnalysisService {
 
     private static final class MovementAccumulator {
         private final Ingredient ingredient;
+        private final InventoryLocation location;
         private BigDecimal quantity = ZERO;
         private int count;
-        private MovementAccumulator(Ingredient ingredient) { this.ingredient = ingredient; }
-        private IngredientQuantity toRecord() {
-            return new IngredientQuantity(ingredient.getId(), ingredient.getName(), ingredient.getBaseUnit(),
-                quantity, count);
+        private MovementAccumulator(Ingredient ingredient, InventoryLocation location) {
+            this.ingredient = ingredient;
+            this.location = location;
+        }
+        private IngredientLocationQuantity toLocationRecord() {
+            return new IngredientLocationQuantity(ingredient.getId(), ingredient.getName(), ingredient.getBaseUnit(),
+                location.getId(), location.getName(), quantity, count);
         }
     }
 
     public record IngredientQuantity(UUID ingredientId, String ingredientName, String baseUnit,
             BigDecimal quantityBase, int sourceCount) {}
+    public record IngredientLocationQuantity(UUID ingredientId, String ingredientName, String baseUnit,
+            UUID locationId, String locationName, BigDecimal quantityBase, int sourceCount) {}
     public record UsageAnalysis(LocalDate fromDate, LocalDate toDate, String timeZone,
             int completedOrderCount, int menuItemUnits, int recipeMappedUnits, int unmappedMenuItemUnits,
             int unmappedOrderLineCount, List<IngredientQuantity> theoreticalUsage,
-            List<IngredientQuantity> recordedWaste, List<IngredientQuantity> countAdjustments) {}
+            List<IngredientLocationQuantity> recordedWaste, List<IngredientLocationQuantity> countAdjustments) {}
 }
