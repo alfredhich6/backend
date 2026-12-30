@@ -121,6 +121,8 @@ public class InventoryStockMovementService {
         if (replay != null) return replay.stream().map(MovementView::from).toList();
 
         Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        List<InventoryStockMovement> afterLock = replay(command.requestId(), fingerprint);
+        if (afterLock != null) return afterLock.stream().map(MovementView::from).toList();
         InventoryLocation location = requireActiveLocation(command.locationId());
         BigDecimal counted = normalizeCount(command.countedQuantityBase(), ingredient);
         BigDecimal balance = currentBalance(ingredient, location);
