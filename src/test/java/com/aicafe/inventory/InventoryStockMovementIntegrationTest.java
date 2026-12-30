@@ -49,10 +49,21 @@ class InventoryStockMovementIntegrationTest {
         String kitchenId = createLocation("Main kitchen");
         String barId = createLocation("Coffee bar");
         String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String newerPriceId = createPrice(packId);
+        String priceId = createPrice(packId);
+        String secondPackId = createPack(ingredientId, supplier.getId().toString(), "5 kg bag", 5, "KG");
+        String unrelatedPriceId = createPrice(secondPackId);
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, unrelatedPriceId, kitchenId)))
+            .andExpect(status().isBadRequest());
         UUID receiptRequest = UUID.randomUUID();
         String receipt = """
-            {"requestId":"%s","purchasePackId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
-            """.formatted(receiptRequest, packId, kitchenId);
+            {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
+            """.formatted(receiptRequest, packId, priceId, kitchenId);
 
         mvc.perform(post("/api/v1/staff/inventory/receipts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
@@ -60,7 +71,20 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
             .andExpect(jsonPath("$[0].quantityBase").value(20000.0))
-            .andExpect(jsonPath("$[0].recordedBy").value("stock-manager"));
+            .andExpect(jsonPath("$[0].recordedBy").value("stock-manager"))
+            .andExpect(jsonPath("$[0].purchasePriceId").value(priceId))
+            .andExpect(jsonPath("$[0].purchasePriceCurrency").value("EUR"))
+            .andExpect(jsonPath("$[0].purchasePricePerPack").value(25.0))
+            .andExpect(jsonPath("$[0].purchasePriceInvoiceReference").value("INV-PRICE-001"));
+
+        // Reusing the request ID with a different supplier-price link must not silently replay a different payload.
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
+                    """.formatted(receiptRequest, packId, newerPriceId, kitchenId)))
+            .andExpect(status().isConflict());
 
         // A retry with the same request ID and payload returns the original receipt instead of adding stock twice.
         mvc.perform(post("/api/v1/staff/inventory/receipts")
@@ -119,6 +143,24 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void receiptRejectsPriceHistoryFromAnotherPurchasePack() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Second Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Sugar", "G");
+        String locationId = createLocation("Dry store");
+        String firstPack = createPack(ingredientId, supplier.getId().toString(), "5 kg bag", 5, "KG");
+        String secondPack = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(firstPack);
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), secondPack, priceId, locationId)))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void stockMovementEndpointsRemainManagerOnly() throws Exception {
         mvc.perform(get("/api/v1/staff/inventory/balances")
                 .with(user("stock-staff").roles("STAFF")))
@@ -146,6 +188,17 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"" + name + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createPrice(String packId) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"currency":"EUR","pricePerPack":25.00,"effectiveDate":"%s","invoiceReference":"INV-PRICE-001"}
+                    """.formatted(java.time.LocalDate.now())))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }

@@ -29,7 +29,7 @@ public class InventoryStockMovementController {
     public List<InventoryStockMovementService.MovementView> receive(@Valid @RequestBody ReceiptRequest request,
             Authentication authentication) {
         return service.receive(new InventoryStockMovementService.ReceiptCommand(request.requestId(), request.purchasePackId(),
-            request.locationId(), request.packCount(), request.reference()), authentication.getName());
+            request.purchasePriceId(), request.locationId(), request.packCount(), request.reference()), authentication.getName());
     }
 
     @PostMapping("/waste")
@@ -57,8 +57,8 @@ public class InventoryStockMovementController {
             request.locationId(), request.countedQuantityBase(), request.reason()), authentication.getName());
     }
 
-    public record ReceiptRequest(@NotNull UUID requestId, @NotNull UUID purchasePackId, @NotNull UUID locationId,
-        @NotNull @DecimalMin(value="0.000001") @Digits(integer=12,fraction=6) BigDecimal packCount,
+    public record ReceiptRequest(@NotNull UUID requestId, @NotNull UUID purchasePackId, UUID purchasePriceId,
+        @NotNull UUID locationId, @NotNull @DecimalMin(value="0.000001") @Digits(integer=12,fraction=6) BigDecimal packCount,
         @Size(max=100) String reference) {}
     public record WasteRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin(value="0.000001") @Digits(integer=9,fraction=9) BigDecimal quantityBase,

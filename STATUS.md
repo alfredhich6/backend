@@ -242,12 +242,19 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 ## Theoretical ingredient usage and stock variance — merged 2026-12-30
 
-- Backend PR #35 merged to `main` as `6b4c039de8037719aa0af7ca5f7b566892e24f0b`; PR CI run #167 passed on exact head `84dfdb4ad15d47ab601ffe04eed4ef5fb3773bdb`.
-- New order lines snapshot the latest recipe revision at order placement. Orders placed before a recipe exists remain unmapped; later recipe changes do not rewrite historical order-line snapshots.
-- Manager-only read-only endpoint: `GET /api/v1/staff/inventory/usage-analysis?fromDate=&toDate=&timeZone=`.
-- The report calculates theoretical ingredient usage from completed order quantities and the recipe revision captured on each order line, scaling batch quantities by recipe yield with decimal-safe arithmetic.
-- The report separately aggregates recorded waste as positive quantities and stock-count adjustments as signed quantities, by ingredient and location. It reports menu units without a recipe snapshot rather than backfilling them.
-- Uses inclusive IANA business-date boundaries; maximum 366 days, 5,000 completed orders and 10,000 waste/count movements. Oversized reports are rejected, not silently truncated.
-- SQLite V13 and PostgreSQL V19 add a nullable recipe-version reference to order lines. Existing order lines remain null and existing records are preserved.
-- This is analysis only: no stock deduction, automated consumption, purchase-price allocation, inventory valuation, recipe costing, COGS, margin or profit.
+- Backend PR #35 merged as `6b4c039de8037719aa0af7ca5f7b566892e24f0b`; PR CI run #167 passed.
+- New order lines snapshot the recipe revision at placement. Older orders without a recipe remain unmapped.
+- Manager-only usage analysis reports theoretical ingredient quantities from completed orders and recipe snapshots, plus waste and signed stock-count adjustments by location.
+- SQLite V13/PostgreSQL V19 add a nullable recipe snapshot reference. Existing order rows remain preserved.
+- Analysis only; no automatic stock deduction, valuation, recipe costing, COGS, margin or profit.
+
+## Receipt-to-supplier-price linkage — in review (2026-12-30)
+
+- Branch: `feature/receipt-price-linkage`.
+- Stock receipts can reference the exact append-only supplier price-history record used for that delivery. The selected price must belong to the same purchase pack and cannot be future-effective.
+- The receipt's idempotency fingerprint includes the selected price record, so a retry with a different price selection is rejected rather than silently replayed.
+- Receipt movement history returns the linked price currency, amount per pack, effective date and invoice reference. Existing receipts remain valid with a null price link.
+- SQLite V14 and PostgreSQL V20 add a nullable foreign-key reference; existing movement rows are retained.
+- This is source linkage only: no inventory valuation, FIFO/weighted-average allocation, recipe costing, COGS, margin or profit.
+- Integration tests cover valid linkage, cross-pack rejection, price-aware idempotency, and existing receipt/stock workflows. CI and review pending.
 - No production deployment or server changes.
