@@ -394,3 +394,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Orders are marked `POSTED` only when every sold item is recipe-covered and every required ingredient quantity is fully available and valued. Otherwise they are `PARTIALLY_COSTED` with COGS only for valued stock actually issued. Orders with no recipe tracking remain `NOT_ASSESSED`.
 - Finance overview now separates fully posted, partially costed, pending and not-assessed counts. Currency totals include recorded COGS from both fully and partially costed orders.
 - Integration tests cover mixed recipe/no-recipe orders, insufficient stock with zero-ending balances, and physical issues where valuation is unknown. CI and local Windows SQLite verification are pending.
+
+
+## Partial recipe costing and stock-shortage handling — implementation in progress
+
+- Recipe-based stock issue is now item/ingredient scoped: menu items with valid recipe snapshots are processed even when another sold item has no recipe.
+- When required quantity exceeds available stock, the ledger issues only the quantity physically available, reducing that location's balance to zero without allowing negative stock. The shortage is recorded in the order costing note and is neither deducted nor costed.
+- Available unvalued or out-of-sync stock is still physically issued so the stock ledger reflects what the café used; its unknown value is not invented or included in COGS. The affected valuation remains visibly out of sync/unvalued for reconciliation.
+- Orders are marked `POSTED` only when every sold item is recipe-covered and every required ingredient quantity is fully available and valued. Otherwise they are `PARTIALLY_COSTED` with COGS only for valued stock actually issued. Orders with no recipe tracking remain `NOT_ASSESSED`.
+- Finance overview now separates fully posted, partially costed, pending and not-assessed counts. Currency totals include recorded COGS from both fully and partially costed orders.
+- Integration tests cover mixed recipe/no-recipe orders, insufficient stock with zero-ending balances, and physical issues where valuation is unknown. CI and local Windows SQLite verification are pending.
