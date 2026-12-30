@@ -135,8 +135,8 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(jsonPath("$.length()").value(2))
             .andReturn();
         JsonNode valuationRows = mapper.readTree(valuationResult.getResponse().getContentAsString());
-        assertEquals(5.0, valuationForLocation(valuationRows, barId).path("inventoryValue").asDouble());
-        assertEquals(43.75, valuationForLocation(valuationRows, kitchenId).path("inventoryValue").asDouble());
+        assertEquals(5.0, valuationForLocation(valuationRows, barId).path("inventoryValue").asDouble(), 0.000001);
+        assertEquals(43.75, valuationForLocation(valuationRows, kitchenId).path("inventoryValue").asDouble(), 0.000001);
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
