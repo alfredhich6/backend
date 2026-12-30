@@ -78,7 +78,8 @@ public class InventoryRecipeCostingService {
         java.util.ArrayList<RecipeLineCostView> lineViews = new java.util.ArrayList<>();
         for (InventoryRecipeLine line : recipe.getLines()) {
             Ingredient ingredient = line.getIngredient();
-            String key = key(ingredient.getId(), location.getId());
+            InventoryLocation costLocation = line.getStockLocation() == null ? location : line.getStockLocation();
+            String key = key(ingredient.getId(), costLocation.getId());
             InventoryValuationBalance state = values.get(key);
             BigDecimal onHand = quantities.getOrDefault(key, BigDecimal.ZERO);
             String valuationStatus;
@@ -102,7 +103,8 @@ public class InventoryRecipeCostingService {
                 }
             }
             lineViews.add(new RecipeLineCostView(ingredient.getId(), ingredient.getName(), ingredient.getBaseUnit(),
-                line.getQuantityBase(), onHand, valuationStatus, averageUnitCost, lineCost));
+                line.getQuantityBase(), onHand, valuationStatus, averageUnitCost, lineCost,
+                costLocation.getId(), costLocation.getName()));
         }
 
         int lineCount = lineViews.size();
@@ -133,5 +135,5 @@ public class InventoryRecipeCostingService {
 
     public record RecipeLineCostView(UUID ingredientId, String ingredientName, String baseUnit,
         BigDecimal recipeQuantityBase, BigDecimal onHand, String valuationStatus,
-        BigDecimal averageUnitCost, BigDecimal estimatedLineCost) {}
+        BigDecimal averageUnitCost, BigDecimal estimatedLineCost, UUID stockLocationId, String stockLocationName) {}
 }
