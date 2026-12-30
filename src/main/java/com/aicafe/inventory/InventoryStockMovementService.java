@@ -53,10 +53,13 @@ public class InventoryStockMovementService {
     @Transactional
     public List<MovementView> receive(ReceiptCommand command, String actor) {
         String priceToken = command.purchasePriceId() == null ? "" : "|" + command.purchasePriceId();
+        String fxToken = command.exchangeRateToBase() == null && command.exchangeRateDate() == null
+                && (command.exchangeRateSource() == null || command.exchangeRateSource().isBlank()) ? ""
+                : "|FX|" + canonical(command.exchangeRateToBase()) + "|" + command.exchangeRateDate()
+                    + "|" + clean(command.exchangeRateSource());
         String fingerprint = fingerprint("RECEIPT|" + command.purchasePackId() + "|" + command.locationId()
-            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()) + priceToken
-            + "|FX|" + canonical(command.exchangeRateToBase()) + "|" + command.exchangeRateDate()
-            + "|" + clean(command.exchangeRateSource()));
+            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference())
+            + priceToken + fxToken);
         List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
         if (replay != null) return replay.stream().map(MovementView::from).toList();
 
