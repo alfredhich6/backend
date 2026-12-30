@@ -20,6 +20,8 @@ import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -229,6 +231,16 @@ class OrderWorkflowIntegrationTest {
             .andExpect(jsonPath("$.inventoryCostingStatus").value("NOT_ASSESSED"))
             .andExpect(jsonPath("$.inventoryCostingNote")
                 .value("Ingredient inventory tracking is not configured for the sold menu items; no stock was deducted."));
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(get("/api/v1/staff/finance/overview")
+                .param("fromDate", today).param("toDate", today).param("timeZone", "UTC")
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.completedOrderCount").value(1))
+            .andExpect(jsonPath("$.grossSales").value(4.50))
+            .andExpect(jsonPath("$.unpaidBalance").value(4.50))
+            .andExpect(jsonPath("$.cogsNotAssessedOrderCount").value(1));
     }
 
     @Test
