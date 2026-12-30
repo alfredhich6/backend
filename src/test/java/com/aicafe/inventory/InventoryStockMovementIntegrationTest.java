@@ -112,6 +112,12 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$[0].quantityBase").value(-500.0));
 
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].inventoryValue").value(48.75))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0025));
+
         mvc.perform(post("/api/v1/staff/inventory/transfers")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -120,6 +126,15 @@ class InventoryStockMovementIntegrationTest {
                     """.formatted(UUID.randomUUID(), ingredientId, kitchenId, barId)))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].locationId").value(barId))
+            .andExpect(jsonPath("$[0].inventoryValue").value(5.0))
+            .andExpect(jsonPath("$[1].locationId").value(kitchenId))
+            .andExpect(jsonPath("$[1].inventoryValue").value(43.75));
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
