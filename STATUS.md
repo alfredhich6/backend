@@ -214,3 +214,15 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is quantity tracking only. Purchase prices are not automatically allocated to receipts; no inventory valuation, FIFO/weighted-average costing, recipe costing, COGS, margin or profit is calculated.
 - Integration tests cover receiving and idempotent retry, waste, transfer, count variance, insufficient-stock rejection, balance aggregation and Manager-only authorization. CI and review are pending.
 - No production deployment or server changes.
+
+
+## Inventory stock movement ledger — merged 2026-12-30
+
+- Backend PR #31 merged to `main` as `e33ebad444b2fdb7be5cbd5adf8ae482d912bf52`; backend CI run #158 (`52700846736`) passed on the exact PR head.
+- SQLite V11 and PostgreSQL V17 add an append-only movement ledger without deleting or rewriting existing inventory, purchase-price or café records.
+- Manager-only APIs support balance reads, movement history, supplier-pack receipts, waste, paired inter-location transfers and physical stock counts.
+- On-hand quantity is the signed sum of movement quantities per ingredient/location, expressed in the ingredient's canonical base unit.
+- Request UUID plus payload fingerprint makes a matching retry return the original movement(s); reusing a request UUID for a different payload is rejected. Ingredient-level database writes serialize stock checks. Waste and transfers cannot make a location balance negative.
+- Movements retain actor, timestamp, reason/reference and source purchase pack where applicable. No update/delete endpoints are exposed.
+- This increment tracks quantity only. Purchase prices are not allocated to receipts; inventory valuation, costing methods, recipes, COGS, margin and profit remain unimplemented.
+- No production server or deployment configuration was changed.
