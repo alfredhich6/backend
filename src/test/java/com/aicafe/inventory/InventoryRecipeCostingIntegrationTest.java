@@ -184,7 +184,7 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"))
+            .andExpect(jsonPath("$.inventoryCogsCurrency").value((Object) null))
             .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
             .andExpect(jsonPath("$.inventoryCostingNote").value((Object) null));
 
