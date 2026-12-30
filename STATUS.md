@@ -353,3 +353,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Existing completed orders migrate as `NOT_ASSESSED`; no historic stock is deducted or historic COGS invented.
 - Managers can retry only recoverable pending costing after correcting stock or valuation; the order row lock and deterministic operation IDs prevent duplicate postings. Missing recipe/location snapshots are not retryable because completed orders retain their original recipe snapshot.
 - SQLite V21 and PostgreSQL V27 migrations; integration tests cover successful consumption, all-or-nothing pending behavior, Manager-only retry, and duplicate-safe posting. CI pending. No production migration/deployment.
+
+
+## Actual ingredient COGS Finance reporting — implementation in review (2026-12-30)
+- Backend branch `feature/finance-actual-cogs-report` extends the Manager-only Finance overview with actual recipe-based ingredient COGS grouped by business date and currency.
+- The report includes posted COGS order count, pending count, historical/not-assessed count, currency totals, daily currency totals and per-order costing status/reason.
+- COGS amounts remain grouped in the currency recorded at completion; no historical currency conversion or invented FX is applied.
+- Only completed orders with `POSTED` costing contribute to COGS totals. Pending and NOT_ASSESSED orders are visible in coverage counts but excluded.
+- Integration tests verify currency separation and Manager-only access. CI pending. No production deployment.
