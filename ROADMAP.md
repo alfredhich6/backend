@@ -72,7 +72,13 @@
 - [x] Maintain valuation per ingredient and stock location; use decimal-safe arithmetic and serialized ingredient-level stock writes (backend PR #46).
 - [x] Add Manager-controlled opening valuation for existing on-hand quantities. Existing unpriced stock remains explicitly unvalued until evidenced opening value is entered (backend PR #46).
 - [x] Integrate priced supplier receipts with moving-average updates and manual foreign-currency rates (backend PR #47).
-- [x] Apply weighted-average rules to waste/issues, transfers, and physical counts; unknown-cost gains remain unvalued when no reliable average exists (implementation in review).
+- [x] Apply weighted-average rules to waste/issues, transfers, and physical counts (backend PR #48). Count gains without cost evidence remain unvalued and expose an OUT_OF_SYNC balance until a later verified count reconciles it.
 - [ ] Add controlled, effective-dated base-currency revaluation before allowing currency changes. Preserve historical rates, currencies and valuation snapshots.
-- [ ] Add Manager Inventory UI and audit/drill-down. Do not claim tax-adjusted landed cost, recipe cost, COGS, margin or profit until the required source data/workflows exist.
+- [x] Add Manager Inventory UI and audit/drill-down (frontend PR #67; CI passed). Do not claim tax-adjusted landed cost, recipe cost, COGS, margin or profit until the required source data/workflows exist.
 - Policy: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md`. Historical receipts without prices remain unvalued; no automatic FX lookup or inferred costs.
+
+
+## Remaining inventory costing work
+- [ ] Add controlled, effective-dated base-currency revaluation before allowing currency changes. Preserve historical rates, currencies and valuation snapshots; use a Manager-entered conversion rate, date, source and reason.
+- [ ] Add evidenced valuation adjustments for previously unvalued stock/count gains where required.
+- [ ] Only after recipe usage and stock valuation are complete, design cost allocation and COGS. Do not infer profit or margin.

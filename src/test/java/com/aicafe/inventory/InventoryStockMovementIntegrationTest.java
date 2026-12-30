@@ -1,5 +1,7 @@
 package com.aicafe.inventory;
 
+import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -127,14 +129,14 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.length()").value(2));
 
-        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+        MvcResult valuationResult = mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].locationId").value(barId))
-            .andExpect(jsonPath("$[0].inventoryValue").value(5.0))
-            .andExpect(jsonPath("$[1].locationId").value(kitchenId))
-            .andExpect(jsonPath("$[1].inventoryValue").value(43.75));
+            .andReturn();
+        JsonNode valuationRows = mapper.readTree(valuationResult.getResponse().getContentAsString());
+        assertEquals(5.0, valuationForLocation(valuationRows, barId).path("inventoryValue").asDouble(), 0.000001);
+        assertEquals(43.75, valuationForLocation(valuationRows, kitchenId).path("inventoryValue").asDouble(), 0.000001);
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
@@ -202,7 +204,7 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
-    void physicalCountGainUsesCurrentAverageAndCountToZeroRemovesValue() throws Exception {
+    void physicalCountGainRemainsUnvaluedAndLaterCountLossUsesKnownAverage() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Count Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Counted flour", "G");
         String locationId = createLocation("Count store");
@@ -228,8 +230,26 @@ class InventoryStockMovementIntegrationTest {
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("OUT_OF_SYNC"))
+            .andExpect(jsonPath("$[0].inventoryValue").value(nullValue()))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(nullValue()));
+
+        // A later count below the known-valued quantity removes only the known valued
+        // portion at its existing average; the earlier count gain was never priced.
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":8000,"reason":"Follow-up verified count"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
-            .andExpect(jsonPath("$[0].inventoryValue").value(30.0))
+            .andExpect(jsonPath("$[0].onHand").value(8000.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(20.0))
             .andExpect(jsonPath("$[0].averageUnitCost").value(0.0025));
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
@@ -331,12 +351,14 @@ class InventoryStockMovementIntegrationTest {
                     """.formatted(UUID.randomUUID(), ingredientId, sourceId, destinationId)))
             .andExpect(status().isCreated());
 
-        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+        MvcResult valuationResult = mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"))
-            .andExpect(jsonPath("$[1].valuationStatus").value("OUT_OF_SYNC"));
+            .andReturn();
+        JsonNode valuationRows = mapper.readTree(valuationResult.getResponse().getContentAsString());
+        assertEquals("UNVALUED", valuationForLocation(valuationRows, destinationId).path("valuationStatus").asText());
+        assertEquals("OUT_OF_SYNC", valuationForLocation(valuationRows, sourceId).path("valuationStatus").asText());
     }
 
     @Test
@@ -369,6 +391,13 @@ class InventoryStockMovementIntegrationTest {
                     {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":0,"reason":"Count"}
                     """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
             .andExpect(status().isForbidden());
+    }
+
+    private JsonNode valuationForLocation(JsonNode rows, String locationId) {
+        for (JsonNode row : rows) {
+            if (locationId.equals(row.path("locationId").asText())) return row;
+        }
+        throw new AssertionError("No valuation balance returned for location " + locationId);
     }
 
     private String createIngredient(String name, String unit) throws Exception {

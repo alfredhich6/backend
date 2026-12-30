@@ -128,21 +128,32 @@ public class InventoryValuationService {
     public void applyCount(UUID requestId, Ingredient ingredient, InventoryLocation location,
             BigDecimal countedQuantity, BigDecimal delta, String reason, String actor) {
         BigDecimal afterQuantity = stockBalance(ingredient, location);
-        BigDecimal beforeQuantity = afterQuantity.subtract(delta).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
         InventoryValuationBalance state = currentBalance(ingredient, location);
-        if (!isSynchronized(state, beforeQuantity) || delta.signum() == 0) return;
+        if (state == null || delta.signum() == 0) return;
+        BigDecimal valuedQuantity = state.getQuantityBase();
+        // A count gain has no purchase-cost evidence. Keep the known valuation snapshot
+        // unchanged so the balance is exposed as OUT_OF_SYNC rather than assigning the
+        // existing average cost to newly discovered stock.
+        if (countedQuantity.compareTo(valuedQuantity) > 0) return;
+
+        BigDecimal valuationQuantityDelta = countedQuantity.subtract(valuedQuantity)
+            .setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
         BigDecimal valueDelta;
         BigDecimal resultingValue;
         if (countedQuantity.signum() == 0) {
             valueDelta = state.getInventoryValue().negate();
             resultingValue = BigDecimal.ZERO.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
-        } else {
-            if (state.getQuantityBase().signum() == 0) return;
-            valueDelta = state.averageUnitCost().multiply(delta).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        } else if (valuationQuantityDelta.signum() < 0) {
+            BigDecimal removedValuedQuantity = valuationQuantityDelta.negate();
+            valueDelta = issueValue(state, removedValuedQuantity).negate();
             resultingValue = state.getInventoryValue().add(valueDelta).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        } else {
+            // The physical count now matches the previously valued quantity; no value changes.
+            valueDelta = BigDecimal.ZERO.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+            resultingValue = state.getInventoryValue();
         }
         if (resultingValue.signum() < 0) return;
-        applyMovementEvent(requestId, "COUNT_ADJUSTMENT", ingredient, location, delta, valueDelta,
+        applyMovementEvent(requestId, "COUNT_ADJUSTMENT", ingredient, location, valuationQuantityDelta, valueDelta,
             countedQuantity, resultingValue, state, reason, null, actor);
     }
 
