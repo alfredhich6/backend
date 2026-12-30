@@ -99,3 +99,10 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 - The conversion updates every existing valued ingredient/location snapshot in one transaction, preserves quantity, converts value using decimal-safe rounding, and records the old currency/value, new currency/value, rate, rate date/source, actor, reason and effective timestamp.
 - Historical receipt events and supplier price records remain in their original currencies and are never rewritten. The current base currency setting is effective-dated; earlier valuation events retain their original currency.
 - Stock-writing operations and currency changes share a settings-row lock acquired before ingredient locks, preventing a concurrent receipt/count/transfer from committing against a stale base currency.
+
+
+## Evidence-backed count-gain valuation workflow
+- A positive physical-count gain remains unvalued until a Manager supplies documented cost evidence. The Manager confirms the exact live on-hand quantity and supplies the source currency, source amount, reference and reason.
+- If the evidence is in the current base currency, the application records an exact 1:1 identity rate. Foreign-currency evidence requires a positive Manager-entered rate, rate date and source note. No automatic FX lookup is used.
+- The evidence value applies only to the positive quantity difference between the existing known-valued quantity and the live physical quantity. The previous valued quantity and its historical moving average are not rewritten; the new evidence amount is added to the existing inventory value and the resulting quantity becomes synchronized.
+- The endpoint rejects stale quantity confirmation, no positive unvalued quantity, missing prior valuation, non-valued prior state, or an evidence amount that cannot be represented safely. Existing opening valuation remains the route for stock with no prior valuation record.
