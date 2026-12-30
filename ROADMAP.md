@@ -108,3 +108,8 @@
 - [ ] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
 - [x] Add Manager-only retry for recoverable pending costing after stock/valuation correction.
 - [ ] Add a COGS report and contribution margin only when supported inputs are complete.
+
+
+## Actual COGS reporting
+- [x] Add Manager Finance reporting for posted recipe-based ingredient COGS, grouped by business date and currency, with pending/not-assessed coverage and order-level drill-down.
+- [ ] Add contribution margin only after revenue allocation, discounts/refunds/tax treatment and complete cost attribution are supported.
