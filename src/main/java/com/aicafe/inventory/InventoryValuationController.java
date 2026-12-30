@@ -39,6 +39,15 @@ public class InventoryValuationController {
             request.exchangeRateDate(), request.exchangeRateSource(), request.reason()), authentication.getName());
     }
 
+    @PostMapping("/evidence-adjustment")
+    public InventoryValuationService.ValuationView evidenceAdjustment(@Valid @RequestBody CostEvidenceRequest request,
+            Authentication authentication) {
+        return service.applyCostEvidence(new InventoryValuationService.CostEvidenceCommand(request.requestId(),
+            request.ingredientId(), request.locationId(), request.expectedBaseCurrency(), request.confirmedOnHandQuantity(),
+            request.sourceCurrency(), request.sourceAmount(), request.exchangeRateToBase(), request.exchangeRateDate(),
+            request.exchangeRateSource(), request.reference(), request.reason()), authentication.getName());
+    }
+
     @PostMapping("/opening")
     @ResponseStatus(HttpStatus.CREATED)
     public InventoryValuationService.ValuationView opening(@Valid @RequestBody OpeningRequest request,
@@ -55,6 +64,15 @@ public class InventoryValuationController {
         @NotNull java.time.LocalDate exchangeRateDate,
         @NotBlank @Size(max=200) String exchangeRateSource,
         @NotBlank @Size(max=500) String reason) {}
+
+    public record CostEvidenceRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String expectedBaseCurrency,
+        @NotNull @DecimalMin("0.0") @Digits(integer=9, fraction=9) BigDecimal confirmedOnHandQuantity,
+        @NotBlank @Pattern(regexp="[A-Z]{3}") String sourceCurrency,
+        @NotNull @DecimalMin("0.000000001") @Digits(integer=15, fraction=9) BigDecimal sourceAmount,
+        @DecimalMin(value="0.000000000001") @Digits(integer=12, fraction=12) BigDecimal exchangeRateToBase,
+        java.time.LocalDate exchangeRateDate, @Size(max=200) String exchangeRateSource,
+        @Size(max=100) String reference, @NotBlank @Size(max=500) String reason) {}
 
     public record OpeningRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin("0.0") @Digits(integer=9, fraction=9) BigDecimal confirmedQuantity,
