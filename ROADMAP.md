@@ -106,4 +106,5 @@
 - [ ] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
 - [ ] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
 - [ ] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
-- [ ] Add Manager recovery/retry for pending costing, a COGS report and contribution margin only when supported inputs are complete.
+- [x] Add Manager-only retry for recoverable pending costing after stock/valuation correction.
+- [ ] Add a COGS report and contribution margin only when supported inputs are complete.
