@@ -260,14 +260,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - No production deployment or server changes.
 
 
-## Inventory receipt price coverage — in review (2026-12-30)
+## Inventory receipt price coverage — merged 2026-12-30
 
-- Branch: `feature/inventory-cost-coverage`.
+- Backend PR #40 merged to `main` as `8594bb993ba2b85614a0e23f834538660f2ed9fe`; backend CI run #186 passed on exact PR head `124319175835de5bdd7ab472d63f357a5cceb27c`.
 - Manager-only read-only endpoint: `GET /api/v1/staff/inventory/cost-coverage?fromDate=&toDate=&timeZone=`.
-- Reports receipt counts and quantities with/without an attached supplier price, grouped by ingredient and stock location.
-- Priced receipt observations are separated by ISO currency. The weighted observed purchase price per canonical base unit is calculated from linked receipts only; currencies are never combined or converted.
+- Reports priced and unpriced receipt counts and quantities by ingredient and stock location. Overall coverage percentage is based on receipt count; quantity coverage is calculated only within each ingredient/location's canonical unit, never across incompatible units.
+- Priced receipt observations are separated by ISO currency. The quantity-weighted observed purchase price per canonical base unit uses linked receipts only; currencies are never combined or converted.
 - Inclusive IANA business-date range; maximum 366 days and 10,000 receipts. Oversized reports are rejected rather than truncated.
 - Historical receipts without price links remain explicitly unpriced. No price is inferred or backfilled.
 - This is a costing-readiness and purchase-price analysis only. It does not value current on-hand stock or calculate inventory valuation, FIFO/weighted-average inventory cost, recipe cost, COGS, margin or profit.
-- Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. CI and review pending.
-- No production deployment or server changes.
+- Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. No production deployment or server changes.
