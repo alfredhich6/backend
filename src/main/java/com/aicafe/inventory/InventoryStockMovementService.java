@@ -130,6 +130,43 @@ public class InventoryStockMovementService {
     }
 
     @Transactional
+    public List<MovementView> manualReceive(ManualReceiptCommand command, String actor) {
+        String fingerprint = fingerprint("MANUAL_RECEIPT|" + command.ingredientId() + "|" + command.locationId()
+            + "|" + canonical(command.quantityBase()) + "|" + canonical(command.unitCostBase())
+            + "|" + clean(command.reference()) + "|" + clean(command.reason()));
+        List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
+        if (replay != null) return replay.stream().map(MovementView::from).toList();
+
+        Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        List<InventoryStockMovement> afterLock = replay(command.requestId(), fingerprint);
+        if (afterLock != null) return afterLock.stream().map(MovementView::from).toList();
+        InventoryLocation location = requireActiveLocation(command.locationId());
+        BigDecimal quantity = normalizePositive(command.quantityBase(), ingredient);
+        String reason = clean(command.reason());
+        if (reason.isBlank() || reason.length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required for a manual stock receipt");
+
+        InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
+            command.requestId(), fingerprint, ingredient, location, "MANUAL_RECEIPT", quantity, null,
+            null, command.reference(), reason, actor));
+
+        if (command.unitCostBase() != null) {
+            BigDecimal unitCost = command.unitCostBase();
+            if (unitCost.signum() <= 0 || unitCost.scale() > 9 || unitCost.precision() > 24)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Known unit cost must be positive and use the current inventory base currency");
+            BigDecimal totalValue = unitCost.multiply(quantity).setScale(9, RoundingMode.HALF_UP);
+            if (totalValue.signum() <= 0 || totalValue.precision() > 24)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Manual receipt value exceeds supported precision");
+            String currency = valuation.settings().baseCurrency();
+            valuation.applyPricedReceipt(command.requestId(), ingredient, location, quantity, totalValue,
+                currency, BigDecimal.ONE, LocalDate.now(), "MANUAL_BASE_CURRENCY_ENTRY",
+                totalValue, command.reference(), actor);
+        }
+        return List.of(MovementView.from(saved));
+    }
+
+    @Transactional
     public List<MovementView> waste(WasteCommand command, String actor) {
         String fingerprint = fingerprint("WASTE|" + command.ingredientId() + "|" + command.locationId()
             + "|" + canonical(command.quantityBase()) + "|" + clean(command.reason()) + "|" + clean(command.reference()));
@@ -271,6 +308,8 @@ public class InventoryStockMovementService {
     public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID purchasePriceId, UUID locationId,
             BigDecimal packCount, String reference, BigDecimal exchangeRateToBase,
             LocalDate exchangeRateDate, String exchangeRateSource) {}
+    public record ManualReceiptCommand(UUID requestId, UUID ingredientId, UUID locationId,
+            BigDecimal quantityBase, BigDecimal unitCostBase, String reference, String reason) {}
     public record WasteCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal quantityBase, String reason, String reference) {}
     public record TransferCommand(UUID requestId, UUID ingredientId, UUID sourceLocationId, UUID destinationLocationId,
                                   BigDecimal quantityBase, String reason, String reference) {}
