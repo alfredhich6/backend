@@ -295,8 +295,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 ## Moving weighted-average stock movement valuation — merged 2026-12-30
 
-- Branch: `feature/inventory-movement-valuation`.
-- Supplier receipt valuation is merged in PR #47. This increment applies the current moving average to waste, transfers and physical count adjustments.
+- Supplier receipt valuation is merged in PR #47. This increment applies moving-average valuation to waste, transfers and physical count adjustments, subject to the approved no-invented-cost rule for count gains.
 - Waste reduces stock value at the location's current average cost; disposing of the full remaining quantity removes the full remaining value to avoid rounding residue.
 - Transfers remove value from the source at its current average and add that same value to the destination, preserving value across locations when both sides have reliable synchronized valuations. If either side is unvalued or out of sync, neither valuation side is silently guessed; stock movement is recorded and affected balances visibly become/out remain out of sync or unvalued.
 - Physical count decreases remove the valued quantity at the current location average; a count to zero removes the remaining known value. A positive count gain is not assigned the existing average: the known valuation snapshot remains unchanged and the balance is exposed as OUT_OF_SYNC until a later verified count brings physical quantity back to the known-valued quantity or below.
