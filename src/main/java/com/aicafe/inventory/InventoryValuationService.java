@@ -188,19 +188,23 @@ public class InventoryValuationService {
         return keys.stream().map(k -> {
             Object[] row = stock.get(k);
             InventoryValuationBalance state = valued.get(k);
-            if (state == null) return new ValuationView((UUID) row[0], (String) row[1], (String) row[2],
-                (UUID) row[3], (String) row[4], ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP),
-                null, null, current.getBaseCurrency(), "UNVALUED", null);
+            if (state == null) {
+                BigDecimal onHand = ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+                return new ValuationView((UUID) row[0], (String) row[1], (String) row[2],
+                    (UUID) row[3], (String) row[4], onHand, BigDecimal.ZERO.setScale(QUANTITY_SCALE), onHand,
+                    null, null, current.getBaseCurrency(), "UNVALUED", null);
+            }
             BigDecimal onHand = row == null ? BigDecimal.ZERO.setScale(QUANTITY_SCALE)
                 : ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
             if (onHand.compareTo(state.getQuantityBase()) != 0)
                 return new ValuationView(state.getIngredient().getId(), state.getIngredient().getName(),
                     state.getIngredient().getBaseUnit(), state.getLocation().getId(), state.getLocation().getName(),
-                    onHand, null, null, state.getCurrency(), "OUT_OF_SYNC", state.getUpdatedAt());
+                    onHand, state.getQuantityBase(), onHand.subtract(state.getQuantityBase()).max(BigDecimal.ZERO),
+                    null, null, state.getCurrency(), "OUT_OF_SYNC", state.getUpdatedAt());
             return new ValuationView(state.getIngredient().getId(), state.getIngredient().getName(),
                 state.getIngredient().getBaseUnit(), state.getLocation().getId(), state.getLocation().getName(),
-                onHand, state.getInventoryValue(), state.averageUnitCost(), state.getCurrency(),
-                state.getStatus(), state.getUpdatedAt());
+                onHand, onHand, BigDecimal.ZERO.setScale(QUANTITY_SCALE), state.getInventoryValue(),
+                state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
         }).toList();
     }
 
@@ -423,8 +427,104 @@ public class InventoryValuationService {
         InventoryValuationBalance state = balances.saveAndFlush(new InventoryValuationBalance(
             ingredient, location, onHand, value, current.getBaseCurrency()));
         return new ValuationView(ingredient.getId(), ingredient.getName(), ingredient.getBaseUnit(), location.getId(),
-            location.getName(), state.getQuantityBase(), state.getInventoryValue(), state.averageUnitCost(),
-            state.getCurrency(), state.getStatus(), state.getUpdatedAt());
+            location.getName(), state.getQuantityBase(), state.getQuantityBase(), BigDecimal.ZERO.setScale(QUANTITY_SCALE),
+            state.getInventoryValue(), state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
+    }
+
+    @Transactional
+    public ValuationView applyCostEvidence(CostEvidenceCommand command, String actor) {
+        String sourceCurrency = clean(command.sourceCurrency()).toUpperCase(Locale.ROOT);
+        validateCurrency(sourceCurrency);
+        BigDecimal sourceAmount = command.sourceAmount();
+        if (sourceAmount == null || sourceAmount.signum() <= 0 || sourceAmount.precision() > 24
+                || sourceAmount.scale() > 9)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Evidence amount must be positive and within supported precision");
+        String reference = clean(command.reference());
+        String reason = clean(command.reason());
+        if (reference.length() > 100 || reason.isBlank() || reason.length() > 500)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required and the reference must be 100 characters or fewer");
+
+        InventoryCostingSettings beforeLockSettings = currentSettings();
+        BigDecimal rate;
+        LocalDate rateDate;
+        String rateSource;
+        if (sourceCurrency.equals(beforeLockSettings.getBaseCurrency())) {
+            if (command.exchangeRateToBase() != null || command.exchangeRateDate() != null
+                    || (command.exchangeRateSource() != null && !command.exchangeRateSource().isBlank()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Base-currency evidence uses an exact 1:1 rate; omit foreign-currency rate fields");
+            rate = BigDecimal.ONE;
+            rateDate = LocalDate.now();
+            rateSource = "BASE_CURRENCY_IDENTITY";
+        } else {
+            rate = command.exchangeRateToBase();
+            rateDate = command.exchangeRateDate();
+            rateSource = clean(command.exchangeRateSource());
+            if (rate == null || rate.signum() <= 0 || rate.scale() > 12 || rate.precision() > 24
+                    || rateDate == null || rateDate.isAfter(LocalDate.now()) || rateSource.isBlank() || rateSource.length() > 200)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Foreign-currency evidence requires a positive rate, a non-future rate date and a source note");
+            rate = rate.setScale(12, RoundingMode.HALF_UP);
+        }
+        String requestFingerprint = fingerprint(command.ingredientId() + "|" + command.locationId() + "|"
+            + canonical(command.confirmedOnHandQuantity()) + "|" + sourceCurrency + "|" + canonical(sourceAmount)
+            + "|" + canonical(rate) + "|" + rateDate + "|" + rateSource + "|" + reference + "|" + reason);
+        var existing = events.findByRequestId(command.requestId());
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(requestFingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Request ID was already used for a different valuation");
+            return view(existing.get());
+        }
+
+        lockCostingSettings();
+        ingredients.lockForStockMovement(command.ingredientId());
+        Ingredient ingredient = ingredients.findById(command.ingredientId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingredient not found"));
+        if (!ingredient.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ingredient is inactive");
+        InventoryLocation location = locations.findById(command.locationId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Inventory location not found"));
+        if (!location.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory location is inactive");
+
+        existing = events.findByRequestId(command.requestId());
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(requestFingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Request ID was already used for a different valuation");
+            return view(existing.get());
+        }
+
+        InventoryCostingSettings current = currentSettings();
+        if (!sourceCurrency.equals(current.getBaseCurrency()) && rate == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Base currency changed; refresh the valuation and retry");
+        BigDecimal onHand = movements.balance(ingredient.getId(), location.getId());
+        if (onHand == null) onHand = BigDecimal.ZERO;
+        onHand = onHand.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        if (onHand.compareTo(command.confirmedOnHandQuantity()) != 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confirmed quantity must exactly match current on-hand stock; refresh and retry");
+
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        if (state == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "No prior valuation exists; use the opening valuation workflow for the full on-hand quantity");
+        if (!state.getCurrency().equals(current.getBaseCurrency()) || !"VALUED".equals(state.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The existing valuation is not in the current base currency or is not valued");
+        BigDecimal unvaluedQuantity = onHand.subtract(state.getQuantityBase()).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        if (unvaluedQuantity.signum() <= 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no additional positive unvalued quantity to value at this location");
+        if (unvaluedQuantity.precision() > 18)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Unvalued quantity exceeds supported precision");
+
+        BigDecimal baseAmount = sourceAmount.multiply(rate).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (baseAmount.signum() <= 0 || baseAmount.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Converted evidence value is outside supported precision");
+        BigDecimal resultingValue = state.getInventoryValue().add(baseAmount).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (resultingValue.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Resulting inventory value exceeds supported precision");
+
+        state.applyAdjustment(unvaluedQuantity, baseAmount, onHand, resultingValue);
+        balances.saveAndFlush(state);
+        InventoryValuationEvent event = events.saveAndFlush(new InventoryValuationEvent(command.requestId(),
+            requestFingerprint, ingredient, location, unvaluedQuantity, sourceAmount, sourceCurrency, rate,
+            rateDate, rateSource, baseAmount, onHand, resultingValue, current.getBaseCurrency(),
+            reference, reason, actor));
+        return view(event);
     }
 
     private InventoryCostingSettings currentSettings() {
@@ -439,11 +539,12 @@ public class InventoryValuationService {
         onHand = onHand.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
         if (onHand.compareTo(state.getQuantityBase()) != 0)
             return new ValuationView(e.getIngredient().getId(), e.getIngredient().getName(), e.getIngredient().getBaseUnit(),
-                e.getLocation().getId(), e.getLocation().getName(), onHand, null, null, state.getCurrency(),
+                e.getLocation().getId(), e.getLocation().getName(), onHand, state.getQuantityBase(),
+                onHand.subtract(state.getQuantityBase()).max(BigDecimal.ZERO), null, null, state.getCurrency(),
                 "OUT_OF_SYNC", state.getUpdatedAt());
         return new ValuationView(e.getIngredient().getId(), e.getIngredient().getName(), e.getIngredient().getBaseUnit(),
-            e.getLocation().getId(), e.getLocation().getName(), onHand, state.getInventoryValue(),
-            state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
+            e.getLocation().getId(), e.getLocation().getName(), onHand, onHand, BigDecimal.ZERO.setScale(QUANTITY_SCALE),
+            state.getInventoryValue(), state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
     }
     private static String key(UUID ingredient, UUID location) { return ingredient + "|" + location; }
     private static String canonical(BigDecimal v) { return v == null ? "null" : v.stripTrailingZeros().toPlainString(); }
@@ -465,12 +566,17 @@ public class InventoryValuationService {
                 e.getRecordedBy(), e.getRecordedAt(), e.getEffectiveAt(), e.getRevaluedBalanceCount());
         }
     }
+    public record CostEvidenceCommand(UUID requestId, UUID ingredientId, UUID locationId,
+        BigDecimal confirmedOnHandQuantity, String sourceCurrency, BigDecimal sourceAmount,
+        BigDecimal exchangeRateToBase, LocalDate exchangeRateDate, String exchangeRateSource,
+        String reference, String reason) {}
     public record OpeningCommand(UUID requestId, UUID ingredientId, UUID locationId,
         BigDecimal confirmedQuantity, BigDecimal totalValue, String reference, String reason) {}
     public record SettingsView(String costingMethod, String baseCurrency, java.time.Instant effectiveAt) {}
     public record ValuationView(UUID ingredientId, String ingredientName, String baseUnit, UUID locationId,
-        String locationName, BigDecimal onHand, BigDecimal inventoryValue, BigDecimal averageUnitCost,
-        String currency, String valuationStatus, java.time.Instant updatedAt) {}
+        String locationName, BigDecimal onHand, BigDecimal valuedQuantity, BigDecimal unvaluedQuantity,
+        BigDecimal inventoryValue, BigDecimal averageUnitCost, String currency, String valuationStatus,
+        java.time.Instant updatedAt) {}
     public record EventView(UUID id, UUID requestId, UUID ingredientId, UUID locationId, String eventType,
         BigDecimal quantityDelta, BigDecimal valueDelta, BigDecimal resultingQuantity, BigDecimal resultingValue,
         String currency, String reference, String reason, String recordedBy, java.time.Instant recordedAt,
