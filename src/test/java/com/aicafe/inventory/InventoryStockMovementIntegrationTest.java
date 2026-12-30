@@ -124,6 +124,24 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void receiptRejectsPriceHistoryFromAnotherPurchasePack() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Second Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Sugar", "G");
+        String locationId = createLocation("Dry store");
+        String firstPack = createPack(ingredientId, supplier.getId().toString(), "5 kg bag", 5, "KG");
+        String secondPack = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(firstPack);
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), secondPack, priceId, locationId)))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void stockMovementEndpointsRemainManagerOnly() throws Exception {
         mvc.perform(get("/api/v1/staff/inventory/balances")
                 .with(user("stock-staff").roles("STAFF")))
