@@ -56,7 +56,7 @@ class InventoryRecipeCostingIntegrationTest {
         receive(milkPack, milkPrice, locationId);
 
         String menuItemId = createMenuItem("Pancake cost test");
-        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId);
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
                 .param("locationId", locationId)
@@ -93,7 +93,7 @@ class InventoryRecipeCostingIntegrationTest {
 
         String recipeMenuItem = createMenuItem("Incomplete pancake");
         String noRecipeMenuItem = createMenuItem("Uncosted tea");
-        createRecipe(recipeMenuItem, "10", flourId, "1500", milkId, "2000");
+        createRecipe(recipeMenuItem, "10", flourId, "1500", milkId, "2000", locationId);
 
         MvcResult result = mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
                 .param("locationId", locationId)
@@ -201,16 +201,16 @@ class InventoryRecipeCostingIntegrationTest {
     }
 
     private void createRecipe(String menuItemId, String yield, String flourId, String flourQty,
-            String milkId, String milkQty) throws Exception {
+            String milkId, String milkQty, String locationId) throws Exception {
         mvc.perform(post("/api/v1/staff/inventory/recipes")
                 .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"menuItemId":"%s","yieldQuantity":%s,"notes":"Cost estimate recipe","lines":[
-                      {"ingredientId":"%s","quantityBase":%s},
-                      {"ingredientId":"%s","quantityBase":%s}
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"},
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"}
                     ]}
-                    """.formatted(menuItemId, yield, flourId, flourQty, milkId, milkQty)))
+                    """.formatted(menuItemId, yield, flourId, flourQty, locationId, milkId, milkQty, locationId)))
             .andExpect(status().isCreated());
     }
 
