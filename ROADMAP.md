@@ -99,3 +99,11 @@
 - [x] Assign an active stock location to each ingredient line in new recipe versions, preserving old unassigned recipe versions (backend PR #61).
 - [ ] Use each line's assigned location for theoretical recipe cost; retain an explicit fallback only for legacy recipes.
 - [ ] Use the immutable recipe/location snapshot as the source for a future order-completion stock issue and actual COGS ledger.
+
+
+## Actual sale consumption and COGS
+- [ ] At order completion, calculate required ingredient quantities from the immutable recipe snapshot and assigned source locations.
+- [ ] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
+- [ ] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
+- [ ] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
+- [ ] Add Manager recovery/retry for pending costing, a COGS report and contribution margin only when supported inputs are complete.
