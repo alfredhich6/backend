@@ -69,6 +69,7 @@ public class InventoryValuationService {
         }).toList();
     }
 
+    // Invoked inside the stock-receipt transaction after the ingredient row lock is held.
     @Transactional
     public void applyPricedReceipt(UUID requestId, Ingredient ingredient, InventoryLocation location,
             BigDecimal receivedQuantity, BigDecimal sourceAmount, String sourceCurrency,
