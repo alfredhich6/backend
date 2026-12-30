@@ -3,6 +3,7 @@ package com.aicafe.inventory;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 public interface InventoryStockMovementRepository extends JpaRepository<InventoryStockMovement, UUID> {
     List<InventoryStockMovement> findAllByOperationIdOrderByRecordedAtAsc(UUID operationId);
     List<InventoryStockMovement> findAllByOrderByRecordedAtDesc(Pageable pageable);
+    Page<InventoryStockMovement> findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanAndMovementTypeIn(
+        java.time.Instant start, java.time.Instant end, List<String> movementTypes, Pageable pageable);
 
     @Query("""
         select coalesce(sum(m.quantityBase), 0)

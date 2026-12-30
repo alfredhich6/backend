@@ -1,5 +1,7 @@
 package com.aicafe.orders;
 
+import com.aicafe.inventory.InventoryRecipe;
+import com.aicafe.inventory.InventoryRecipeRepository;
 import com.aicafe.menu.MenuItem;
 import com.aicafe.menu.MenuItemRepository;
 import com.aicafe.staff.StaffRole;
@@ -28,11 +30,13 @@ public class OrderController {
  private final CafeTableRepository tables;
  private final CafeProfileService profile;
  private final StaffUserRepository staffUsers;
+ private final InventoryRecipeRepository recipes;
 
  public OrderController(CafeOrderRepository orders, MenuItemRepository menuItems,
-        CafeTableRepository tables, CafeProfileService profile, StaffUserRepository staffUsers) {
+        CafeTableRepository tables, CafeProfileService profile, StaffUserRepository staffUsers,
+        InventoryRecipeRepository recipes) {
   this.orders=orders; this.menuItems=menuItems; this.tables=tables;
-  this.profile=profile; this.staffUsers=staffUsers;
+  this.profile=profile; this.staffUsers=staffUsers; this.recipes=recipes;
  }
 
  @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
@@ -48,7 +52,8 @@ public class OrderController {
     .filter(i->i.getCategory().isActive())
     .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"One or more menu items are unavailable"));
    total=total.add(item.getPrice().multiply(BigDecimal.valueOf(line.quantity())));
-   resolved.add(new ResolvedLine(item,line.quantity()));
+   InventoryRecipe recipe = recipes.findTopByMenuItem_IdOrderByVersionDesc(item.getId()).orElse(null);
+   resolved.add(new ResolvedLine(item,line.quantity(),recipe));
   }
   CafeTable selectedTable = null;
   if ("DINE_IN".equals(request.orderType())) {
@@ -65,7 +70,7 @@ public class OrderController {
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A table can only be selected for dine-in orders");
   }
   CafeOrder order=new CafeOrder(request.orderType(),request.customerName(),total);
-  for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.item().getCategory().getId(),line.item().getCategory().getName(),line.quantity(),line.item().getPrice()));
+  for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.item().getCategory().getId(),line.item().getCategory().getName(),line.quantity(),line.item().getPrice(),line.recipe()));
   if (selectedTable != null) {
    order.assignToTable(selectedTable.getId());
    if (selectedTable.getStatus() == CafeTableStatus.AVAILABLE) selectedTable.updateStatus(CafeTableStatus.OCCUPIED);
@@ -93,7 +98,7 @@ public class OrderController {
       order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
       order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),lines);
  }
- private record ResolvedLine(MenuItem item,int quantity){}
+ private record ResolvedLine(MenuItem item,int quantity,InventoryRecipe recipe){}
  public record CreateOrderRequest(@NotBlank @Pattern(regexp="DINE_IN|TAKEAWAY|DELIVERY") String orderType,
    @Size(max=100) String customerName, UUID tableId,
    @NotEmpty @Size(max=30) List<@Valid OrderLineRequest> items){}

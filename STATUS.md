@@ -238,3 +238,17 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V12 and PostgreSQL V18 are forward-only migrations. Recipe records reference existing menu items and ingredients; existing stock and purchase records are not rewritten.
 - Recipe definitions only: no stock deduction, theoretical usage, purchase-price allocation, recipe cost/COGS/margin/profit, or automatic production batches.
 - No production deployment or server changes.
+
+
+## Theoretical ingredient usage and stock variance — in review (2026-12-30)
+
+- Branch: `feature/inventory-usage-analysis`.
+- New order lines snapshot the latest recipe revision at order placement. Orders placed before a recipe exists remain unmapped; later recipe changes do not rewrite historical order-line snapshots.
+- Manager-only read-only endpoint: `GET /api/v1/staff/inventory/usage-analysis?fromDate=&toDate=&timeZone=`.
+- The report calculates theoretical ingredient usage from completed order quantities and the recipe revision captured on each order line, scaling batch quantities by recipe yield.
+- The report separately aggregates recorded waste as positive quantities and stock-count adjustments as signed quantities. It explicitly reports menu units without a recipe snapshot rather than backfilling them.
+- Uses inclusive IANA business-date boundaries; maximum 366 days, 5,000 completed orders and 10,000 waste/count movements. Oversized reports are rejected, not silently truncated.
+- SQLite V13 and PostgreSQL V19 add a nullable recipe-version reference to order lines. Existing order lines remain null and existing records are preserved.
+- This is analysis only: no stock deduction, automated consumption, purchase-price allocation, inventory valuation, recipe costing, COGS, margin or profit.
+- Integration tests cover recipe revision snapshots, theoretical quantities, unmapped historical orders, waste/count aggregation and Manager-only access. CI and review pending.
+- No production deployment or server changes.
