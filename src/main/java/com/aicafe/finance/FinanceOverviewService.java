@@ -61,6 +61,10 @@ public class FinanceOverviewService {
 
         BigDecimal gross = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
         int paidCount = 0, unpaidCount = 0;
+        int cogsPostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
+        Map<String, BigDecimal> cogsTotals = new TreeMap<>();
+        Map<String, Integer> cogsCurrencyOrders = new TreeMap<>();
+        Map<LocalDate, Map<String, MutableCogsDay>> dailyCogs = new TreeMap<>();
         List<OrderRow> rows = new ArrayList<>();
         for (CafeOrder order : page.getContent()) {
             LocalDate day = order.getUpdatedAt().atZone(zone).toLocalDate();
@@ -91,13 +95,38 @@ public class FinanceOverviewService {
                 bucket.unpaidBalance = bucket.unpaidBalance.add(outstanding);
             }
             bucket.grossSales = bucket.grossSales.add(total);
+            String costingStatus = order.getInventoryCostingStatus() == null
+                ? "NOT_ASSESSED" : order.getInventoryCostingStatus();
+            BigDecimal cogsAmount = order.getInventoryCogsAmount();
+            String cogsCurrency = order.getInventoryCogsCurrency();
+            if ("POSTED".equals(costingStatus) && cogsAmount != null && cogsCurrency != null) {
+                cogsPostedCount++;
+                cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
+                cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
+                dailyCogs.computeIfAbsent(day, ignored -> new TreeMap<>())
+                    .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(day, cogsCurrency))
+                    .add(cogsAmount);
+            } else if ("PENDING".equals(costingStatus) || "POSTED".equals(costingStatus)) {
+                // A malformed POSTED row is treated as incomplete, never as zero-cost food.
+                cogsPendingCount++;
+            } else {
+                cogsNotAssessedCount++;
+            }
             rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
-                total, paymentStatus, method, collected, outstanding));
+                total, paymentStatus, method, collected, outstanding, costingStatus,
+                cogsAmount, cogsCurrency, order.getInventoryCostingNote()));
         }
 
         List<DailyRow> dailyRows = daily.values().stream().map(MutableDay::toRecord).toList();
+        List<CogsCurrencyTotal> cogsByCurrency = cogsTotals.entrySet().stream()
+            .map(entry -> new CogsCurrencyTotal(entry.getKey(), entry.getValue(),
+                cogsCurrencyOrders.getOrDefault(entry.getKey(), 0))).toList();
+        List<DailyCogsRow> dailyCogsRows = dailyCogs.values().stream()
+            .flatMap(byCurrency -> byCurrency.values().stream())
+            .map(MutableCogsDay::toRecord).toList();
         return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
-            paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows);
+            paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows,
+            cogsPostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows);
     }
 
     private BigDecimal amount(BigDecimal value) {
@@ -113,6 +142,22 @@ public class FinanceOverviewService {
         } catch (DateTimeException | NullPointerException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid IANA time zone is required");
         }
+    }
+
+    private static final class MutableCogsDay {
+        private final LocalDate businessDate;
+        private final String currency;
+        private BigDecimal amount = ZERO;
+        private int orderCount;
+        private MutableCogsDay(LocalDate businessDate, String currency) {
+            this.businessDate = businessDate;
+            this.currency = currency;
+        }
+        private void add(BigDecimal value) {
+            amount = amount.add(value);
+            orderCount++;
+        }
+        private DailyCogsRow toRecord() { return new DailyCogsRow(businessDate, currency, amount, orderCount); }
     }
 
     private static final class MutableDay {
@@ -138,12 +183,18 @@ public class FinanceOverviewService {
         Instant periodStart, Instant periodEnd, int completedOrderCount, int paidOrderCount,
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
-        List<DailyRow> daily, List<OrderRow> orders) {}
+        List<DailyRow> daily, List<OrderRow> orders, int cogsPostedOrderCount, int cogsPendingOrderCount,
+        int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
+        List<DailyCogsRow> dailyCogs) {}
 
     public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance) {}
 
     public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType, BigDecimal total,
-        String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance) {}
+        String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance,
+        String inventoryCostingStatus, BigDecimal ingredientCogsAmount, String ingredientCogsCurrency,
+        String inventoryCostingNote) {}
+    public record CogsCurrencyTotal(String currency, BigDecimal amount, int orderCount) {}
+    public record DailyCogsRow(LocalDate businessDate, String currency, BigDecimal amount, int orderCount) {}
 }
