@@ -49,7 +49,17 @@ class InventoryStockMovementIntegrationTest {
         String kitchenId = createLocation("Main kitchen");
         String barId = createLocation("Coffee bar");
         String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String newerPriceId = createPrice(packId);
         String priceId = createPrice(packId);
+        String secondPackId = createPack(ingredientId, supplier.getId().toString(), "5 kg bag", 5, "KG");
+        String unrelatedPriceId = createPrice(secondPackId);
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, unrelatedPriceId, kitchenId)))
+            .andExpect(status().isBadRequest());
         UUID receiptRequest = UUID.randomUUID();
         String receipt = """
             {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
@@ -189,17 +199,6 @@ class InventoryStockMovementIntegrationTest {
                 .content("""
                     {"currency":"EUR","pricePerPack":25.00,"effectiveDate":"%s","invoiceReference":"INV-PRICE-001"}
                     """.formatted(java.time.LocalDate.now())))
-            .andExpect(status().isCreated()).andReturn();
-        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
-    }
-
-    private String createPurchasePrice(String packId, String currency, String amount) throws Exception {
-        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
-                .with(user("stock-manager").roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"currency":"%s","pricePerPack":%s,"effectiveDate":"%s","invoiceReference":"INV-PRICE-01"}
-                    """.formatted(currency, amount, java.time.LocalDate.now().minusDays(1))))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
