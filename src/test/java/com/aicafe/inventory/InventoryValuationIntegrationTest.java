@@ -197,6 +197,136 @@ class InventoryValuationIntegrationTest {
     }
 
     @Test
+    void ManagerCanValueAdditionalCountedStockWithManualForeignCurrencyEvidence() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Count evidence supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Count evidence beans", "G");
+        String locationId = createLocation("Count evidence store");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(packId, "EUR", "25.00");
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, priceId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":11000,"reason":"Physical count found additional beans"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("valuation-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("OUT_OF_SYNC"))
+            .andExpect(jsonPath("$[0].valuedQuantity").value(10000))
+            .andExpect(jsonPath("$[0].unvaluedQuantity").value(1000))
+            .andExpect(jsonPath("$[0].inventoryValue").value(org.hamcrest.Matchers.nullValue()));
+
+        UUID requestId = UUID.randomUUID();
+        String evidencePayload = """
+            {"requestId":"%s","ingredientId":"%s","locationId":"%s",
+             "expectedBaseCurrency":"EUR","confirmedOnHandQuantity":11000,
+             "sourceCurrency":"USD","sourceAmount":3.30,"exchangeRateToBase":0.90,
+             "exchangeRateDate":"%s","exchangeRateSource":"Supplier invoice USD conversion note",
+             "reference":"COUNT-EVIDENCE-001","reason":"Manager verified the supplier invoice for the additional counted quantity"}
+            """.formatted(requestId, ingredientId, locationId, java.time.LocalDate.now());
+
+        mvc.perform(post("/api/v1/staff/inventory/valuation/evidence-adjustment")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(evidencePayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$.valuedQuantity").value(11000))
+            .andExpect(jsonPath("$.unvaluedQuantity").value(0))
+            .andExpect(jsonPath("$.inventoryValue").value(27.97))
+            .andExpect(jsonPath("$.currency").value("EUR"));
+
+        MvcResult eventResult = mvc.perform(get("/api/v1/staff/inventory/valuation/events")
+                .param("ingredientId", ingredientId).param("locationId", locationId)
+                .with(user("valuation-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
+        JsonNode valuationEvents = mapper.readTree(eventResult.getResponse().getContentAsString());
+        JsonNode evidenceEvent = findEvent(valuationEvents, "COUNT_GAIN_VALUATION");
+        org.junit.jupiter.api.Assertions.assertEquals(1000.0, evidenceEvent.path("quantityDelta").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals("USD", evidenceEvent.path("sourceCurrency").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(3.3, evidenceEvent.path("sourceAmount").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals(0.9, evidenceEvent.path("exchangeRateToBase").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals(2.97, evidenceEvent.path("baseAmount").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals("valuation-manager", evidenceEvent.path("recordedBy").asText());
+
+        // Exact retry must not add the evidence value twice.
+        mvc.perform(post("/api/v1/staff/inventory/valuation/evidence-adjustment")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(evidencePayload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryValue").value(27.97));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/events")
+                .param("ingredientId", ingredientId).param("locationId", locationId)
+                .with(user("valuation-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(post("/api/v1/staff/inventory/valuation/evidence-adjustment")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(evidencePayload.replace("3.30", "4.30")))
+            .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/v1/staff/inventory/valuation/evidence-adjustment")
+                .with(user("valuation-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(evidencePayload))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void baseCurrencyEvidenceUsesExactIdentityRateAndRejectsUnsupportedEvidence() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Identity evidence supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Identity count item", "G");
+        String locationId = createLocation("Identity count store");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "1 kg bag", 1, "KG");
+        String priceId = createPrice(packId, "EUR", "10.00");
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, priceId, locationId)))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":1500,"reason":"Found additional 500 g"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        String payload = """
+            {"requestId":"%s","ingredientId":"%s","locationId":"%s","expectedBaseCurrency":"EUR",
+             "confirmedOnHandQuantity":1500,"sourceCurrency":"EUR","sourceAmount":2.00,
+             "reason":"Documented same-currency cost evidence"}
+            """.formatted(UUID.randomUUID(), ingredientId, locationId);
+        mvc.perform(post("/api/v1/staff/inventory/valuation/evidence-adjustment")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(payload))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryValue").value(12.0))
+            .andExpect(jsonPath("$.valuationStatus").value("VALUED"));
+
+        MvcResult eventResult = mvc.perform(get("/api/v1/staff/inventory/valuation/events")
+                .param("ingredientId", ingredientId).param("locationId", locationId)
+                .with(user("valuation-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        JsonNode evidenceEvent = findEvent(mapper.readTree(eventResult.getResponse().getContentAsString()), "COUNT_GAIN_VALUATION");
+        org.junit.jupiter.api.Assertions.assertEquals(1.0, evidenceEvent.path("exchangeRateToBase").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals("BASE_CURRENCY_IDENTITY", evidenceEvent.path("exchangeRateSource").asText());
+    }
+
+    @Test
     void baseCurrencyChangeIsBlockedWhenAnyOnHandStockIsUnvaluedOrOutOfSync() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Unvalued Currency Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Currency mismatch flour", "G");
