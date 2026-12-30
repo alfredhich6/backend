@@ -105,6 +105,13 @@ public class CafeOrder {
         this.inventoryCostingNote = note == null || note.isBlank() ? "Inventory costing needs review" : note.trim();
         this.inventoryCostingRetryable = retryable;
     }
+    public void markInventoryCostingNotAssessed(String note) {
+        this.inventoryCostingStatus = "NOT_ASSESSED";
+        this.inventoryCogsAmount = null;
+        this.inventoryCogsCurrency = null;
+        this.inventoryCostingNote = note == null || note.isBlank() ? null : note.trim();
+        this.inventoryCostingRetryable = false;
+    }
     public void markInventoryCostingPosted(BigDecimal amount, String currency) {
         this.inventoryCostingStatus = "POSTED";
         this.inventoryCogsAmount = amount.setScale(9, java.math.RoundingMode.HALF_UP);
