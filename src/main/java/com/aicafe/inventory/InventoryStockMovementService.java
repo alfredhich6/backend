@@ -61,6 +61,9 @@ public class InventoryStockMovementService {
         if (!pack.isActive() || !supplier.isActive())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Purchase pack or supplier is inactive");
         BigDecimal quantity = command.packCount().multiply(pack.getBaseQuantity()).setScale(SCALE, RoundingMode.HALF_UP);
+        if (quantity.signum() <= 0 || quantity.precision() > 18)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Received quantity exceeds supported precision");
+        validateEach(quantity, ingredient);
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
             command.requestId(), fingerprint, ingredient, location, "RECEIPT", quantity, null,
             pack, command.reference(), null, actor));
