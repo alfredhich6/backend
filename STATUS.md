@@ -176,3 +176,14 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V8 and PostgreSQL V14 are forward-only migrations. Existing café data is preserved.
 - Frontend Manager Finance integration is in ai-cafe PR #47; not yet merged at the time of this status update.
 - Recurring is descriptive only. No receipt attachment, supplier credits, PO matching, AP aging, general-ledger posting or profit/COGS reporting is implemented. No gateway or bank integration.
+
+
+## Inventory & recipe costing — first increment in review
+- Branch: `feature/inventory-master-data`.
+- Adds Manager-only ingredient master data with a defined base unit (G, KG, ML, L, EACH), notes, active/inactive state and case-insensitive duplicate protection.
+- Adds Manager-only stock-location master data with descriptions, active/inactive state and case-insensitive duplicate protection.
+- Uses forward-only SQLite V9 and PostgreSQL V15 migrations. No existing records are deleted or rewritten.
+- Inactive ingredients and locations remain in the database; no hard-delete API is exposed.
+- This is master-data setup only. It does not claim stock quantities, purchase costs, inventory valuation, recipe costs or COGS. Stock receipts/movements, unit conversions, supplier purchase pricing and recipe BOM are later increments.
+- Integration tests cover Manager-only access, creation, duplicate prevention, unsupported units and deactivation.
+- Frontend integration and CI are pending.
