@@ -54,6 +54,8 @@ public class InventoryStockMovementService {
         IngredientPurchasePack pack = packs.findById(command.purchasePackId())
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase pack not found"));
         Ingredient ingredient = requireActiveIngredient(pack.getIngredient().getId());
+        List<InventoryStockMovement> afterLock = replay(command.requestId(), fingerprint);
+        if (afterLock != null) return afterLock.stream().map(MovementView::from).toList();
         InventoryLocation location = requireActiveLocation(command.locationId());
         Supplier supplier = pack.getSupplier();
         if (!pack.isActive() || !supplier.isActive())
@@ -73,6 +75,8 @@ public class InventoryStockMovementService {
         if (replay != null) return replay.stream().map(MovementView::from).toList();
 
         Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        List<InventoryStockMovement> afterLock = replay(command.requestId(), fingerprint);
+        if (afterLock != null) return afterLock.stream().map(MovementView::from).toList();
         InventoryLocation location = requireActiveLocation(command.locationId());
         BigDecimal quantity = normalizePositive(command.quantityBase(), ingredient);
         BigDecimal balance = currentBalance(ingredient, location);
@@ -94,6 +98,8 @@ public class InventoryStockMovementService {
         if (command.sourceLocationId().equals(command.destinationLocationId()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Source and destination must be different");
         Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        List<InventoryStockMovement> afterLock = replay(command.requestId(), fingerprint);
+        if (afterLock != null) return afterLock.stream().map(MovementView::from).toList();
         InventoryLocation source = requireActiveLocation(command.sourceLocationId());
         InventoryLocation destination = requireActiveLocation(command.destinationLocationId());
         BigDecimal quantity = normalizePositive(command.quantityBase(), ingredient);
@@ -134,6 +140,7 @@ public class InventoryStockMovementService {
     }
 
     private Ingredient requireActiveIngredient(UUID id) {
+        ingredients.lockForStockMovement(id);
         Ingredient ingredient = ingredients.findById(id)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingredient not found"));
         if (!ingredient.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ingredient is inactive");
