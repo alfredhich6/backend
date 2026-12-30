@@ -9,6 +9,8 @@ public final class DatabaseTestData {
         jdbc.execute("DELETE FROM cafe_order_items");
         jdbc.execute("DELETE FROM inventory_recipe_lines");
         jdbc.execute("DELETE FROM inventory_recipes");
+        jdbc.execute("DELETE FROM inventory_valuation_events");
+        jdbc.execute("DELETE FROM inventory_valuation_balances");
         jdbc.execute("DELETE FROM inventory_stock_movements");
         jdbc.execute("DELETE FROM ingredient_purchase_prices");
         jdbc.execute("DELETE FROM ingredient_purchase_packs");
