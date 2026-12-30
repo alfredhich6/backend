@@ -176,7 +176,7 @@ class InventoryStockMovementIntegrationTest {
         UUID firstRequest = UUID.randomUUID();
         String firstReceipt = """
             {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":2000,
-             "unitCostBase":0.020000000,"reference":"CASH-RECEIPT-001","reason":"Manually recorded delivery"}
+             "totalValue":40.00,"reference":"CASH-RECEIPT-001","reason":"Manually recorded delivery"}
             """.formatted(firstRequest, ingredientId, locationId);
 
         mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
@@ -197,7 +197,7 @@ class InventoryStockMovementIntegrationTest {
         mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(firstReceipt.replace("0.020000000", "0.030000000")))
+                .content(firstReceipt.replace("40.00", "60.00")))
             .andExpect(status().isConflict());
 
         mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
@@ -205,7 +205,7 @@ class InventoryStockMovementIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":2000,
-                     "unitCostBase":0.024000000,"reference":"CASH-RECEIPT-002","reason":"Second manually recorded delivery"}
+                     "totalValue":48.00,"reference":"CASH-RECEIPT-002","reason":"Second manually recorded delivery"}
                     """.formatted(UUID.randomUUID(), ingredientId, locationId)))
             .andExpect(status().isCreated());
 
