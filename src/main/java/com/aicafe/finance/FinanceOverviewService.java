@@ -61,7 +61,7 @@ public class FinanceOverviewService {
 
         BigDecimal gross = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
         int paidCount = 0, unpaidCount = 0;
-        int cogsPostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
+        int cogsPostedCount = 0, cogsPartiallyCostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
         Map<String, BigDecimal> cogsTotals = new TreeMap<>();
         Map<String, Integer> cogsCurrencyOrders = new TreeMap<>();
         Map<LocalDate, Map<String, MutableCogsDay>> dailyCogs = new TreeMap<>();
@@ -102,14 +102,17 @@ public class FinanceOverviewService {
             if ("POSTED".equals(costingStatus) && (cogsAmount == null || cogsCurrency == null)) {
                 costingStatus = "PENDING";
             }
-            if ("POSTED".equals(costingStatus)) {
-                cogsPostedCount++;
-                cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
-                cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
-                LocalDate businessDay = day;
-                dailyCogs.computeIfAbsent(businessDay, ignored -> new TreeMap<>())
-                    .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(businessDay, cogsCurrency))
-                    .add(cogsAmount);
+            if ("POSTED".equals(costingStatus) || "PARTIALLY_COSTED".equals(costingStatus)) {
+                if ("POSTED".equals(costingStatus)) cogsPostedCount++;
+                else cogsPartiallyCostedCount++;
+                if (cogsAmount != null && cogsCurrency != null) {
+                    cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
+                    cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
+                    LocalDate businessDay = day;
+                    dailyCogs.computeIfAbsent(businessDay, ignored -> new TreeMap<>())
+                        .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(businessDay, cogsCurrency))
+                        .add(cogsAmount);
+                }
             } else if ("PENDING".equals(costingStatus)) {
                 cogsPendingCount++;
             } else {
@@ -129,7 +132,7 @@ public class FinanceOverviewService {
             .map(MutableCogsDay::toRecord).toList();
         return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
             paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows,
-            cogsPostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows);
+            cogsPostedCount, cogsPartiallyCostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows);
     }
 
     private BigDecimal amount(BigDecimal value) {
@@ -186,8 +189,8 @@ public class FinanceOverviewService {
         Instant periodStart, Instant periodEnd, int completedOrderCount, int paidOrderCount,
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
-        List<DailyRow> daily, List<OrderRow> orders, int cogsPostedOrderCount, int cogsPendingOrderCount,
-        int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
+        List<DailyRow> daily, List<OrderRow> orders, int cogsPostedOrderCount, int cogsPartiallyCostedOrderCount,
+        int cogsPendingOrderCount, int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
         List<DailyCogsRow> dailyCogs) {}
 
     public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
