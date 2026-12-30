@@ -6,6 +6,8 @@ ALTER TABLE cafe_orders
     ADD COLUMN inventory_cogs_currency VARCHAR(3);
 ALTER TABLE cafe_orders
     ADD COLUMN inventory_costing_note VARCHAR(500);
+ALTER TABLE cafe_orders
+    ADD COLUMN inventory_costing_retryable BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE inventory_stock_movements_v21 (
     id BLOB NOT NULL PRIMARY KEY,
