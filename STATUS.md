@@ -248,13 +248,12 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V13/PostgreSQL V19 add a nullable recipe snapshot reference. Existing order rows remain preserved.
 - Analysis only; no automatic stock deduction, valuation, recipe costing, COGS, margin or profit.
 
-## Receipt-to-supplier-price linkage — in review (2026-12-30)
+## Receipt-to-supplier-price linkage — merged 2026-12-30
 
-- Branch: `feature/receipt-price-linkage`.
-- Stock receipts can reference the exact append-only supplier price-history record used for that delivery. The selected price must belong to the same purchase pack and cannot be future-effective.
-- The receipt's idempotency fingerprint includes the selected price record, so a retry with a different price selection is rejected rather than silently replayed.
-- Receipt movement history returns the linked price currency, amount per pack, effective date and invoice reference. Existing receipts remain valid with a null price link.
-- SQLite V14 and PostgreSQL V20 add a nullable foreign-key reference; existing movement rows are retained.
-- This is source linkage only: no inventory valuation, FIFO/weighted-average allocation, recipe costing, COGS, margin or profit.
-- Integration tests cover valid linkage, cross-pack rejection, price-aware idempotency, and existing receipt/stock workflows. CI and review pending.
+- Backend PR #37 merged to `main` as `40beec65c30bc5cd6a074b890c1a3ea1e9803c18`; backend PR CI run #174 passed on exact head `e083eeb406d6ff51bcf797099960fe66bb2d09ea`.
+- Receipt requests can reference the exact append-only supplier price-history row used for the delivery. The backend verifies that the price belongs to the selected purchase pack and is not future-effective.
+- Receipt idempotency fingerprints include the selected price ID; reusing a request ID with a different price selection returns a conflict. Null price references preserve the prior fingerprint behavior and remain supported.
+- Movement history returns price ID, currency, amount per pack, effective date and invoice reference. Existing movement rows remain unpriced/null.
+- SQLite V14 and PostgreSQL V20 add the nullable foreign-key reference without rewriting existing stock records.
+- This is supplier-price provenance only; no cost allocation, inventory valuation, FIFO/weighted-average costing, recipe costing, COGS, margin or profit is calculated.
 - No production deployment or server changes.
