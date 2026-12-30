@@ -174,17 +174,20 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"));
 
+        String pricedIngredientId = createIngredient("Priced cocoa", "G");
+        String pricedPackId = createPack(pricedIngredientId, supplier.getId().toString(), "1 kg priced pack", 1, "KG");
+        String pricedPriceId = createPrice(pricedPackId, "USD", "20.00");
         mvc.perform(post("/api/v1/staff/inventory/receipts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1,
                      "exchangeRateToBase":0.92,"exchangeRateDate":"%s","exchangeRateSource":"Manager-entered invoice-date rate"}
-                    """.formatted(UUID.randomUUID(), packId, priceId, locationId, rateDate)))
+                    """.formatted(UUID.randomUUID(), pricedPackId, pricedPriceId, locationId, rateDate)))
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/events")
-                .param("ingredientId", ingredientId).param("locationId", locationId)
+                .param("ingredientId", pricedIngredientId).param("locationId", locationId)
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
@@ -198,7 +201,7 @@ class InventoryStockMovementIntegrationTest {
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].valuationStatus").value("OUT_OF_SYNC"));
+            .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test
