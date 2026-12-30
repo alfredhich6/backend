@@ -44,29 +44,29 @@ public class InventorySaleConsumptionService {
     @Transactional
     public void consumeForCompletedOrder(CafeOrder order, String actor) {
         if ("POSTED".equals(order.getInventoryCostingStatus())) return;
-        order.markInventoryCostingPending("Checking recipe snapshots, stock and moving-average valuation");
+        order.markInventoryCostingPending("Checking recipe snapshots, stock and moving-average valuation", false);
 
         Map<String, RequiredIssue> required = new LinkedHashMap<>();
         for (CafeOrderItem item : order.getItems()) {
             InventoryRecipe recipe = item.getRecipe();
             if (recipe == null || recipe.getLines().isEmpty()) {
-                order.markInventoryCostingPending("One or more sold menu items have no recipe snapshot");
+                order.markInventoryCostingPending("One or more sold menu items have no recipe snapshot", false);
                 return;
             }
             if (recipe.getYieldQuantity() == null || recipe.getYieldQuantity().signum() <= 0) {
-                order.markInventoryCostingPending("A saved recipe has an invalid batch yield");
+                order.markInventoryCostingPending("A saved recipe has an invalid batch yield", false);
                 return;
             }
             for (InventoryRecipeLine line : recipe.getLines()) {
                 if (line.getStockLocation() == null) {
-                    order.markInventoryCostingPending("A recipe ingredient has no assigned source stock location");
+                    order.markInventoryCostingPending("A recipe ingredient has no assigned source stock location", false);
                     return;
                 }
                 BigDecimal quantity = line.getQuantityBase()
                     .multiply(BigDecimal.valueOf(item.getQuantity()))
                     .divide(recipe.getYieldQuantity(), SCALE, RoundingMode.HALF_UP);
                 if (quantity.signum() <= 0) {
-                    order.markInventoryCostingPending("A recipe ingredient quantity is below supported stock precision");
+                    order.markInventoryCostingPending("A recipe ingredient quantity is below supported stock precision", false);
                     return;
                 }
                 Ingredient ingredient = line.getIngredient();
@@ -81,7 +81,7 @@ public class InventorySaleConsumptionService {
             }
         }
         if (required.isEmpty()) {
-            order.markInventoryCostingPending("No recipe ingredient quantities were available for this order");
+            order.markInventoryCostingPending("No recipe ingredient quantities were available for this order", false);
             return;
         }
 
@@ -101,7 +101,7 @@ public class InventorySaleConsumptionService {
             Ingredient ingredient = ingredients.findById(issue.ingredientId).orElse(null);
             InventoryLocation location = locations.findById(issue.locationId).orElse(null);
             if (ingredient == null || !ingredient.isActive() || location == null || !location.isActive()) {
-                order.markInventoryCostingPending("A recipe ingredient or its source stock location is inactive or missing");
+                order.markInventoryCostingPending("A recipe ingredient or its source stock location is inactive or missing", true);
                 return;
             }
             BigDecimal onHand = movements.balance(issue.ingredientId, issue.locationId);
@@ -124,12 +124,12 @@ public class InventorySaleConsumptionService {
                 ? state.getInventoryValue().setScale(SCALE, RoundingMode.HALF_UP)
                 : state.averageUnitCost().multiply(issue.quantity).setScale(SCALE, RoundingMode.HALF_UP);
             if (issueValue.signum() < 0 || issueValue.precision() > 24) {
-                order.markInventoryCostingPending("Calculated ingredient cost exceeds supported precision");
+                order.markInventoryCostingPending("Calculated ingredient cost exceeds supported precision", false);
                 return;
             }
             totalCost = totalCost.add(issueValue).setScale(SCALE, RoundingMode.HALF_UP);
             if (totalCost.precision() > 24) {
-                order.markInventoryCostingPending("Order cost exceeds supported precision");
+                order.markInventoryCostingPending("Order cost exceeds supported precision", false);
                 return;
             }
             prepared.add(new PreparedIssue(issue, ingredient, location, onHand, issueValue));
