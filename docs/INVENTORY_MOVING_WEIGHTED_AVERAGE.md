@@ -114,3 +114,8 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 - A batch total and per-menu-unit estimate are returned only when every recipe line is valued and synchronized. If any line is unvalued, out of sync or has no usable average unit cost, the total is null and the response identifies the missing line(s) and coverage percentage.
 - Menu items without a recipe are explicitly marked NO_RECIPE. Estimates use the current recipe and current valuation; they are not historical COGS for prior orders.
 - This report does not deduct stock, allocate recipe cost to sales, calculate COGS, margin or profit, or imply that stock on hand is sufficient to produce a full batch.
+
+
+## Delivery note — location-based recipe cost estimate
+- Backend PR #59 implements the Manager-only location-based theoretical recipe cost endpoint. It uses the latest recipe version and current synchronized moving-average ingredient costs; totals are withheld if any line is unvalued or out of sync.
+- It does not allocate ingredient cost to historical sales, deduct stock, or calculate COGS, margin or profit.

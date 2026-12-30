@@ -90,6 +90,6 @@
 
 
 ## Recipe cost estimates by stock location
-- [ ] Add a Manager-only recipe cost estimate using the latest recipe version and current moving weighted average for a selected inventory location (backend branch `feature/location-based-recipe-cost-estimates-clean`; in review).
-- [ ] Show total batch and per-menu-unit cost only when all recipe lines have synchronized valued stock; otherwise show missing-cost coverage without inventing a total.
+- [x] Add a Manager-only recipe cost estimate using the latest recipe version and current moving weighted average for a selected inventory location (backend PR #59).
+- [x] Show total batch and per-menu-unit cost only when all recipe lines have synchronized valued stock; otherwise show missing-cost coverage without inventing a total.
 - [ ] Keep this separate from actual sale consumption, COGS, margin and profit until order-to-stock location allocation is designed.
