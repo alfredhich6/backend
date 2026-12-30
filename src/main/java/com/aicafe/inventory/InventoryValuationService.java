@@ -130,8 +130,15 @@ public class InventoryValuationService {
     private ValuationView view(InventoryValuationEvent e) {
         InventoryValuationBalance state = balances.findByIngredient_IdAndLocation_Id(
             e.getIngredient().getId(), e.getLocation().getId()).orElseThrow();
+        BigDecimal onHand = movements.balance(e.getIngredient().getId(), e.getLocation().getId());
+        if (onHand == null) onHand = BigDecimal.ZERO;
+        onHand = onHand.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        if (onHand.compareTo(state.getQuantityBase()) != 0)
+            return new ValuationView(e.getIngredient().getId(), e.getIngredient().getName(), e.getIngredient().getBaseUnit(),
+                e.getLocation().getId(), e.getLocation().getName(), onHand, null, null, state.getCurrency(),
+                "OUT_OF_SYNC", state.getUpdatedAt());
         return new ValuationView(e.getIngredient().getId(), e.getIngredient().getName(), e.getIngredient().getBaseUnit(),
-            e.getLocation().getId(), e.getLocation().getName(), state.getQuantityBase(), state.getInventoryValue(),
+            e.getLocation().getId(), e.getLocation().getName(), onHand, state.getInventoryValue(),
             state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
     }
     private static String key(UUID ingredient, UUID location) { return ingredient + "|" + location; }
