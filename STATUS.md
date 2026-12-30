@@ -258,3 +258,16 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is source linkage only: no inventory valuation, FIFO/weighted-average allocation, recipe costing, COGS, margin or profit.
 - Integration tests cover valid linkage, cross-pack rejection, price-aware idempotency, and existing receipt/stock workflows. CI and review pending.
 - No production deployment or server changes.
+
+
+## Inventory receipt price coverage — in review (2026-12-30)
+
+- Branch: `feature/inventory-cost-coverage`.
+- Manager-only read-only endpoint: `GET /api/v1/staff/inventory/cost-coverage?fromDate=&toDate=&timeZone=`.
+- Reports receipt counts and quantities with/without an attached supplier price, grouped by ingredient and stock location.
+- Priced receipt observations are separated by ISO currency. The weighted observed purchase price per canonical base unit is calculated from linked receipts only; currencies are never combined or converted.
+- Inclusive IANA business-date range; maximum 366 days and 10,000 receipts. Oversized reports are rejected rather than truncated.
+- Historical receipts without price links remain explicitly unpriced. No price is inferred or backfilled.
+- This is a costing-readiness and purchase-price analysis only. It does not value current on-hand stock or calculate inventory valuation, FIFO/weighted-average inventory cost, recipe cost, COGS, margin or profit.
+- Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. CI and review pending.
+- No production deployment or server changes.
