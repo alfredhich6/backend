@@ -393,4 +393,5 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Available unvalued or out-of-sync stock is still physically issued so the stock ledger reflects what the café used; its unknown value is not invented or included in COGS. The affected valuation remains visibly out of sync/unvalued for reconciliation.
 - Orders are marked `POSTED` only when every sold item is recipe-covered and every required ingredient quantity is fully available and valued. Otherwise they are `PARTIALLY_COSTED` with COGS only for valued stock actually issued. Orders with no recipe tracking remain `NOT_ASSESSED`.
 - Finance overview now separates fully posted, partially costed, pending and not-assessed counts. Currency totals include recorded COGS from both fully and partially costed orders.
-- Integration tests cover mixed recipe/no-recipe orders, insufficient stock with zero-ending balances, and physical issues where valuation is unknown. CI and local Windows SQLite verification are pending.
+- Backend PR #68 merged to `main` as `9db42ceef0fd64b596e2777f35eb65434b30aa0b`; exact-head Backend CI run #52764259054 passed Maven integration tests and packaging.
+- Integration tests cover mixed recipe/no-recipe orders, insufficient stock with zero-ending balances, and physical issues where valuation is unknown. Local Windows SQLite verification remains pending.
