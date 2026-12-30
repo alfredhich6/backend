@@ -433,6 +433,8 @@ public class InventoryValuationService {
 
     @Transactional
     public ValuationView applyCostEvidence(CostEvidenceCommand command, String actor) {
+        String expectedBaseCurrency = clean(command.expectedBaseCurrency()).toUpperCase(Locale.ROOT);
+        validateCurrency(expectedBaseCurrency);
         String sourceCurrency = clean(command.sourceCurrency()).toUpperCase(Locale.ROOT);
         validateCurrency(sourceCurrency);
         BigDecimal sourceAmount = command.sourceAmount();
@@ -444,11 +446,10 @@ public class InventoryValuationService {
         if (reference.length() > 100 || reason.isBlank() || reason.length() > 500)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required and the reference must be 100 characters or fewer");
 
-        InventoryCostingSettings beforeLockSettings = currentSettings();
         BigDecimal rate;
         LocalDate rateDate;
         String rateSource;
-        if (sourceCurrency.equals(beforeLockSettings.getBaseCurrency())) {
+        if (sourceCurrency.equals(expectedBaseCurrency)) {
             if (command.exchangeRateToBase() != null || command.exchangeRateDate() != null
                     || (command.exchangeRateSource() != null && !command.exchangeRateSource().isBlank()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Base-currency evidence uses an exact 1:1 rate; omit foreign-currency rate fields");
@@ -465,7 +466,7 @@ public class InventoryValuationService {
                     "Foreign-currency evidence requires a positive rate, a non-future rate date and a source note");
             rate = rate.setScale(12, RoundingMode.HALF_UP);
         }
-        String requestFingerprint = fingerprint(command.ingredientId() + "|" + command.locationId() + "|"
+        String requestFingerprint = fingerprint(expectedBaseCurrency + "|" + command.ingredientId() + "|" + command.locationId() + "|"
             + canonical(command.confirmedOnHandQuantity()) + "|" + sourceCurrency + "|" + canonical(sourceAmount)
             + "|" + canonical(rate) + "|" + rateDate + "|" + rateSource + "|" + reference + "|" + reason);
         var existing = events.findByRequestId(command.requestId());
@@ -492,7 +493,7 @@ public class InventoryValuationService {
         }
 
         InventoryCostingSettings current = currentSettings();
-        if (!sourceCurrency.equals(current.getBaseCurrency()) && rate == null)
+        if (!expectedBaseCurrency.equals(current.getBaseCurrency()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Base currency changed; refresh the valuation and retry");
         BigDecimal onHand = movements.balance(ingredient.getId(), location.getId());
         if (onHand == null) onHand = BigDecimal.ZERO;
@@ -567,7 +568,7 @@ public class InventoryValuationService {
         }
     }
     public record CostEvidenceCommand(UUID requestId, UUID ingredientId, UUID locationId,
-        BigDecimal confirmedOnHandQuantity, String sourceCurrency, BigDecimal sourceAmount,
+        String expectedBaseCurrency, BigDecimal confirmedOnHandQuantity, String sourceCurrency, BigDecimal sourceAmount,
         BigDecimal exchangeRateToBase, LocalDate exchangeRateDate, String exchangeRateSource,
         String reference, String reason) {}
     public record OpeningCommand(UUID requestId, UUID ingredientId, UUID locationId,
