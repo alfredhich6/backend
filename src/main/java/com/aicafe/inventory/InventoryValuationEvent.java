@@ -25,6 +25,12 @@ public class InventoryValuationEvent {
     @Column(nullable = false, length = 500) private String reason;
     @Column(name = "recorded_by", nullable = false, length = 100) private String recordedBy;
     @Column(name = "recorded_at", nullable = false) private Instant recordedAt;
+    @Column(name = "source_currency", length = 3) private String sourceCurrency;
+    @Column(name = "source_amount", precision = 24, scale = 9) private BigDecimal sourceAmount;
+    @Column(name = "exchange_rate_to_base", precision = 24, scale = 12) private BigDecimal exchangeRateToBase;
+    @Column(name = "exchange_rate_date") private java.time.LocalDate exchangeRateDate;
+    @Column(name = "exchange_rate_source", length = 200) private String exchangeRateSource;
+    @Column(name = "base_amount", precision = 24, scale = 9) private BigDecimal baseAmount;
 
     protected InventoryValuationEvent() {}
     public InventoryValuationEvent(UUID requestId, String fingerprint, Ingredient ingredient, InventoryLocation location,
@@ -34,6 +40,21 @@ public class InventoryValuationEvent {
         this.valueDelta = value; this.resultingQuantity = quantity; this.resultingValue = value;
         this.currency = currency; this.reference = clean(reference); this.reason = reason.trim();
         this.recordedBy = actor; this.recordedAt = Instant.now();
+        this.sourceCurrency = null; this.sourceAmount = null; this.exchangeRateToBase = null;
+        this.exchangeRateDate = null; this.exchangeRateSource = null; this.baseAmount = value;
+    }
+    public InventoryValuationEvent(UUID requestId, String fingerprint, Ingredient ingredient, InventoryLocation location,
+            BigDecimal quantity, BigDecimal sourceAmount, String sourceCurrency, BigDecimal exchangeRateToBase,
+            java.time.LocalDate exchangeRateDate, String exchangeRateSource, BigDecimal baseAmount,
+            String reference, String actor) {
+        this.requestId = requestId; this.requestFingerprint = fingerprint; this.ingredient = ingredient;
+        this.location = location; this.eventType = "RECEIPT_VALUATION"; this.quantityDelta = quantity;
+        this.valueDelta = baseAmount; this.resultingQuantity = quantity; this.resultingValue = baseAmount;
+        this.currency = "EUR"; this.reference = clean(reference); this.reason = "Priced supplier receipt";
+        this.recordedBy = actor; this.recordedAt = Instant.now(); this.sourceCurrency = sourceCurrency;
+        this.sourceAmount = sourceAmount; this.exchangeRateToBase = exchangeRateToBase;
+        this.exchangeRateDate = exchangeRateDate; this.exchangeRateSource = clean(exchangeRateSource);
+        this.baseAmount = baseAmount;
     }
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     public UUID getId() { return id; }
@@ -51,4 +72,10 @@ public class InventoryValuationEvent {
     public String getReason() { return reason; }
     public String getRecordedBy() { return recordedBy; }
     public Instant getRecordedAt() { return recordedAt; }
+    public String getSourceCurrency() { return sourceCurrency; }
+    public BigDecimal getSourceAmount() { return sourceAmount; }
+    public BigDecimal getExchangeRateToBase() { return exchangeRateToBase; }
+    public java.time.LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public BigDecimal getBaseAmount() { return baseAmount; }
 }
