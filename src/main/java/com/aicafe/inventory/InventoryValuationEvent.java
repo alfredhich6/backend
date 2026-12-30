@@ -85,6 +85,20 @@ public class InventoryValuationEvent {
         this.exchangeRateToBase = exchangeRate; this.exchangeRateDate = exchangeRateDate;
         this.exchangeRateSource = clean(exchangeRateSource); this.baseAmount = this.resultingValue;
     }
+    public InventoryValuationEvent(UUID requestId, String fingerprint, Ingredient ingredient, InventoryLocation location,
+            BigDecimal quantityDelta, BigDecimal sourceAmount, String sourceCurrency, BigDecimal exchangeRateToBase,
+            java.time.LocalDate exchangeRateDate, String exchangeRateSource, BigDecimal baseAmount,
+            BigDecimal resultingQuantity, BigDecimal resultingValue, String baseCurrency, String reference,
+            String reason, String actor) {
+        this.requestId = requestId; this.requestFingerprint = fingerprint; this.ingredient = ingredient;
+        this.location = location; this.eventType = "COUNT_GAIN_VALUATION"; this.quantityDelta = quantityDelta;
+        this.valueDelta = baseAmount; this.resultingQuantity = resultingQuantity; this.resultingValue = resultingValue;
+        this.currency = baseCurrency; this.reference = clean(reference); this.reason = reason.trim();
+        this.recordedBy = actor; this.recordedAt = Instant.now(); this.sourceCurrency = sourceCurrency;
+        this.sourceAmount = sourceAmount; this.exchangeRateToBase = exchangeRateToBase;
+        this.exchangeRateDate = exchangeRateDate; this.exchangeRateSource = clean(exchangeRateSource);
+        this.baseAmount = baseAmount;
+    }
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     public UUID getId() { return id; }
     public UUID getRequestId() { return requestId; }
