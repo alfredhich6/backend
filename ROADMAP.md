@@ -71,8 +71,8 @@
 - [x] Add effective-dated costing settings: method `MOVING_WEIGHTED_AVERAGE`, initial base currency EUR, and append-only valuation events/state (backend PR #46).
 - [x] Maintain valuation per ingredient and stock location; use decimal-safe arithmetic and serialized ingredient-level stock writes (backend PR #46).
 - [x] Add Manager-controlled opening valuation for existing on-hand quantities. Existing unpriced stock remains explicitly unvalued until evidenced opening value is entered (backend PR #46).
-- [ ] Integrate priced supplier receipts with moving-average updates and manual foreign-currency rates (backend implementation in review).
-- [ ] Apply weighted-average rules to waste/issues, transfers, and physical counts; keep unknown-cost count gains explicitly unvalued.
+- [x] Integrate priced supplier receipts with moving-average updates and manual foreign-currency rates (backend PR #47).
+- [x] Apply weighted-average rules to waste/issues, transfers, and physical counts; unknown-cost gains remain unvalued when no reliable average exists (implementation in review).
 - [ ] Add controlled, effective-dated base-currency revaluation before allowing currency changes. Preserve historical rates, currencies and valuation snapshots.
 - [ ] Add Manager Inventory UI and audit/drill-down. Do not claim tax-adjusted landed cost, recipe cost, COGS, margin or profit until the required source data/workflows exist.
 - Policy: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md`. Historical receipts without prices remain unvalued; no automatic FX lookup or inferred costs.
