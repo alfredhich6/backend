@@ -335,3 +335,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Batch cost and cost per menu unit are returned only when every recipe ingredient has a synchronized, valued balance in the current base currency. Otherwise the result is `INCOMPLETE_COST`, exposes line-level missing valuation status and coverage, and returns no total cost.
 - Menu items without a recipe are `NO_RECIPE`. Estimates are location-specific and reflect current stock valuation, not historical order recipe snapshots.
 - This is a current theoretical recipe-cost estimate only. It does not deduct stock, allocate costs to completed sales, calculate COGS, margin or profit. No production migration or deployment.
+
+
+## Recipe ingredient source-location mapping — implementation in review (2026-12-30)
+- Branch `feature/recipe-line-source-locations` adds an optional stock location to each immutable recipe ingredient line. New Manager-created recipes can assign a source location per ingredient; old recipe versions remain explicitly unassigned and unchanged.
+- Recipe history responses expose the saved source location. The location-based theoretical cost endpoint now uses each line's assigned location; its selected location is only a fallback for legacy unassigned lines.
+- Adds SQLite V20 and PostgreSQL V26 migrations, Manager recipe API validation for active locations, and integration coverage for recipes sourcing different ingredients from different locations.
+- This is preparation for auditable sales stock issues and COGS; no stock is deducted on order completion yet. CI is pending. No production migration or deployment.
