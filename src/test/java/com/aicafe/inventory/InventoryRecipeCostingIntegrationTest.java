@@ -48,8 +48,8 @@ class InventoryRecipeCostingIntegrationTest {
         String milkId = createIngredient("Cost milk", "ML");
         String locationId = createLocation("Recipe costing store");
 
-        receive(createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG"),
-            createPrice(createPack(flourId, supplier.getId().toString(), "duplicate flour pack", 2, "KG"), "EUR", "4.00"), locationId);
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
 
         String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
         String milkPrice = createPrice(milkPack, "EUR", "3.00");
@@ -151,7 +151,7 @@ class InventoryRecipeCostingIntegrationTest {
         MvcResult category = mvc.perform(post("/api/v1/staff/menu/categories")
                 .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Recipe costing category\",\"sortOrder\":0,\"active\":true}"))
+                .content("{\"name\":\"" + name + " category\",\"sortOrder\":0,\"active\":true}"))
             .andExpect(status().isCreated()).andReturn();
         String categoryId = mapper.readTree(category.getResponse().getContentAsString()).get("id").asText();
         MvcResult item = mvc.perform(post("/api/v1/staff/menu/items")
