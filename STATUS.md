@@ -327,3 +327,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - The event preserves source currency/amount, rate/date/source, base amount, quantity/value delta, resulting balance, actor and timestamp. Exact retries are idempotent. Stale confirmed quantities, missing prior valuation, non-positive differences and unsupported costs are rejected.
 - Valuation balance responses expose known valued quantity and additional unvalued quantity while keeping monetary value and average unit cost hidden until synchronized.
 - SQLite V19 and PostgreSQL V25 add the append-only `COUNT_GAIN_VALUATION` event type. CI is pending. No production migration or deployment.
+
+
+## Location-based recipe cost estimates — implementation in review (2026-12-30)
+- Branch `feature/location-based-recipe-cost-estimates` adds Manager-only GET `/api/v1/staff/inventory/valuation/recipe-costs?locationId=`.
+- For each menu item, the endpoint uses the latest append-only recipe version and calculates ingredient line cost using the selected location's current moving-weighted-average unit cost.
+- Batch cost and cost per menu unit are returned only when every recipe ingredient has a synchronized, valued balance in the current base currency. Otherwise the result is `INCOMPLETE_COST`, exposes line-level missing valuation status and coverage, and returns no total cost.
+- Menu items without a recipe are `NO_RECIPE`. Estimates are location-specific and reflect current stock valuation, not historical order recipe snapshots.
+- This is a current theoretical recipe-cost estimate only. It does not deduct stock, allocate costs to completed sales, calculate COGS, margin or profit. CI is pending. No production migration or deployment.
