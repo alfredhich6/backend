@@ -124,7 +124,7 @@ public class InventoryValuationService {
     }
 
     private InventoryCostingSettings currentSettings() {
-        return settings.findById((short) 1)
+        return settings.findById(1)
             .orElseThrow(() -> new IllegalStateException("Inventory costing settings have not been initialized"));
     }
     private ValuationView view(InventoryValuationEvent e) {
