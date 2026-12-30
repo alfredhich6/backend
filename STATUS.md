@@ -187,3 +187,14 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is master-data setup only. It does not claim stock quantities, purchase costs, inventory valuation, recipe costs or COGS. Stock receipts/movements, unit conversions, supplier purchase pricing and recipe BOM are later increments.
 - Integration tests cover Manager-only access, creation, duplicate prevention, unsupported units and deactivation.
 - Frontend integration and CI are pending.
+
+
+## Inventory purchase units and supplier price history — implementation in review
+- Branch: `feature/inventory-purchase-prices`.
+- Adds supplier-specific purchase pack definitions linked to existing ingredients and suppliers. Pack quantity/unit are converted to the ingredient's canonical base unit (G/KG, ML/L, or EACH); cross-dimension conversions are rejected.
+- Adds append-only supplier price history per purchase pack, retaining ISO currency, price per pack, effective date, invoice reference, notes, actor and recording timestamp. Historical prices are not overwritten.
+- Adds Manager-only APIs under `/api/v1/staff/inventory/purchase-packs` and `/purchase-packs/{id}/prices`.
+- SQLite V10 and PostgreSQL V16 are forward-only migrations; no existing data is reset.
+- Integration tests cover 10 kg to 10,000 g conversion, price history retention/order, dimension mismatch and Manager-only access.
+- This increment records purchase pack conversions and prices only; it does not receive stock, change on-hand quantities, value inventory, or calculate COGS/profit.
+- CI pending. No production deployment.
