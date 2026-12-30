@@ -22,6 +22,8 @@ public class InventoryStockMovement {
     @Column(name = "counted_quantity_base", precision = 18, scale = 9) private BigDecimal countedQuantityBase;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "purchase_pack_id") private IngredientPurchasePack purchasePack;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "purchase_price_id") private IngredientPurchasePrice purchasePrice;
     @Column(length = 100) private String reference;
     @Column(length = 500) private String reason;
     @Column(name = "recorded_by", nullable = false, length = 100) private String recordedBy;
@@ -33,6 +35,14 @@ public class InventoryStockMovement {
             InventoryLocation location, String movementType, BigDecimal quantityBase,
             BigDecimal countedQuantityBase, IngredientPurchasePack purchasePack,
             String reference, String reason, String recordedBy) {
+        this(operationId, requestFingerprint, ingredient, location, movementType, quantityBase,
+            countedQuantityBase, purchasePack, null, reference, reason, recordedBy);
+    }
+
+    public InventoryStockMovement(UUID operationId, String requestFingerprint, Ingredient ingredient,
+            InventoryLocation location, String movementType, BigDecimal quantityBase,
+            BigDecimal countedQuantityBase, IngredientPurchasePack purchasePack, IngredientPurchasePrice purchasePrice,
+            String reference, String reason, String recordedBy) {
         this.operationId = operationId;
         this.requestFingerprint = requestFingerprint;
         this.ingredient = ingredient;
@@ -41,6 +51,7 @@ public class InventoryStockMovement {
         this.quantityBase = quantityBase;
         this.countedQuantityBase = countedQuantityBase;
         this.purchasePack = purchasePack;
+        this.purchasePrice = purchasePrice;
         this.reference = clean(reference);
         this.reason = clean(reason);
         this.recordedBy = recordedBy;
@@ -59,6 +70,7 @@ public class InventoryStockMovement {
     public BigDecimal getQuantityBase() { return quantityBase; }
     public BigDecimal getCountedQuantityBase() { return countedQuantityBase; }
     public IngredientPurchasePack getPurchasePack() { return purchasePack; }
+    public IngredientPurchasePrice getPurchasePrice() { return purchasePrice; }
     public String getReference() { return reference; }
     public String getReason() { return reason; }
     public String getRecordedBy() { return recordedBy; }
