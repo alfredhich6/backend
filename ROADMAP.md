@@ -82,3 +82,8 @@
 - [ ] Complete review and merge of controlled, effective-dated base-currency revaluation (branch `feature/inventory-base-currency-change`). Require a Manager-entered conversion rate, date, source and reason; block conversion until all on-hand stock has a synchronized evidenced valuation.
 - [ ] Add evidenced valuation adjustments for previously unvalued stock/count gains where required.
 - [ ] Only after recipe usage and stock valuation are complete, design cost allocation and COGS. Do not infer profit or margin.
+
+
+## Evidence-backed count-gain valuation
+- [ ] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average for known stock (backend branch `feature/inventory-count-gain-evidence`; in review).
+- [ ] Add the corresponding Manager Inventory form and audit display.
