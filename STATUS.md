@@ -250,13 +250,15 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 ## Receipt-to-supplier-price linkage — merged 2026-12-30
 
-- Backend PR #37 merged to `main` as `40beec65c30bc5cd6a074b890c1a3ea1e9803c18`; backend PR CI run #174 passed on exact head `e083eeb406d6ff51bcf797099960fe66bb2d09ea`.
-- Receipt requests can reference the exact append-only supplier price-history row used for the delivery. The backend verifies that the price belongs to the selected purchase pack and is not future-effective.
-- Receipt idempotency fingerprints include the selected price ID; reusing a request ID with a different price selection returns a conflict. Null price references preserve prior fingerprint behavior and remain supported.
-- Movement history returns price ID, currency, amount per pack, effective date and invoice reference. Existing movement rows remain unpriced/null.
-- SQLite V14 and PostgreSQL V20 add the nullable foreign-key reference without rewriting existing stock records.
-- This is supplier-price provenance only; no cost allocation, inventory valuation, costing, recipe costing, COGS, margin or profit is calculated.
+- Backend PR #37 merged to `main` as `40beec65c30bc5cd6a074b890c1a3ea1e9803c18`; backend PR CI run #174 passed on exact merge-test head `e083eeb406d6ff51bcf797099960fe66bb2d09ea`.
+- Stock receipt requests may reference an existing append-only supplier price-history record. The backend verifies that the price belongs to the exact purchase pack and is not future-effective.
+- Receipt movement rows preserve the selected price-record ID; movement responses expose currency, per-pack price, effective date and invoice reference for audit/drill-down.
+- Price linkage is optional so deliveries can still be received when invoice pricing has not yet been entered. Existing receipts remain unpriced and are not backfilled.
+- Request fingerprints include the selected price record; the null-price fingerprint remains compatible with receipts created before this change.
+- SQLite V14 and PostgreSQL V20 add a nullable price-source foreign key. Existing stock and purchase records are retained.
+- This is cost-source traceability only. It does not allocate purchase cost to stock, calculate inventory valuation, choose FIFO/weighted-average costing, or calculate recipe cost/COGS/margin/profit.
 - No production deployment or server changes.
+
 
 ## Inventory receipt price coverage — in review (2026-12-30)
 
