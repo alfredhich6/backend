@@ -291,3 +291,15 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Integration tests cover EUR receipt valuation, successive-receipt weighted-average blending, manual USD-to-EUR conversion, unpriced stock remaining unvalued, idempotent stock receipt retries, and existing inventory workflows.
 - This increment does not yet cost waste, transfers, or count adjustments. No COGS, margin, profit, automatic FX lookup, currency-change workflow, or frontend valuation UI is included.
 - No production migration or deployment.
+
+
+## Moving weighted-average stock movement valuation — implementation in review
+
+- Branch: `feature/inventory-movement-valuation`.
+- Supplier receipt valuation is merged in PR #47. This increment applies the current moving average to waste, transfers and physical count adjustments.
+- Waste reduces stock value at the location's current average cost; disposing of the full remaining quantity removes the full remaining value to avoid rounding residue.
+- Transfers remove value from the source at its current average and add that same value to the destination, preserving value across locations when both sides have reliable synchronized valuations. If either side is unvalued or out of sync, neither valuation side is silently guessed; stock movement is recorded and affected balances visibly become/out remain out of sync or unvalued.
+- Physical count decreases and gains use the current location average when a synchronized valued balance exists. A count to zero removes all remaining value. A positive count from zero/unvalued stock is not assigned an invented cost.
+- SQLite V17 and PostgreSQL V23 expand the append-only valuation event types. Paired transfer events use deterministic leg request IDs while the stock transfer remains one atomic operation.
+- Tests verify the numerical impact of waste, transfer and count adjustments against a priced EUR stock receipt. Additional verification is required by CI on the exact PR head.
+- No COGS, margin, profit, automatic FX lookup, currency-change workflow, frontend valuation UI, production migration or deployment.
