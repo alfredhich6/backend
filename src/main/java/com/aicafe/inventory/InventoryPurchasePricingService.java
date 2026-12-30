@@ -53,7 +53,7 @@ public class InventoryPurchasePricingService {
             || (base.equals("EACH") && normalizedUnit.equals("EACH"));
         if (!sameDimension) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
             "Purchase unit must match the ingredient base-unit dimension");
-        BigDecimal baseQuantity = quantity.multiply(TO_BASE.get(normalizedUnit)).divide(TO_BASE.get(base), 6, RoundingMode.UNNECESSARY);
+        BigDecimal baseQuantity = quantity.multiply(TO_BASE.get(normalizedUnit)).divide(TO_BASE.get(base), 9, RoundingMode.UNNECESSARY);
         IngredientPurchasePack saved = packs.saveAndFlush(new IngredientPurchasePack(
             ingredient, supplier, label, quantity, normalizedUnit, baseQuantity));
         return PackView.from(saved);
