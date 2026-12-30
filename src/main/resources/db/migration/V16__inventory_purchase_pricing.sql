@@ -5,7 +5,7 @@ CREATE TABLE ingredient_purchase_packs (
     pack_label VARCHAR(120) NOT NULL,
     pack_quantity NUMERIC(18,6) NOT NULL CHECK (pack_quantity > 0),
     pack_unit VARCHAR(12) NOT NULL CHECK (pack_unit IN ('G', 'KG', 'ML', 'L', 'EACH')),
-    base_quantity NUMERIC(18,6) NOT NULL CHECK (base_quantity > 0),
+    base_quantity NUMERIC(18,9) NOT NULL CHECK (base_quantity > 0),
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
