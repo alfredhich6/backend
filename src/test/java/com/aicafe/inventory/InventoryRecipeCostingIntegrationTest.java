@@ -197,10 +197,10 @@ class InventoryRecipeCostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(1.0, completedCostedOrder.path("inventoryCogsAmount").asDouble(), 0.000001);
         org.junit.jupiter.api.Assertions.assertEquals("EUR", completedCostedOrder.path("inventoryCogsCurrency").asText());
 
-        org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("1700.000000000"),
-            movements.balance(UUID.fromString(flourId), UUID.fromString(locationId)));
-        org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("2600.000000000"),
-            movements.balance(UUID.fromString(milkId), UUID.fromString(locationId)));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("1700")
+            .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2600")
+            .compareTo(movements.balance(UUID.fromString(milkId), UUID.fromString(locationId))));
         org.junit.jupiter.api.Assertions.assertEquals(2,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
                 Integer.class));
@@ -239,9 +239,8 @@ class InventoryRecipeCostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(0,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_valuation_events WHERE event_type = 'SALE_ISSUE'",
                 Integer.class));
-        org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("2000.000000000"),
-            jdbc.queryForObject("SELECT SUM(quantity_base) FROM inventory_stock_movements WHERE ingredient_id = ? AND location_id = ?",
-                java.math.BigDecimal.class, UUID.fromString(flourId), UUID.fromString(locationId)));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2000")
+            .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
     }
 
     private String placeOrder(String menuItemId, int quantity) throws Exception {
