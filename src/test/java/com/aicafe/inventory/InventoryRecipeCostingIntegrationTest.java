@@ -1,0 +1,221 @@
+package com.aicafe.inventory;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.finance.Supplier;
+import com.aicafe.finance.SupplierRepository;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class InventoryRecipeCostingIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired StaffUserRepository users;
+    @Autowired SupplierRepository suppliers;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+
+    @BeforeEach
+    void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("recipe-cost-manager", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
+        users.saveAndFlush(new StaffUser("recipe-cost-staff", encoder.encode("another-strong-password"), StaffRole.STAFF));
+    }
+
+    @Test
+    void calculatesLatestRecipeBatchAndPerUnitCostFromMovingAverageAtSelectedLocation() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Recipe cost supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Cost flour", "G");
+        String milkId = createIngredient("Cost milk", "ML");
+        String locationId = createLocation("Recipe costing store");
+
+        receive(createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG"),
+            createPrice(createPack(flourId, supplier.getId().toString(), "duplicate flour pack", 2, "KG"), "EUR", "4.00"), locationId);
+
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        String milkPrice = createPrice(milkPack, "EUR", "3.00");
+        receive(milkPack, milkPrice, locationId);
+
+        String menuItemId = createMenuItem("Pancake cost test");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000");
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
+                .param("locationId", locationId)
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].menuItemName").value("Pancake cost test"))
+            .andExpect(jsonPath("$[0].status").value("COSTED_ESTIMATE"))
+            .andExpect(jsonPath("$[0].recipeVersion").value(1))
+            .andExpect(jsonPath("$[0].lineCount").value(2))
+            .andExpect(jsonPath("$[0].valuedLineCount").value(2))
+            .andExpect(jsonPath("$[0].missingLineCount").value(0))
+            .andExpect(jsonPath("$[0].costCoveragePercentage").value(100.0))
+            .andExpect(jsonPath("$[0].estimatedBatchCost").value(5.0))
+            .andExpect(jsonPath("$[0].estimatedCostPerMenuUnit").value(0.5))
+            .andExpect(jsonPath("$[0].currency").value("EUR"))
+            .andExpect(jsonPath("$[0].lines[0].averageUnitCost").value(0.002))
+            .andExpect(jsonPath("$[0].lines[0].estimatedLineCost").value(3.0))
+            .andExpect(jsonPath("$[0].lines[1].averageUnitCost").value(0.001))
+            .andExpect(jsonPath("$[0].lines[1].estimatedLineCost").value(2.0));
+    }
+
+    @Test
+    void incompleteValuationHidesRecipeTotalAndNoRecipeIsClearlyReported() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Incomplete recipe supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Known flour", "G");
+        String milkId = createIngredient("Unpriced milk", "ML");
+        String locationId = createLocation("Incomplete costing store");
+
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        receive(milkPack, null, locationId);
+
+        String recipeMenuItem = createMenuItem("Incomplete pancake");
+        String noRecipeMenuItem = createMenuItem("Uncosted tea");
+        createRecipe(recipeMenuItem, "10", flourId, "1500", milkId, "2000");
+
+        MvcResult result = mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
+                .param("locationId", locationId)
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andReturn();
+        var rows = mapper.readTree(result.getResponse().getContentAsString());
+        var recipeRow = findMenuItem(rows, recipeMenuItem);
+        var noRecipeRow = findMenuItem(rows, noRecipeMenuItem);
+        org.junit.jupiter.api.Assertions.assertEquals("INCOMPLETE_COST", recipeRow.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(1, recipeRow.path("valuedLineCount").asInt());
+        org.junit.jupiter.api.Assertions.assertEquals(1, recipeRow.path("missingLineCount").asInt());
+        org.junit.jupiter.api.Assertions.assertEquals(50.0, recipeRow.path("costCoveragePercentage").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertTrue(recipeRow.path("estimatedBatchCost").isNull());
+        org.junit.jupiter.api.Assertions.assertTrue(recipeRow.path("estimatedCostPerMenuUnit").isNull());
+        org.junit.jupiter.api.Assertions.assertEquals("UNVALUED", recipeRow.path("lines").get(1).path("valuationStatus").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("NO_RECIPE", noRecipeRow.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(noRecipeRow.path("estimatedBatchCost").isNull());
+    }
+
+    @Test
+    void recipeCostEstimateIsManagerOnlyAndRequiresAnActiveLocation() throws Exception {
+        String locationId = createLocation("Protected recipe cost store");
+        mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
+                .param("locationId", locationId)
+                .with(user("recipe-cost-staff").roles("STAFF")))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/recipe-costs")
+                .param("locationId", UUID.randomUUID().toString())
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isNotFound());
+    }
+
+    private String createIngredient(String name, String unit) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/ingredients")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + name + "\",\"baseUnit\":\"" + unit + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createLocation(String name) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/locations")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"" + name + "\",\"description\":null}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createMenuItem(String name) throws Exception {
+        MvcResult category = mvc.perform(post("/api/v1/staff/menu/categories")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Recipe costing category\",\"sortOrder\":0,\"active\":true}"))
+            .andExpect(status().isCreated()).andReturn();
+        String categoryId = mapper.readTree(category.getResponse().getContentAsString()).get("id").asText();
+        MvcResult item = mvc.perform(post("/api/v1/staff/menu/items")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"categoryId":"%s","name":"%s","description":null,"price":5.00,"available":true}
+                    """.formatted(categoryId, name)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(item.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createPack(String ingredientId, String supplierId, String label, int quantity, String unit) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"ingredientId":"%s","supplierId":"%s","packLabel":"%s","packQuantity":%d,"packUnit":"%s"}
+                    """.formatted(ingredientId, supplierId, label, quantity, unit)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createPrice(String packId, String currency, String amount) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"currency":"%s","pricePerPack":%s,"effectiveDate":"%s","invoiceReference":"RECIPE-COST-001"}
+                    """.formatted(currency, amount, java.time.LocalDate.now())))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void receive(String packId, String priceId, String locationId) throws Exception {
+        String body = priceId == null
+            ? """
+              {"requestId":"%s","purchasePackId":"%s","locationId":"%s","packCount":1}
+              """.formatted(UUID.randomUUID(), packId, locationId)
+            : """
+              {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+              """.formatted(UUID.randomUUID(), packId, priceId, locationId);
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+    }
+
+    private void createRecipe(String menuItemId, String yield, String flourId, String flourQty,
+            String milkId, String milkQty) throws Exception {
+        mvc.perform(post("/api/v1/staff/inventory/recipes")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"menuItemId":"%s","yieldQuantity":%s,"notes":"Cost estimate recipe","lines":[
+                      {"ingredientId":"%s","quantityBase":%s},
+                      {"ingredientId":"%s","quantityBase":%s}
+                    ]}
+                    """.formatted(menuItemId, yield, flourId, flourQty, milkId, milkQty)))
+            .andExpect(status().isCreated());
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode findMenuItem(com.fasterxml.jackson.databind.JsonNode rows, String menuItemId) {
+        for (var row : rows) if (menuItemId.equals(row.path("menuItemId").asText())) return row;
+        throw new AssertionError("Recipe cost row not found for menu item " + menuItemId);
+    }
+}
