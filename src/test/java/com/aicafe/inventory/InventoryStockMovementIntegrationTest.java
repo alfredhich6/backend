@@ -67,6 +67,15 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(jsonPath("$[0].purchasePricePerPack").value(25.0))
             .andExpect(jsonPath("$[0].purchasePriceInvoiceReference").value("INV-PRICE-001"));
 
+        // Reusing the request ID with a different supplier-price link must not silently replay a different payload.
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":2,"reference":"DELIVERY-001"}
+                    """.formatted(receiptRequest, packId, newerPriceId, kitchenId)))
+            .andExpect(status().isConflict());
+
         // A retry with the same request ID and payload returns the original receipt instead of adding stock twice.
         mvc.perform(post("/api/v1/staff/inventory/receipts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
@@ -184,13 +193,13 @@ class InventoryStockMovementIntegrationTest {
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
 
-    private String createPurchasePrice(String packId, String currency, String amount, String effectiveDate) throws Exception {
+    private String createPurchasePrice(String packId, String currency, String amount) throws Exception {
         MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"currency":"%s","pricePerPack":%s,"effectiveDate":"%s","invoiceReference":"INV-PRICE-01"}
-                    """.formatted(currency, amount, effectiveDate)))
+                    """.formatted(currency, amount, java.time.LocalDate.now().minusDays(1))))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
