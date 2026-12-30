@@ -8,11 +8,16 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     Optional<CafeOrder> findByPublicId(UUID publicId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from CafeOrder o where o.publicId = :publicId")
+    Optional<CafeOrder> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
     List<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end);
     Page<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end, Pageable pageable);

@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.aicafe.DatabaseTestData;
 import com.aicafe.finance.Supplier;
 import com.aicafe.finance.SupplierRepository;
+import com.aicafe.orders.CafeOrder;
+import com.aicafe.orders.CafeOrderRepository;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -33,6 +35,8 @@ class InventoryRecipeCostingIntegrationTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
+    @Autowired CafeOrderRepository orders;
+    @Autowired InventoryStockMovementRepository movements;
 
     @BeforeEach
     void setup() {
@@ -157,6 +161,159 @@ class InventoryRecipeCostingIntegrationTest {
                 .param("locationId", UUID.randomUUID().toString())
                 .with(user("recipe-cost-manager").roles("MANAGER")))
             .andExpect(status().isNotFound());
+    }
+
+
+    @Test
+    void completingOrderAtomicallyIssuesRecipeIngredientsAndRecordsActualCogs() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Sale issue supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Sale issue flour", "G");
+        String milkId = createIngredient("Sale issue milk", "ML");
+        String locationId = createLocation("Sale issue store");
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        receive(milkPack, createPrice(milkPack, "EUR", "3.00"), locationId);
+        String menuItemId = createMenuItem("Sale issue pancake");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
+
+        String orderId = placeOrder(menuItemId, 2);
+        String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
+        advanceToReady(orderPath);
+        completeUnpaid(orderPath)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
+            .andExpect(jsonPath("$.inventoryCogsCurrency").value((Object) null))
+            .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
+            .andExpect(jsonPath("$.inventoryCostingNote").value((Object) null));
+
+        MvcResult managerOrders = mvc.perform(get("/api/v1/staff/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        var managerRows = mapper.readTree(managerOrders.getResponse().getContentAsString());
+        var completedCostedOrder = java.util.stream.StreamSupport.stream(managerRows.spliterator(), false)
+            .filter(row -> orderId.equals(row.path("id").asText())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(1.0, completedCostedOrder.path("inventoryCogsAmount").asDouble(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals("EUR", completedCostedOrder.path("inventoryCogsCurrency").asText());
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("1700")
+            .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2600")
+            .compareTo(movements.balance(UUID.fromString(milkId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
+                Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_valuation_events WHERE event_type = 'SALE_ISSUE'",
+                Integer.class));
+    }
+
+    @Test
+    void incompleteIngredientValuationLeavesOrderCompletedButPostsNoPartialStockIssues() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Pending sale cost supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Pending sale flour", "G");
+        String milkId = createIngredient("Pending sale milk", "ML");
+        String locationId = createLocation("Pending sale store");
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        receive(milkPack, null, locationId);
+        String menuItemId = createMenuItem("Pending sale pancake");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
+
+        String orderId = placeOrder(menuItemId, 2);
+        String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
+        advanceToReady(orderPath);
+        completeUnpaid(orderPath)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
+            .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
+            .andExpect(jsonPath("$.inventoryCogsCurrency").value((Object) null))
+            .andExpect(jsonPath("$.inventoryCostingNote").isNotEmpty())
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
+
+        org.junit.jupiter.api.Assertions.assertEquals(0,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
+                Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(0,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_valuation_events WHERE event_type = 'SALE_ISSUE'",
+                Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2000")
+            .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+    }
+
+
+    @Test
+    void managerCanRetryPendingCostingAfterMissingValuationIsEstablished() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Retry sale cost supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Retry sale flour", "G");
+        String milkId = createIngredient("Retry sale milk", "ML");
+        String locationId = createLocation("Retry sale store");
+        String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
+        receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
+        String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
+        receive(milkPack, null, locationId);
+        String menuItemId = createMenuItem("Retry sale pancake");
+        createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
+
+        String orderId = placeOrder(menuItemId, 2);
+        String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
+        advanceToReady(orderPath);
+        completeUnpaid(orderPath)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
+
+        String retryPath = "/api/v1/staff/orders/" + orderId + "/inventory-costing/retry";
+        mvc.perform(post(retryPath).with(user("recipe-cost-staff").roles("STAFF")).with(csrf()))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/staff/inventory/valuation/opening")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s",
+                     "confirmedQuantity":3000,"totalValue":3.00,"reference":"Opening milk cost",
+                     "reason":"Manager established evidence-backed opening value"}
+                    """.formatted(UUID.randomUUID(), milkId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post(retryPath).with(user("recipe-cost-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
+            .andExpect(jsonPath("$.inventoryCogsAmount").value(1.0))
+            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
+                Integer.class));
+    }
+
+    private String placeOrder(String menuItemId, int quantity) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"orderType":"TAKEAWAY","customerName":"Costed guest","items":[{"menuItemId":"%s","quantity":%d}]}
+                    """.formatted(menuItemId, quantity)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void advanceToReady(String path) throws Exception {
+        for (String status : java.util.List.of("ACCEPTED", "PREPARING", "READY")) {
+            mvc.perform(patch(path).with(user("recipe-cost-staff").roles("STAFF")).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"status\":\"" + status + "\"}"))
+                .andExpect(status().isOk());
+        }
+    }
+
+    private org.springframework.test.web.servlet.ResultActions completeUnpaid(String path) throws Exception {
+        return mvc.perform(patch(path).with(user("recipe-cost-staff").roles("STAFF")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"));
     }
 
     private String createIngredient(String name, String unit) throws Exception {

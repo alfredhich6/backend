@@ -342,3 +342,14 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Recipe history responses expose the saved source location. The location-based theoretical cost endpoint now uses each line's assigned location; its selected location is only a fallback for legacy unassigned lines.
 - Adds SQLite V20 and PostgreSQL V26 migrations, Manager recipe API validation for active locations, and integration coverage for recipes sourcing different ingredients from different locations.
 - This is preparation for auditable sales stock issues and COGS; no stock is deducted on order completion yet. No production deployment. SQLite V20 and PostgreSQL V26 migrations will run automatically on next backend startup; no production database migration has been performed.
+
+
+## Completed-order stock consumption and actual ingredient COGS — in review (2026-12-30)
+- Backend branch `feature/order-completion-stock-consumption` attempts an all-or-nothing sale issue inside the existing order-completion transaction.
+- It uses each order line's immutable recipe snapshot and each recipe ingredient's assigned source location. Ingredient requirements are normalized to the ingredient base unit and aggregated by ingredient/location.
+- Before any stock write, the service locks the costing settings and ingredient rows in stable order, then verifies every required ingredient/location is active, has sufficient physical stock, and has a synchronized `VALUED` moving-average balance in the current base currency.
+- If any item lacks a recipe/location, stock is insufficient, or valuation is missing/out of sync, the order still completes but its costing state is `PENDING`; no sale issue is posted for any ingredient. Only recoverable stock/valuation blockers are marked retryable.
+- If every line passes, stock movements and valuation events are posted as `SALE_ISSUE` and the order stores the actual COGS total and currency. Order row locking and deterministic issue IDs protect against duplicate completion submissions.
+- Existing completed orders migrate as `NOT_ASSESSED`; no historic stock is deducted or historic COGS invented.
+- Managers can retry only recoverable pending costing after correcting stock or valuation; the order row lock and deterministic operation IDs prevent duplicate postings. Missing recipe/location snapshots are not retryable because completed orders retain their original recipe snapshot.
+- SQLite V21 and PostgreSQL V27 migrations; integration tests cover successful consumption, all-or-nothing pending behavior, Manager-only retry, and duplicate-safe posting. CI pending. No production migration/deployment.

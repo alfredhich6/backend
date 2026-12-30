@@ -264,6 +264,25 @@ public class InventoryValuationService {
     }
 
     @Transactional
+    public void applySaleIssue(UUID requestId, Ingredient ingredient, InventoryLocation location,
+            BigDecimal quantity, String reference, String reason, String actor) {
+        BigDecimal afterQuantity = stockBalance(ingredient, location);
+        BigDecimal beforeQuantity = afterQuantity.add(quantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        if (!isSynchronized(state, beforeQuantity) || quantity.signum() <= 0
+                || quantity.compareTo(state.getQuantityBase()) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Stock or moving-average valuation changed while completing the order; no sale issue was posted");
+        }
+        BigDecimal cost = issueValue(state, quantity);
+        BigDecimal resultingValue = state.getInventoryValue().subtract(cost).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (resultingValue.signum() < 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sale issue would make inventory value negative");
+        applyMovementEvent(requestId, "SALE_ISSUE", ingredient, location, quantity.negate(), cost.negate(),
+            afterQuantity, resultingValue, state, reason, reference, actor);
+    }
+
+    @Transactional
     public void applyCount(UUID requestId, Ingredient ingredient, InventoryLocation location,
             BigDecimal countedQuantity, BigDecimal delta, String reason, String actor) {
         BigDecimal afterQuantity = stockBalance(ingredient, location);

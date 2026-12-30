@@ -9,10 +9,16 @@ import java.util.UUID;
 import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
+import com.aicafe.inventory.InventorySaleConsumptionService;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUserRepository;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,10 +32,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderWorkflowController {
     private final CafeOrderRepository orders;
     private final CafeTableRepository tables;
+    private final InventorySaleConsumptionService saleConsumption;
+    private final StaffUserRepository staffUsers;
 
-    public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables) {
+    public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
+            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers) {
         this.orders = orders;
         this.tables = tables;
+        this.saleConsumption = saleConsumption;
+        this.staffUsers = staffUsers;
     }
 
     @GetMapping
@@ -44,8 +55,9 @@ public class OrderWorkflowController {
     @PatchMapping("/{publicId}/status")
     @Transactional
     public OrderResponse updateStatus(@PathVariable UUID publicId,
-                                      @Valid @RequestBody UpdateStatusRequest request) {
-        CafeOrder order = orders.findByPublicId(publicId)
+                                      @Valid @RequestBody UpdateStatusRequest request,
+                                      Authentication authentication) {
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         UUID assignedTableId = order.getTableId();
         try {
@@ -54,6 +66,7 @@ public class OrderWorkflowController {
                     throw new IllegalArgumentException("Confirm whether payment was received before completing the order");
                 }
                 order.complete(request.payment().method(), request.payment().amount(), request.payment().paid());
+                saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
                     throw new IllegalArgumentException("Payment confirmation is only accepted when completing an order");
@@ -74,6 +87,26 @@ public class OrderWorkflowController {
                 }
             });
         }
+        return response(order);
+    }
+
+    @PostMapping("/{publicId}/inventory-costing/retry")
+    @Transactional
+    public OrderResponse retryInventoryCosting(@PathVariable UUID publicId, Authentication authentication) {
+        boolean manager = authentication != null && staffUsers.findByUsernameIgnoreCase(authentication.getName())
+            .filter(user -> user.isActive() && user.getRole() == StaffRole.MANAGER).isPresent();
+        if (!manager) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "Only an active Manager can retry completed-order inventory costing");
+
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"COMPLETED".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only completed orders can have inventory costing retried");
+        if ("POSTED".equals(order.getInventoryCostingStatus())) return response(order);
+        if (!"PENDING".equals(order.getInventoryCostingStatus()) || !order.isInventoryCostingRetryable())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This order's inventory costing is not eligible for retry; its saved recipe snapshot needs correction for future orders");
+        saleConsumption.consumeForCompletedOrder(order, authentication.getName());
         return response(order);
     }
 
@@ -112,7 +145,15 @@ public class OrderWorkflowController {
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
             order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
-            order.getPaidAmount(), order.getPaidAt(), items);
+            order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
+            isManager() ? order.getInventoryCogsAmount() : null,
+            isManager() ? order.getInventoryCogsCurrency() : null, order.getInventoryCostingNote(), order.isInventoryCostingRetryable(), items);
+    }
+
+    private boolean isManager() {
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        return current != null && current.getAuthorities().stream()
+            .anyMatch(authority -> "ROLE_MANAGER".equals(authority.getAuthority()));
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
@@ -125,5 +166,6 @@ public class OrderWorkflowController {
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
                                 BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
-                                Instant paidAt, List<OrderItemResponse> items) {}
+                                Instant paidAt, String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
+                                String inventoryCogsCurrency, String inventoryCostingNote, boolean inventoryCostingRetryable, List<OrderItemResponse> items) {}
 }
