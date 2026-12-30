@@ -36,6 +36,7 @@ class InventoryRecipeCostingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
     @Autowired CafeOrderRepository orders;
+    @Autowired InventoryStockMovementRepository movements;
 
     @BeforeEach
     void setup() {
@@ -188,11 +189,9 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(jsonPath("$.inventoryCostingNote").value((Object) null));
 
         org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("1700.000000000"),
-            jdbc.queryForObject("SELECT SUM(quantity_base) FROM inventory_stock_movements WHERE ingredient_id = ? AND location_id = ?",
-                java.math.BigDecimal.class, UUID.fromString(flourId), UUID.fromString(locationId)));
+            movements.balance(UUID.fromString(flourId), UUID.fromString(locationId)));
         org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal("2600.000000000"),
-            jdbc.queryForObject("SELECT SUM(quantity_base) FROM inventory_stock_movements WHERE ingredient_id = ? AND location_id = ?",
-                java.math.BigDecimal.class, UUID.fromString(milkId), UUID.fromString(locationId)));
+            movements.balance(UUID.fromString(milkId), UUID.fromString(locationId)));
         org.junit.jupiter.api.Assertions.assertEquals(2,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
                 Integer.class));
