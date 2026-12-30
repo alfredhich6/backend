@@ -270,7 +270,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 
 ## Inventory receipt price coverage — in review (2026-12-30)
 
-- Branch: `feature/inventory-cost-coverage`.
+- Branch: `feature/inventory-cost-coverage-v2`.
 - Manager-only read-only endpoint: `GET /api/v1/staff/inventory/cost-coverage?fromDate=&toDate=&timeZone=`.
 - Reports receipt counts and quantities with/without an attached supplier price, grouped by ingredient and stock location.
 - Priced receipt observations are separated by ISO currency. The weighted observed purchase price per canonical base unit is calculated from linked receipts only; currencies are never combined or converted.
