@@ -1,0 +1,92 @@
+# Inventory costing policy — moving weighted average
+
+**Status:** Approved implementation policy; valuation code is not yet implemented.
+**Initial method:** Moving weighted average (per ingredient and stock location).
+**Initial valuation base currency:** EUR.
+
+## Scope and accounting boundary
+
+This policy defines the first inventory-valuation implementation. It does not by itself establish statutory accounts, tax treatment, COGS, margin, or profit. The application must continue to label unvalued or incomplete stock honestly.
+
+All arithmetic uses `BigDecimal`; binary floating-point is prohibited for quantities, exchange rates, unit costs, and values. Persisted monetary values use an explicit scale and rounding policy. Calculations retain extra precision internally and round only at documented persistence/display boundaries.
+
+## Costing grain
+
+Maintain a separate quantity/value/average-cost state for each **ingredient × stock location** pair. The ingredient's canonical base unit remains the quantity unit (G, ML, or EACH). All monetary values in a given state are in the café's effective valuation base currency.
+
+For a valued state:
+
+- `quantity` is the quantity on hand represented by the stock ledger.
+- `inventoryValue` is the remaining value in the base currency.
+- `movingAverageUnitCost = inventoryValue / quantity` at the defined cost precision.
+- A zero-quantity state has zero inventory value and no meaningful unit cost.
+
+The state is a projection/cache over an append-only valuation-event ledger. The ledger is the audit source; no event is edited or deleted to correct a mistake. Corrections use compensating events.
+
+## Receipt formula
+
+For a priced receipt with quantity (q_r), source invoice amount (p_s), source currency (c_s), and Manager-entered exchange rate (x) (base-currency units per one source-currency unit):
+
+`receiptCostBase = sourceAmount × x`
+
+For a receipt already priced in the base currency, the exchange rate is exactly 1 and must be recorded as such.
+
+`newValue = oldValue + receiptCostBase`
+`newQuantity = oldQuantity + q_r`
+`newAverage = newValue / newQuantity`
+
+The receipt must retain the exact purchase-price record, source currency, source amount, exchange rate, base-currency amount, rate date/source note, actor, and timestamp. The original supplier price record is immutable. A matching request retry must not post a second valuation event.
+
+A receipt with no linked supplier price remains quantity-only and explicitly unvalued. The system must not infer a price from a later or nearby price-history row. A foreign-currency price cannot be valued without an explicit exchange rate. A rate must never be fetched or invented automatically.
+
+## Issues, waste, and transfers
+
+- **Waste / stock issue:** remove quantity at the source location's current moving-average unit cost. Reduce value by quantity × current average. If the stock state is incomplete or unvalued, do not fabricate a cost; retain an explicit unvalued quantity/value state and disclose it.
+- **Transfer:** source location removes quantity and value at its current average. Destination receives the same base-currency value and quantity. The transfer does not create purchase cost or change café-wide inventory value (apart from documented rounding). The destination's new average is calculated by blending its prior value with the transferred value.
+- **Physical count:** a negative count adjustment removes quantity at the current average. A positive adjustment is a quantity gain with no known purchase cost; it must be recorded as an explicitly unvalued gain unless a Manager supplies and audits an evidenced unit cost. Do not silently assign the current average to found stock. The count variance and valuation effect remain separately visible.
+
+## Opening stock and historical records
+
+Existing stock movements predate valuation and many receipts may have no linked price. They must not be assigned guessed costs or silently backfilled.
+
+Before an ingredient/location pair can be reported as fully valued, a Manager must complete an opening valuation for its current on-hand quantity. The opening event records the counted quantity, total opening value in the current base currency, evidence/reference, actor, timestamp, and effective date. If evidence is unavailable, the pair remains partially/unvalued and all valuation/COGS reporting must show that limitation.
+
+Opening valuation is a one-time controlled initialization per pair. Subsequent corrections are compensating revaluation events with reason and audit metadata, never edits to the opening event.
+
+## Currency policy
+
+- EUR is the initial base currency.
+- The base currency is a café setting, not a hard-coded permanent restriction.
+- A base-currency change must be a dedicated, Manager-authorized, effective-dated revaluation operation. It requires an explicit conversion rate and reason, records old/new currency, rate, effective date, actor, and timestamp, and creates a new valuation snapshot/event for every valued ingredient/location pair.
+- The change must not rewrite supplier invoice currencies, historical exchange rates, prior-period valuation snapshots, or already-issued reports.
+- Historical reports use the base currency and valuation events effective for the selected historical period. Reports must never combine amounts from different base currencies without a recorded conversion.
+- Do not expose a simple editable currency dropdown until the controlled revaluation workflow is implemented.
+
+## Costs excluded from the first valuation increment
+
+The existing supplier price history does not yet fully describe recoverable/non-recoverable tax treatment, discounts, freight, duties, or other landed costs. The first implementation must clearly identify the cost basis as the recorded supplier price and must not claim tax-adjusted or fully landed cost. Before those components are included, add explicit source fields and allocation rules. No tax rate, discount, or landed cost may be inferred.
+
+## Required invariants and tests
+
+1. Quantity and valuation updates commit atomically with the stock movement.
+2. Ingredient-level locking serializes concurrent receipt/issue/count/transfer valuation changes across SQLite and PostgreSQL.
+3. Every valued event is append-only, actor-attributed, timestamped, and idempotent by operation/request ID.
+4. No negative on-hand quantity or negative inventory value.
+5. Transfer-out value equals transfer-in value; transfer preserves total café inventory value.
+6. Unpriced and foreign-currency receipts without a rate never enter a valued balance.
+7. Opening valuation must match the current stock quantity at the locked ingredient/location pair.
+8. Currency changes require explicit revaluation; no mixed-currency average is permitted.
+9. Count gains without evidence remain unvalued; count losses use the existing average only when that state is fully valued.
+10. Manager-only authorization remains enforced server-side.
+
+## Delivery sequence
+
+1. Add costing-policy/base-currency settings and append-only valuation event/state schema, with forward-only SQLite and PostgreSQL migrations.
+2. Add Manager opening valuation and valuation-status/balance APIs; identify unvalued stock explicitly.
+3. Integrate priced receipts with manual FX capture and moving-average calculation.
+4. Integrate waste, transfers, and physical counts with valuation rules above.
+5. Add Inventory UI for valuation setup, rates, audit history, and completeness warnings.
+6. Add controlled base-currency revaluation.
+7. Only then derive recipe costs and theoretical COGS; do not claim realized COGS/profit until stock consumption is tied to actual sold quantities and correction workflows.
+
+No production database migration or deployment is part of this work.

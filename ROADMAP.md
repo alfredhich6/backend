@@ -65,3 +65,14 @@
 - Setup security uses the backend-observed socket peer, not request headers. Reverse proxies must not expose setup routes.
 - Browser state-changing requests require CSRF; session cookies must be Secure over HTTPS and SameSite-appropriate.
 - The database setup marker and unique username index must be retained by migrations.
+
+
+## Inventory valuation — moving weighted average (policy approved; implementation pending)
+- [ ] Add effective-dated costing settings: method `MOVING_WEIGHTED_AVERAGE`, initial base currency EUR, and append-only valuation events/state.
+- [ ] Maintain valuation per ingredient and stock location; use decimal-safe arithmetic and serialized writes.
+- [ ] Add Manager-controlled opening valuation for existing on-hand quantities. Existing unpriced stock remains explicitly unvalued until evidenced opening value is entered.
+- [ ] Capture manual source-to-base exchange rate on foreign-currency receipt; preserve original currency, invoice amount, rate, converted amount, actor and timestamp. Never infer or fetch rates.
+- [ ] Apply weighted-average rules to priced receipts, waste/issues, transfers, and physical counts; keep unknown-cost count gains explicitly unvalued.
+- [ ] Add controlled, effective-dated base-currency revaluation before allowing currency changes. Preserve historical rates, currencies and valuation snapshots.
+- [ ] Add Manager Inventory UI and audit/drill-down. Do not claim tax-adjusted landed cost, recipe cost, COGS, margin or profit until the required source data/workflows exist.
+- Policy: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md`. This is a staged implementation; no valuation code is merged yet.

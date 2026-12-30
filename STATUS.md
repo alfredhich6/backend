@@ -270,3 +270,11 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Historical receipts without price links remain explicitly unpriced. No price is inferred or backfilled.
 - This is a costing-readiness and purchase-price analysis only. It does not value current on-hand stock or calculate inventory valuation, FIFO/weighted-average inventory cost, recipe cost, COGS, margin or profit.
 - Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. No production deployment or server changes.
+
+
+## Moving weighted average costing policy — documented 2026-12-30
+- Approved policy document: `docs/INVENTORY_MOVING_WEIGHTED_AVERAGE.md` on branch `docs/inventory-moving-average-policy`; documentation PR is pending.
+- Costing method is moving weighted average, separately for each ingredient at each stock location. Initial valuation base currency is EUR and is intended to be configurable through a future controlled, audited revaluation workflow.
+- The document defines receipt FX capture, opening stock valuation, unpriced stock treatment, waste/issues, transfer value conservation, stock-count gains/losses, currency changes, audit/idempotency and decimal-safe calculation requirements.
+- **No valuation engine, costing schema, API, or UI has been implemented yet.** Existing inventory quantities and supplier price history remain separate from inventory valuation. Existing stock is not assigned guessed costs.
+- Next implementation increments: valuation schema/settings and opening valuation; then priced receipt FX and moving-average calculation; then issues/transfers/counts; then Manager UI and controlled currency revaluation. No production migration/deployment.
