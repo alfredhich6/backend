@@ -268,14 +268,13 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - This is supplier-price provenance only; no cost allocation, inventory valuation, costing, recipe costing, COGS, margin or profit is calculated.
 - No production deployment or server changes.
 
-## Inventory receipt price coverage — in review (2026-12-30)
+## Inventory receipt price coverage — merged 2026-12-30
 
-- Branch: `feature/inventory-cost-coverage-v2`.
+- Backend PR #41 merged to `main` as `642879503ef73d67436de955be472099c1ac1ec1`; backend PR CI run #180 passed on exact head `cfec240433ff6df2ccbe27331fed883ed23c66b6`.
 - Manager-only read-only endpoint: `GET /api/v1/staff/inventory/cost-coverage?fromDate=&toDate=&timeZone=`.
 - Reports receipt counts and quantities with/without an attached supplier price, grouped by ingredient and stock location.
 - Priced receipt observations are separated by ISO currency. The weighted observed purchase price per canonical base unit is calculated from linked receipts only; currencies are never combined or converted.
 - Inclusive IANA business-date range; maximum 366 days and 10,000 receipts. Oversized reports are rejected rather than truncated.
 - Historical receipts without price links remain explicitly unpriced. No price is inferred or backfilled.
 - This is a costing-readiness and purchase-price analysis only. It does not value current on-hand stock or calculate inventory valuation, FIFO/weighted-average inventory cost, recipe cost, COGS, margin or profit.
-- Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. CI and review pending.
 - No production deployment or server changes.
