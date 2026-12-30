@@ -43,34 +43,35 @@ public class InventorySaleConsumptionService {
 
     @Transactional
     public void consumeForCompletedOrder(CafeOrder order, String actor) {
-        if ("POSTED".equals(order.getInventoryCostingStatus())) return;
-        order.markInventoryCostingPending("Checking recipe snapshots, stock and moving-average valuation", false);
+        if ("POSTED".equals(order.getInventoryCostingStatus())
+                || "PARTIALLY_COSTED".equals(order.getInventoryCostingStatus())) return;
+        order.markInventoryCostingPending("Checking recipe snapshots, available stock and moving-average valuation", false);
 
         Map<String, RequiredIssue> required = new LinkedHashMap<>();
+        List<String> notes = new ArrayList<>();
         boolean hasRecipeTracking = false;
-        boolean hasUnmappedItem = false;
         for (CafeOrderItem item : order.getItems()) {
             InventoryRecipe recipe = item.getRecipe();
             if (recipe == null || recipe.getLines().isEmpty()) {
-                hasUnmappedItem = true;
+                notes.add(item.getItemName() + " × " + item.getQuantity() + ": no recipe snapshot; no ingredient stock was tracked.");
                 continue;
             }
             hasRecipeTracking = true;
             if (recipe.getYieldQuantity() == null || recipe.getYieldQuantity().signum() <= 0) {
-                order.markInventoryCostingPending("A saved recipe has an invalid batch yield", false);
-                return;
+                notes.add(item.getItemName() + ": saved recipe has an invalid yield; its ingredients were not deducted.");
+                continue;
             }
             for (InventoryRecipeLine line : recipe.getLines()) {
-                if (line.getStockLocation() == null) {
-                    order.markInventoryCostingPending("A recipe ingredient has no assigned source stock location", false);
-                    return;
+                if (line.getStockLocation() == null || line.getIngredient() == null) {
+                    notes.add(item.getItemName() + ": a recipe ingredient has no valid source location; that line was not deducted.");
+                    continue;
                 }
                 BigDecimal quantity = line.getQuantityBase()
                     .multiply(BigDecimal.valueOf(item.getQuantity()))
                     .divide(recipe.getYieldQuantity(), SCALE, RoundingMode.HALF_UP);
                 if (quantity.signum() <= 0) {
-                    order.markInventoryCostingPending("A recipe ingredient quantity is below supported stock precision", false);
-                    return;
+                    notes.add(item.getItemName() + ": a recipe ingredient quantity is below supported stock precision.");
+                    continue;
                 }
                 Ingredient ingredient = line.getIngredient();
                 InventoryLocation location = line.getStockLocation();
@@ -88,18 +89,9 @@ public class InventorySaleConsumptionService {
                 "Ingredient inventory tracking is not configured for the sold menu items; no stock was deducted.");
             return;
         }
-        if (hasUnmappedItem) {
-            order.markInventoryCostingPending(
-                "One or more sold menu items have no recipe snapshot; no stock was deducted.", false);
-            return;
-        }
-        if (required.isEmpty()) {
-            order.markInventoryCostingPending("No recipe ingredient quantities were available for this order", false);
-            return;
-        }
 
         // Match every other stock writer: singleton costing-settings lock, then ingredient
-        // row locks in stable ID order. This prevents receipts/counts racing the preflight.
+        // row locks in stable ID order. This prevents receipts/counts racing the sale issue.
         valuation.lockCostingSettings();
         List<UUID> ingredientIds = required.values().stream().map(r -> r.ingredientId).distinct()
             .sorted(Comparator.comparing(UUID::toString)).toList();
@@ -108,44 +100,53 @@ public class InventorySaleConsumptionService {
         String currency = valuation.settings().baseCurrency();
         List<PreparedIssue> prepared = new ArrayList<>();
         BigDecimal totalCost = BigDecimal.ZERO.setScale(SCALE, RoundingMode.HALF_UP);
+        boolean hasValuedCost = false;
         for (RequiredIssue issue : required.values().stream()
                 .sorted(Comparator.comparing((RequiredIssue r) -> r.ingredientId.toString())
                     .thenComparing(r -> r.locationId.toString())).toList()) {
             Ingredient ingredient = ingredients.findById(issue.ingredientId).orElse(null);
             InventoryLocation location = locations.findById(issue.locationId).orElse(null);
             if (ingredient == null || !ingredient.isActive() || location == null || !location.isActive()) {
-                order.markInventoryCostingPending("A recipe ingredient or its source stock location is inactive or missing", true);
-                return;
+                notes.add("A recipe ingredient or its source location is inactive or missing; that line was not deducted.");
+                continue;
             }
             BigDecimal onHand = movements.balance(issue.ingredientId, issue.locationId);
             if (onHand == null) onHand = BigDecimal.ZERO;
-            onHand = onHand.setScale(SCALE, RoundingMode.HALF_UP);
-            if (onHand.compareTo(issue.quantity) < 0) {
-                order.markInventoryCostingPending("Insufficient stock at " + location.getName()
-                    + " for ingredient " + ingredient.getName(), true);
-                return;
+            onHand = onHand.max(BigDecimal.ZERO).setScale(SCALE, RoundingMode.HALF_UP);
+            BigDecimal issued = issue.quantity.min(onHand).setScale(SCALE, RoundingMode.HALF_UP);
+            if (issued.compareTo(issue.quantity) < 0) {
+                BigDecimal shortage = issue.quantity.subtract(issued).setScale(SCALE, RoundingMode.HALF_UP);
+                notes.add(ingredient.getName() + " at " + location.getName() + ": issued "
+                    + canonical(issued) + " of " + canonical(issue.quantity) + " " + ingredient.getBaseUnit()
+                    + "; " + canonical(shortage) + " shortage was not deducted or costed.");
             }
+            if (issued.signum() == 0) continue;
+
             InventoryValuationBalance state = valuationBalances
                 .findByIngredient_IdAndLocation_Id(issue.ingredientId, issue.locationId).orElse(null);
-            if (state == null || !"VALUED".equals(state.getStatus())
-                    || !currency.equals(state.getCurrency()) || state.getQuantityBase().compareTo(onHand) != 0) {
-                order.markInventoryCostingPending("Moving-average valuation is missing or out of sync for "
-                    + ingredient.getName() + " at " + location.getName(), true);
-                return;
+            boolean valuedAndSynchronized = state != null && "VALUED".equals(state.getStatus())
+                && currency.equals(state.getCurrency()) && state.getQuantityBase().compareTo(onHand) == 0;
+            BigDecimal issueValue = null;
+            if (valuedAndSynchronized) {
+                issueValue = issued.compareTo(state.getQuantityBase()) == 0
+                    ? state.getInventoryValue().setScale(SCALE, RoundingMode.HALF_UP)
+                    : state.averageUnitCost().multiply(issued).setScale(SCALE, RoundingMode.HALF_UP);
+                if (issueValue.signum() < 0 || issueValue.precision() > 24) {
+                    notes.add(ingredient.getName() + " at " + location.getName()
+                        + ": stock was issued, but its cost exceeded supported precision and was not posted.");
+                    issueValue = null;
+                } else {
+                    totalCost = totalCost.add(issueValue).setScale(SCALE, RoundingMode.HALF_UP);
+                    hasValuedCost = true;
+                }
+            } else {
+                String valuationStatus = state == null ? "UNVALUED" : state.getStatus();
+                notes.add(ingredient.getName() + " at " + location.getName() + ": "
+                    + canonical(issued) + " " + ingredient.getBaseUnit()
+                    + " was issued from stock, but its cost was not posted because valuation is "
+                    + valuationStatus + ".");
             }
-            BigDecimal issueValue = issue.quantity.compareTo(state.getQuantityBase()) == 0
-                ? state.getInventoryValue().setScale(SCALE, RoundingMode.HALF_UP)
-                : state.averageUnitCost().multiply(issue.quantity).setScale(SCALE, RoundingMode.HALF_UP);
-            if (issueValue.signum() < 0 || issueValue.precision() > 24) {
-                order.markInventoryCostingPending("Calculated ingredient cost exceeds supported precision", false);
-                return;
-            }
-            totalCost = totalCost.add(issueValue).setScale(SCALE, RoundingMode.HALF_UP);
-            if (totalCost.precision() > 24) {
-                order.markInventoryCostingPending("Order cost exceeds supported precision", false);
-                return;
-            }
-            prepared.add(new PreparedIssue(issue, ingredient, location, onHand, issueValue));
+            prepared.add(new PreparedIssue(issue, ingredient, location, onHand, issued, issueValue));
         }
 
         String reference = "Order " + order.getPublicId();
@@ -154,18 +155,29 @@ public class InventorySaleConsumptionService {
         for (PreparedIssue item : prepared) {
             UUID operationId = operationId(order.getPublicId(), item.ingredient.getId(), item.location.getId());
             String fingerprint = fingerprint(order.getPublicId() + "|SALE_ISSUE|" + item.ingredient.getId()
-                + "|" + item.location.getId() + "|" + canonical(item.issue.quantity));
+                + "|" + item.location.getId() + "|" + canonical(item.issued));
             stockIssues.add(new InventoryStockMovement(operationId, fingerprint, item.ingredient, item.location,
-                "SALE_ISSUE", item.issue.quantity.negate(), null, null, null, reference, reason, actor));
+                "SALE_ISSUE", item.issued.negate(), null, null, null, reference, reason, actor));
         }
-        movements.saveAllAndFlush(stockIssues);
+        if (!stockIssues.isEmpty()) movements.saveAllAndFlush(stockIssues);
 
         for (PreparedIssue item : prepared) {
+            if (item.issueValue == null) continue;
             UUID operationId = operationId(order.getPublicId(), item.ingredient.getId(), item.location.getId());
-            valuation.applySaleIssue(operationId, item.ingredient, item.location, item.issue.quantity,
+            valuation.applySaleIssue(operationId, item.ingredient, item.location, item.issued,
                 reference, reason, actor);
         }
-        order.markInventoryCostingPosted(totalCost, currency);
+
+        boolean fullyCosted = notes.isEmpty() && prepared.size() == required.size()
+            && prepared.stream().allMatch(item -> item.issued.compareTo(item.issue.quantity) == 0
+                && item.issueValue != null);
+        if (fullyCosted) {
+            order.markInventoryCostingPosted(totalCost, currency);
+        } else {
+            if (notes.isEmpty()) notes.add("Some recipe ingredients could not be fully costed.");
+            order.markInventoryCostingPartiallyCosted(hasValuedCost ? totalCost : null,
+                hasValuedCost ? currency : null, String.join(" ", notes));
+        }
     }
 
     private static String key(UUID ingredientId, UUID locationId) {
@@ -198,5 +210,5 @@ public class InventorySaleConsumptionService {
         }
     }
     private record PreparedIssue(RequiredIssue issue, Ingredient ingredient, InventoryLocation location,
-                                 BigDecimal onHand, BigDecimal issueValue) {}
+                                 BigDecimal onHand, BigDecimal issued, BigDecimal issueValue) {}
 }

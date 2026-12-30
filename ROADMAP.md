@@ -124,3 +124,12 @@
 - [ ] Merge the matching frontend workflow and verify both repositories' CI.
 - [ ] Complete local Windows SQLite testing of Inventory alone before marking Inventory complete.
 - [ ] After the optional Purchasing module is implemented, test supplier-linked receipts flowing into Inventory and test Purchasing's own workflows independently.
+
+
+## Partial recipe costing and shortages
+- [x] Issue each sold item's recipe independently when another item has no recipe snapshot.
+- [x] Issue only available stock when a recipe requirement exceeds on-hand quantity; never create negative stock.
+- [x] Record shortage quantities without inventing inventory or COGS for unavailable ingredients.
+- [x] Keep physical stock movements accurate when available stock is unvalued; exclude unknown cost from COGS and expose valuation reconciliation.
+- [x] Distinguish PARTIALLY_COSTED orders from fully POSTED, PENDING and NOT_ASSESSED in the API and Finance overview.
+- [ ] Pass backend and frontend CI, then verify the scenarios against the local Windows SQLite database.

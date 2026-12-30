@@ -55,6 +55,11 @@ class FinanceCogsReportingIntegrationTest {
         usd.markInventoryCostingPosted(new BigDecimal("3.00"), "USD");
         orders.saveAndFlush(usd);
 
+        CafeOrder partial = completedOrder("Partially costed order", new BigDecimal("9.00"));
+        partial.markInventoryCostingPartiallyCosted(new BigDecimal("0.75"), "EUR",
+            "Only recipe-tracked stock available at completion was issued.");
+        orders.saveAndFlush(partial);
+
         CafeOrder pending = completedOrder("Pending cost order", new BigDecimal("8.00"));
         pending.markInventoryCostingPending("Insufficient stock at dry store", true);
         orders.saveAndFlush(pending);
@@ -67,11 +72,13 @@ class FinanceCogsReportingIntegrationTest {
         MvcResult result = mvc.perform(get(url).with(user("cogs-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.cogsPostedOrderCount").value(2))
+            .andExpect(jsonPath("$.cogsPartiallyCostedOrderCount").value(1))
             .andExpect(jsonPath("$.cogsPendingOrderCount").value(1))
             .andExpect(jsonPath("$.cogsNotAssessedOrderCount").value(1))
             .andExpect(jsonPath("$.cogsTotalsByCurrency.length()").value(2))
             .andExpect(jsonPath("$.cogsTotalsByCurrency[0].currency").value("EUR"))
-            .andExpect(jsonPath("$.cogsTotalsByCurrency[0].amount").value(2.50))
+            .andExpect(jsonPath("$.cogsTotalsByCurrency[0].amount").value(3.25))
+            .andExpect(jsonPath("$.cogsTotalsByCurrency[0].orderCount").value(2))
             .andExpect(jsonPath("$.cogsTotalsByCurrency[1].currency").value("USD"))
             .andExpect(jsonPath("$.cogsTotalsByCurrency[1].amount").value(3.00))
             .andExpect(jsonPath("$.dailyCogs.length()").value(2))
@@ -79,8 +86,10 @@ class FinanceCogsReportingIntegrationTest {
         JsonNode rows = mapper.readTree(result.getResponse().getContentAsString()).path("orders");
         long pendingRows = count(rows, "PENDING");
         long postedRows = count(rows, "POSTED");
+        long partialRows = count(rows, "PARTIALLY_COSTED");
         assertEquals(1L, pendingRows);
         assertEquals(2L, postedRows);
+        assertEquals(1L, partialRows);
     }
 
     @Test

@@ -210,10 +210,10 @@ class InventoryRecipeCostingIntegrationTest {
     }
 
     @Test
-    void incompleteIngredientValuationLeavesOrderCompletedButPostsNoPartialStockIssues() throws Exception {
+    void incompleteIngredientValuationIssuesPhysicalStockAndPostsOnlyKnownCogs() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Pending sale cost supplier", null, null, null, null, null, null));
         String flourId = createIngredient("Pending sale flour", "G");
-        String milkId = createIngredient("Pending sale milk", "ML");
+        String milkId = createIngredient("Unvalued sale milk", "ML");
         String locationId = createLocation("Pending sale store");
         String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
         receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
@@ -228,66 +228,98 @@ class InventoryRecipeCostingIntegrationTest {
         completeUnpaid(orderPath)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
-            .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value((Object) null))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value((Object) null))
-            .andExpect(jsonPath("$.inventoryCostingNote").isNotEmpty())
-            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
+            .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("valuation is UNVALUED")))
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(false));
+        assertManagerOrderCogs(orderId, "0.6", "EUR");
 
-        org.junit.jupiter.api.Assertions.assertEquals(0,
+        org.junit.jupiter.api.Assertions.assertEquals(2,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
                 Integer.class));
-        org.junit.jupiter.api.Assertions.assertEquals(0,
+        org.junit.jupiter.api.Assertions.assertEquals(1,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_valuation_events WHERE event_type = 'SALE_ISSUE'",
                 Integer.class));
-        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2000")
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("1700")
             .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("2600")
+            .compareTo(movements.balance(UUID.fromString(milkId), UUID.fromString(locationId))));
     }
 
-
     @Test
-    void managerCanRetryPendingCostingAfterMissingValuationIsEstablished() throws Exception {
-        Supplier supplier = suppliers.saveAndFlush(new Supplier("Retry sale cost supplier", null, null, null, null, null, null));
-        String flourId = createIngredient("Retry sale flour", "G");
-        String milkId = createIngredient("Retry sale milk", "ML");
-        String locationId = createLocation("Retry sale store");
+    void insufficientStockIssuesOnlyAvailableQuantityAndLeavesNoNegativeBalance() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Short stock supplier", null, null, null, null, null, null));
+        String flourId = createIngredient("Short flour", "G");
+        String milkId = createIngredient("Short milk", "ML");
+        String locationId = createLocation("Short stock store");
         String flourPack = createPack(flourId, supplier.getId().toString(), "2 kg flour", 2, "KG");
         receive(flourPack, createPrice(flourPack, "EUR", "4.00"), locationId);
         String milkPack = createPack(milkId, supplier.getId().toString(), "3 L milk", 3, "L");
-        receive(milkPack, null, locationId);
-        String menuItemId = createMenuItem("Retry sale pancake");
+        receive(milkPack, createPrice(milkPack, "EUR", "3.00"), locationId);
+        String menuItemId = createMenuItem("Short stock pancake");
         createRecipe(menuItemId, "10", flourId, "1500", milkId, "2000", locationId, locationId);
 
-        String orderId = placeOrder(menuItemId, 2);
+        String orderId = placeOrder(menuItemId, 20);
         String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
         advanceToReady(orderPath);
         completeUnpaid(orderPath)
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.inventoryCostingStatus").value("PENDING"))
-            .andExpect(jsonPath("$.inventoryCostingRetryable").value(true));
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
+            .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("shortage was not deducted")))
+            .andExpect(jsonPath("$.inventoryCostingRetryable").value(false));
+        assertManagerOrderCogs(orderId, "7.0", "EUR");
 
-        String retryPath = "/api/v1/staff/orders/" + orderId + "/inventory-costing/retry";
-        mvc.perform(post(retryPath).with(user("recipe-cost-staff").roles("STAFF")).with(csrf()))
-            .andExpect(status().isForbidden());
-
-        mvc.perform(post("/api/v1/staff/inventory/valuation/opening")
-                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                    {"requestId":"%s","ingredientId":"%s","locationId":"%s",
-                     "confirmedQuantity":3000,"totalValue":3.00,"reference":"Opening milk cost",
-                     "reason":"Manager established evidence-backed opening value"}
-                    """.formatted(UUID.randomUUID(), milkId, locationId)))
-            .andExpect(status().isCreated());
-
-        mvc.perform(post(retryPath).with(user("recipe-cost-manager").roles("MANAGER")).with(csrf()))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.inventoryCostingStatus").value("POSTED"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value(1.0))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("0")
+            .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("0")
+            .compareTo(movements.balance(UUID.fromString(milkId), UUID.fromString(locationId))));
         org.junit.jupiter.api.Assertions.assertEquals(2,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
                 Integer.class));
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_valuation_events WHERE event_type = 'SALE_ISSUE'",
+                Integer.class));
+    }
+
+    @Test
+    void orderWithOneMissingRecipeStillIssuesOtherMenuItemsRecipe() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Mixed recipe supplier", null, null, null, null, null, null));
+        String coffeeId = createIngredient("Mixed recipe coffee", "G");
+        String locationId = createLocation("Mixed recipe store");
+        String coffeePack = createPack(coffeeId, supplier.getId().toString(), "2 kg coffee", 2, "KG");
+        receive(coffeePack, createPrice(coffeePack, "EUR", "44.00"), locationId);
+        String cappuccinoId = createMenuItem("Mixed recipe cappuccino");
+        String croissantId = createMenuItem("Mixed recipe croissant");
+        createSingleLineRecipe(cappuccinoId, "1", coffeeId, "18", locationId);
+
+        String orderId = placeOrderWithItems(cappuccinoId, 2, croissantId, 1);
+        String orderPath = "/api/v1/staff/orders/" + orderId + "/status";
+        advanceToReady(orderPath);
+        completeUnpaid(orderPath)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
+            .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("no recipe snapshot")));
+        assertManagerOrderCogs(orderId, "0.792", "EUR");
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("1964")
+            .compareTo(movements.balance(UUID.fromString(coffeeId), UUID.fromString(locationId))));
+        org.junit.jupiter.api.Assertions.assertEquals(1,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
+                Integer.class));
+    }
+
+
+    private void assertManagerOrderCogs(String orderId, String expectedAmount, String expectedCurrency) throws Exception {
+        MvcResult result = mvc.perform(get("/api/v1/staff/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        var rows = mapper.readTree(result.getResponse().getContentAsString());
+        var order = java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+            .filter(row -> orderId.equals(row.path("id").asText())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(0,
+            new java.math.BigDecimal(expectedAmount).compareTo(order.path("inventoryCogsAmount").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertEquals(expectedCurrency, order.path("inventoryCogsCurrency").asText());
     }
 
     private String placeOrder(String menuItemId, int quantity) throws Exception {
@@ -297,6 +329,21 @@ class InventoryRecipeCostingIntegrationTest {
                 .content("""
                     {"orderType":"TAKEAWAY","customerName":"Costed guest","items":[{"menuItemId":"%s","quantity":%d}]}
                     """.formatted(menuItemId, quantity)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String placeOrderWithItems(String firstMenuItemId, int firstQuantity,
+            String secondMenuItemId, int secondQuantity) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"orderType":"TAKEAWAY","customerName":"Mixed recipe guest","items":[
+                      {"menuItemId":"%s","quantity":%d},
+                      {"menuItemId":"%s","quantity":%d}
+                    ]}
+                    """.formatted(firstMenuItemId, firstQuantity, secondMenuItemId, secondQuantity)))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
@@ -384,6 +431,19 @@ class InventoryRecipeCostingIntegrationTest {
         mvc.perform(post("/api/v1/staff/inventory/receipts")
                 .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
+    }
+
+    private void createSingleLineRecipe(String menuItemId, String yield, String ingredientId,
+            String quantity, String locationId) throws Exception {
+        mvc.perform(post("/api/v1/staff/inventory/recipes")
+                .with(user("recipe-cost-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"menuItemId":"%s","yieldQuantity":%s,"notes":"Single ingredient test recipe","lines":[
+                      {"ingredientId":"%s","quantityBase":%s,"stockLocationId":"%s"}
+                    ]}
+                    """.formatted(menuItemId, yield, ingredientId, quantity, locationId)))
             .andExpect(status().isCreated());
     }
 
