@@ -198,3 +198,19 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Integration tests cover 10 kg to 10,000 g conversion, price history retention/order, dimension mismatch and Manager-only access.
 - This increment records purchase pack conversions and prices only; it does not receive stock, change on-hand quantities, value inventory, or calculate COGS/profit.
 - CI pending. No production deployment.
+
+
+## Current handoff — inventory stock movements (2026-12-30)
+
+- Inventory master data is merged in backend PR #28 (SQLite V9/PostgreSQL V15); supplier purchase packs and append-only price history are merged in backend PR #30 (SQLite V10/PostgreSQL V16). Earlier status entries describing these as pending are historical.
+- Current branch: `feature/inventory-stock-movements`.
+- This increment adds an append-only `inventory_stock_movements` ledger. Signed quantities are stored in the ingredient's canonical base unit; on-hand balances are derived by summing movements per ingredient and location.
+- Supported operations: receive stock from an existing supplier purchase pack; record waste; transfer stock between two locations (paired out/in rows); and record a physical count with the resulting signed adjustment and the actual counted quantity.
+- Each operation requires a client-generated request UUID. The server stores a request fingerprint and returns the original movement(s) on a matching retry, preventing duplicate stock receipt on network retries. Reusing the request ID with a different payload is rejected.
+- Stock cannot be reduced below zero by waste or transfer. Ingredient-level database writes serialize stock checks and movement appends. Transfers are transactional.
+- Each movement stores actor, timestamp, reason/reference where applicable, source purchase pack for receipts, and immutable movement details. There are no update/delete endpoints.
+- Manager-only endpoints: `GET /api/v1/staff/inventory/balances`, `GET /api/v1/staff/inventory/movements`, `POST /api/v1/staff/inventory/receipts`, `POST /api/v1/staff/inventory/waste`, `POST /api/v1/staff/inventory/transfers`, and `POST /api/v1/staff/inventory/counts`.
+- SQLite V11 and PostgreSQL V17 are forward-only migrations; existing inventory master, purchase-price and café records are retained.
+- This is quantity tracking only. Purchase prices are not automatically allocated to receipts; no inventory valuation, FIFO/weighted-average costing, recipe costing, COGS, margin or profit is calculated.
+- Integration tests cover receiving and idempotent retry, waste, transfer, count variance, insufficient-stock rejection, balance aggregation and Manager-only authorization. CI and review are pending.
+- No production deployment or server changes.
