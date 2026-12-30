@@ -329,9 +329,9 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V19 and PostgreSQL V25 add the append-only `COUNT_GAIN_VALUATION` event type. Post-merge CI run #52726582450 is still running. No production migration or deployment.
 
 
-## Location-based theoretical recipe cost estimates — implementation in review (2026-12-30)
-- Branch `feature/location-based-recipe-cost-estimates-clean` adds Manager-only GET `/api/v1/staff/inventory/valuation/recipe-costs?locationId=`.
+## Location-based theoretical recipe cost estimates — merged (2026-12-30)
+- Backend PR #59 merged as `204b704f981a1a62067d43bc343c9a40f696851a`; exact-head CI run #52728315841 passed. The merged implementation adds Manager-only GET `/api/v1/staff/inventory/valuation/recipe-costs?locationId=`.
 - For each menu item, the endpoint uses the latest append-only recipe version and calculates ingredient line cost using the selected location's current moving-weighted-average unit cost.
 - Batch cost and cost per menu unit are returned only when every recipe ingredient has a synchronized, valued balance in the current base currency. Otherwise the result is `INCOMPLETE_COST`, exposes line-level missing valuation status and coverage, and returns no total cost.
 - Menu items without a recipe are `NO_RECIPE`. Estimates are location-specific and reflect current stock valuation, not historical order recipe snapshots.
-- This is a current theoretical recipe-cost estimate only. It does not deduct stock, allocate costs to completed sales, calculate COGS, margin or profit. CI is pending. No production migration or deployment.
+- This is a current theoretical recipe-cost estimate only. It does not deduct stock, allocate costs to completed sales, calculate COGS, margin or profit. No production migration or deployment.
