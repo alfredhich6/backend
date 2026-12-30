@@ -258,3 +258,24 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V14 and PostgreSQL V20 add a nullable price-source foreign key. Existing stock and purchase records are retained.
 - This is cost-source traceability only. It does not allocate purchase cost to stock, calculate inventory valuation, choose FIFO/weighted-average costing, or calculate recipe cost/COGS/margin/profit.
 - No production deployment or server changes.
+## Receipt-to-supplier-price linkage — merged 2026-12-30
+
+- Backend PR #37 merged to `main` as `40beec65c30bc5cd6a074b890c1a3ea1e9803c18`; backend PR CI run #174 passed on exact head `e083eeb406d6ff51bcf797099960fe66bb2d09ea`.
+- Receipt requests can reference the exact append-only supplier price-history row used for the delivery. The backend verifies that the price belongs to the selected purchase pack and is not future-effective.
+- Receipt idempotency fingerprints include the selected price ID; reusing a request ID with a different price selection returns a conflict. Null price references preserve prior fingerprint behavior and remain supported.
+- Movement history returns price ID, currency, amount per pack, effective date and invoice reference. Existing movement rows remain unpriced/null.
+- SQLite V14 and PostgreSQL V20 add the nullable foreign-key reference without rewriting existing stock records.
+- This is supplier-price provenance only; no cost allocation, inventory valuation, costing, recipe costing, COGS, margin or profit is calculated.
+- No production deployment or server changes.
+
+## Inventory receipt price coverage — in review (2026-12-30)
+
+- Branch: `feature/inventory-cost-coverage`.
+- Manager-only read-only endpoint: `GET /api/v1/staff/inventory/cost-coverage?fromDate=&toDate=&timeZone=`.
+- Reports receipt counts and quantities with/without an attached supplier price, grouped by ingredient and stock location.
+- Priced receipt observations are separated by ISO currency. The weighted observed purchase price per canonical base unit is calculated from linked receipts only; currencies are never combined or converted.
+- Inclusive IANA business-date range; maximum 366 days and 10,000 receipts. Oversized reports are rejected rather than truncated.
+- Historical receipts without price links remain explicitly unpriced. No price is inferred or backfilled.
+- This is a costing-readiness and purchase-price analysis only. It does not value current on-hand stock or calculate inventory valuation, FIFO/weighted-average inventory cost, recipe cost, COGS, margin or profit.
+- Integration tests cover mixed priced/unpriced receipts, separate currencies, quantity coverage, unit-price calculations and Manager-only access. CI and review pending.
+- No production deployment or server changes.
