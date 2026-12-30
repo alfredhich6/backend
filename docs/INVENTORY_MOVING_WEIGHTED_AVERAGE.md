@@ -125,3 +125,8 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 - Each new recipe ingredient line can identify the stock location from which that ingredient is expected to be issued. The location is part of the immutable recipe version and therefore follows the recipe snapshot attached to newly placed orders.
 - Existing recipe versions remain unassigned; no location is guessed or backfilled. The theoretical cost report uses an explicitly selected fallback location only for legacy lines without a saved source location.
 - This mapping is groundwork only. It does not deduct stock, create sale issues, or calculate actual COGS. A later order-completion issue must validate the exact recipe snapshot, source location, available stock, idempotency and moving-average valuation before posting.
+
+
+## Delivery note — recipe line source locations
+- Backend PR #61 adds optional source-location assignment to immutable recipe ingredient lines and uses it for theoretical cost estimates. Existing recipe versions remain unassigned; no location is inferred.
+- This is groundwork only. Sale-related stock issue and actual COGS remain a separate increment.
