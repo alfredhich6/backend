@@ -70,6 +70,15 @@ class InventoryValuationIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.valuationStatus").value("VALUED"));
 
+        // Reusing the same request ID with a different confirmed quantity is not an idempotent retry.
+        mvc.perform(post("/api/v1/staff/inventory/valuation/opening")
+                .with(user("valuation-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","confirmedQuantity":1,"totalValue":0,"reason":"Initial stock valuation"}
+                    """.formatted(requestId, ingredientId, locationId)))
+            .andExpect(status().isConflict());
+
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("valuation-manager").roles("MANAGER")))
             .andExpect(status().isOk())
