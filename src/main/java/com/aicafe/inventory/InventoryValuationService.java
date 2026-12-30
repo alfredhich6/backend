@@ -42,17 +42,30 @@ public class InventoryValuationService {
 
     @Transactional(readOnly = true)
     public List<ValuationView> balances() {
+        InventoryCostingSettings current = currentSettings();
+        Map<String, Object[]> stock = movements.balances().stream().collect(Collectors.toMap(
+            row -> key((UUID) row[0], (UUID) row[3]), row -> row));
         Map<String, InventoryValuationBalance> valued = balances.findAll().stream()
             .collect(Collectors.toMap(b -> key(b.getIngredient().getId(), b.getLocation().getId()), b -> b));
-        return movements.balances().stream().map(row -> {
-            UUID ingredientId = (UUID) row[0];
-            UUID locationId = (UUID) row[3];
-            BigDecimal quantity = ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
-            InventoryValuationBalance state = valued.get(key(ingredientId, locationId));
-            if (state == null) return new ValuationView(ingredientId, (String) row[1], (String) row[2],
-                locationId, (String) row[4], quantity, null, null, currentSettings().getBaseCurrency(), "UNVALUED", null);
-            return new ValuationView(ingredientId, (String) row[1], (String) row[2], locationId, (String) row[4],
-                quantity, state.getInventoryValue(), state.averageUnitCost(), state.getCurrency(), state.getStatus(), state.getUpdatedAt());
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        keys.addAll(stock.keySet());
+        keys.addAll(valued.keySet());
+        return keys.stream().map(k -> {
+            Object[] row = stock.get(k);
+            InventoryValuationBalance state = valued.get(k);
+            if (state == null) return new ValuationView((UUID) row[0], (String) row[1], (String) row[2],
+                (UUID) row[3], (String) row[4], ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP),
+                null, null, current.getBaseCurrency(), "UNVALUED", null);
+            BigDecimal onHand = row == null ? BigDecimal.ZERO.setScale(QUANTITY_SCALE)
+                : ((BigDecimal) row[5]).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
+            if (onHand.compareTo(state.getQuantityBase()) != 0)
+                return new ValuationView(state.getIngredient().getId(), state.getIngredient().getName(),
+                    state.getIngredient().getBaseUnit(), state.getLocation().getId(), state.getLocation().getName(),
+                    onHand, null, null, state.getCurrency(), "OUT_OF_SYNC", state.getUpdatedAt());
+            return new ValuationView(state.getIngredient().getId(), state.getIngredient().getName(),
+                state.getIngredient().getBaseUnit(), state.getLocation().getId(), state.getLocation().getName(),
+                onHand, state.getInventoryValue(), state.averageUnitCost(), state.getCurrency(),
+                state.getStatus(), state.getUpdatedAt());
         }).toList();
     }
 
