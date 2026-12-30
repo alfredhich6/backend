@@ -46,10 +46,10 @@ public class InventoryValuationEvent {
     public InventoryValuationEvent(UUID requestId, String fingerprint, Ingredient ingredient, InventoryLocation location,
             BigDecimal quantity, BigDecimal sourceAmount, String sourceCurrency, BigDecimal exchangeRateToBase,
             java.time.LocalDate exchangeRateDate, String exchangeRateSource, BigDecimal baseAmount,
-            String baseCurrency, String reference, String actor) {
+            BigDecimal resultingQuantity, BigDecimal resultingValue, String baseCurrency, String reference, String actor) {
         this.requestId = requestId; this.requestFingerprint = fingerprint; this.ingredient = ingredient;
         this.location = location; this.eventType = "RECEIPT_VALUATION"; this.quantityDelta = quantity;
-        this.valueDelta = baseAmount; this.resultingQuantity = quantity; this.resultingValue = baseAmount;
+        this.valueDelta = baseAmount; this.resultingQuantity = resultingQuantity; this.resultingValue = resultingValue;
         this.currency = baseCurrency; this.reference = clean(reference); this.reason = "Priced supplier receipt";
         this.recordedBy = actor; this.recordedAt = Instant.now(); this.sourceCurrency = sourceCurrency;
         this.sourceAmount = sourceAmount; this.exchangeRateToBase = exchangeRateToBase;
