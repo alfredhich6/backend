@@ -24,15 +24,17 @@ public class InventoryStockMovementService {
     private final IngredientPurchasePackRepository packs;
     private final IngredientPurchasePriceRepository purchasePrices;
     private final InventoryStockMovementRepository movements;
+    private final InventoryValuationService valuation;
 
     public InventoryStockMovementService(IngredientRepository ingredients, InventoryLocationRepository locations,
             IngredientPurchasePackRepository packs, IngredientPurchasePriceRepository purchasePrices,
-            InventoryStockMovementRepository movements) {
+            InventoryStockMovementRepository movements, InventoryValuationService valuation) {
         this.ingredients = ingredients;
         this.locations = locations;
         this.packs = packs;
         this.purchasePrices = purchasePrices;
         this.movements = movements;
+        this.valuation = valuation;
     }
 
     @Transactional(readOnly = true)
@@ -52,7 +54,9 @@ public class InventoryStockMovementService {
     public List<MovementView> receive(ReceiptCommand command, String actor) {
         String priceToken = command.purchasePriceId() == null ? "" : "|" + command.purchasePriceId();
         String fingerprint = fingerprint("RECEIPT|" + command.purchasePackId() + "|" + command.locationId()
-            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()) + priceToken);
+            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()) + priceToken
+            + "|FX|" + canonical(command.exchangeRateToBase()) + "|" + command.exchangeRateDate()
+            + "|" + clean(command.exchangeRateSource()));
         List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
         if (replay != null) return replay.stream().map(MovementView::from).toList();
 
@@ -73,6 +77,9 @@ public class InventoryStockMovementService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Selected supplier price belongs to a different purchase pack");
             if (purchasePrice.getEffectiveDate().isAfter(LocalDate.now()))
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A future-effective price cannot be linked to a receipt");
+        } else if (command.exchangeRateToBase() != null || command.exchangeRateDate() != null
+                || command.exchangeRateSource() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An exchange rate can only be supplied with a linked supplier price");
         }
         BigDecimal quantity = command.packCount().multiply(pack.getBaseQuantity()).setScale(SCALE, RoundingMode.HALF_UP);
         if (quantity.signum() <= 0 || quantity.precision() > 18)
@@ -81,6 +88,41 @@ public class InventoryStockMovementService {
         InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
             command.requestId(), fingerprint, ingredient, location, "RECEIPT", quantity, null,
             pack, purchasePrice, command.reference(), null, actor));
+        if (purchasePrice != null) {
+            String baseCurrency = valuation.settings().baseCurrency();
+            BigDecimal sourceAmount = purchasePrice.getPricePerPack().multiply(command.packCount());
+            BigDecimal exchangeRate = null;
+            LocalDate rateDate = command.exchangeRateDate();
+            String rateSource = command.exchangeRateSource();
+            BigDecimal baseAmount = null;
+            if (purchasePrice.getCurrency().equals(baseCurrency)) {
+                if (command.exchangeRateToBase() != null && command.exchangeRateToBase().compareTo(BigDecimal.ONE) != 0)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A base-currency receipt must use an exact 1:1 exchange rate");
+                if (rateDate != null || (rateSource != null && !rateSource.isBlank()))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Base-currency receipts do not accept a manual FX date or source");
+                exchangeRate = BigDecimal.ONE;
+                rateDate = LocalDate.now();
+                rateSource = "BASE_CURRENCY_IDENTITY";
+                baseAmount = sourceAmount.setScale(9, RoundingMode.HALF_UP);
+            } else if (command.exchangeRateToBase() != null) {
+                if (command.exchangeRateToBase().signum() <= 0 || command.exchangeRateToBase().scale() > 12
+                        || rateDate == null || rateSource == null || rateSource.isBlank())
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Foreign-currency valuation requires a positive exchange rate, rate date, and source note");
+                if (rateDate.isAfter(LocalDate.now()))
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exchange-rate date cannot be in the future");
+                exchangeRate = command.exchangeRateToBase();
+                baseAmount = sourceAmount.multiply(exchangeRate).setScale(9, RoundingMode.HALF_UP);
+            } else if (rateDate != null || (rateSource != null && !rateSource.isBlank())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exchange-rate date and source require an exchange rate");
+            }
+            if (baseAmount != null) {
+                if (sourceAmount.signum() <= 0 || sourceAmount.precision() > 24 || baseAmount.precision() > 24)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Receipt cost exceeds supported precision");
+                valuation.applyPricedReceipt(command.requestId(), ingredient, location, quantity, sourceAmount,
+                    purchasePrice.getCurrency(), exchangeRate, rateDate, rateSource, baseAmount, command.reference(), actor);
+            }
+        }
         return List.of(MovementView.from(saved));
     }
 
@@ -218,7 +260,8 @@ public class InventoryStockMovementService {
     }
 
     public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID purchasePriceId, UUID locationId,
-            BigDecimal packCount, String reference) {}
+            BigDecimal packCount, String reference, BigDecimal exchangeRateToBase,
+            LocalDate exchangeRateDate, String exchangeRateSource) {}
     public record WasteCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal quantityBase, String reason, String reference) {}
     public record TransferCommand(UUID requestId, UUID ingredientId, UUID sourceLocationId, UUID destinationLocationId,
                                   BigDecimal quantityBase, String reason, String reference) {}
