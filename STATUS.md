@@ -320,10 +320,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - SQLite V18 and PostgreSQL V24 add the forward-only audit schema and event type. Post-merge CI run #52723845063 is still running. No production migration or deployment.
 
 
-## Evidence-backed valuation for additional counted stock — implementation in review (2026-12-30)
-- Branch `feature/inventory-count-gain-evidence-clean` adds Manager-only POST `/api/v1/staff/inventory/valuation/evidence-adjustment`.
+## Evidence-backed valuation for additional counted stock — merged (2026-12-30)
+- Backend PR #56 merged as `abbd11ce37a971da9b214062279b372836d31be5`; exact-head CI run #52726282142 passed. The merged implementation adds Manager-only POST `/api/v1/staff/inventory/valuation/evidence-adjustment`.
 - The Manager confirms the exact live on-hand quantity and supplies source currency, source amount, reason and optional reference. Foreign-currency evidence additionally requires a manually supplied positive rate, rate date and source note; same-base-currency evidence uses an exact 1:1 identity rate.
 - The endpoint values only the positive quantity difference between the known valued snapshot and current physical stock. It adds that evidence-backed amount to the existing inventory value and brings the valuation quantity into sync; it never re-prices the previously valued quantity.
 - The event preserves source currency/amount, rate/date/source, base amount, quantity/value delta, resulting balance, actor and timestamp. Exact retries are idempotent. Stale confirmed quantities, missing prior valuation, non-positive differences and unsupported costs are rejected.
 - Valuation balance responses expose known valued quantity and additional unvalued quantity while keeping monetary value and average unit cost hidden until synchronized.
-- SQLite V19 and PostgreSQL V25 add the append-only `COUNT_GAIN_VALUATION` event type. CI is pending. No production migration or deployment.
+- SQLite V19 and PostgreSQL V25 add the append-only `COUNT_GAIN_VALUATION` event type. Post-merge CI run #52726582450 is still running. No production migration or deployment.
