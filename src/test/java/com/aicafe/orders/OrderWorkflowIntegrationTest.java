@@ -225,7 +225,10 @@ class OrderWorkflowIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.paymentStatus").value("UNPAID"))
-            .andExpect(jsonPath("$.paymentMethod").value((Object) null));
+            .andExpect(jsonPath("$.paymentMethod").value((Object) null))
+            .andExpect(jsonPath("$.inventoryCostingStatus").value("NOT_ASSESSED"))
+            .andExpect(jsonPath("$.inventoryCostingNote")
+                .value("Ingredient inventory tracking is not configured for the sold menu items; no stock was deducted."));
     }
 
     @Test
