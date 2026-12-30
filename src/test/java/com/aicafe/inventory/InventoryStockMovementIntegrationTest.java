@@ -183,7 +183,7 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(firstReceipt))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$[0].movementType").value("MANUAL_RECEIPT"))
+            .andExpect(jsonPath("$[0].movementType").value("RECEIPT"))
             .andExpect(jsonPath("$[0].quantityBase").value(2000.0))
             .andExpect(jsonPath("$[0].purchasePackId").value(nullValue()))
             .andExpect(jsonPath("$[0].supplierName").value(nullValue()));
