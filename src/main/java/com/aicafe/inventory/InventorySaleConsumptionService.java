@@ -47,12 +47,15 @@ public class InventorySaleConsumptionService {
         order.markInventoryCostingPending("Checking recipe snapshots, stock and moving-average valuation", false);
 
         Map<String, RequiredIssue> required = new LinkedHashMap<>();
+        boolean hasRecipeTracking = false;
+        boolean hasUnmappedItem = false;
         for (CafeOrderItem item : order.getItems()) {
             InventoryRecipe recipe = item.getRecipe();
             if (recipe == null || recipe.getLines().isEmpty()) {
-                order.markInventoryCostingPending("One or more sold menu items have no recipe snapshot", false);
-                return;
+                hasUnmappedItem = true;
+                continue;
             }
+            hasRecipeTracking = true;
             if (recipe.getYieldQuantity() == null || recipe.getYieldQuantity().signum() <= 0) {
                 order.markInventoryCostingPending("A saved recipe has an invalid batch yield", false);
                 return;
@@ -79,6 +82,16 @@ public class InventorySaleConsumptionService {
                     existing.quantity = existing.quantity.add(quantity).setScale(SCALE, RoundingMode.HALF_UP);
                 }
             }
+        }
+        if (!hasRecipeTracking) {
+            order.markInventoryCostingNotAssessed(
+                "Ingredient inventory tracking is not configured for the sold menu items; no stock was deducted.");
+            return;
+        }
+        if (hasUnmappedItem) {
+            order.markInventoryCostingPending(
+                "One or more sold menu items have no recipe snapshot; no stock was deducted.", false);
+            return;
         }
         if (required.isEmpty()) {
             order.markInventoryCostingPending("No recipe ingredient quantities were available for this order", false);
