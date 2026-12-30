@@ -184,6 +184,17 @@ class InventoryStockMovementIntegrationTest {
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
 
+    private String createPurchasePrice(String packId, String currency, String amount, String effectiveDate) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs/" + packId + "/prices")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"currency":"%s","pricePerPack":%s,"effectiveDate":"%s","invoiceReference":"INV-PRICE-01"}
+                    """.formatted(currency, amount, effectiveDate)))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
     private String createPack(String ingredientId, String supplierId, String label, int quantity, String unit) throws Exception {
         MvcResult result = mvc.perform(post("/api/v1/staff/inventory/purchase-packs")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
