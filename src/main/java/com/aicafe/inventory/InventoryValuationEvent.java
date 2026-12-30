@@ -15,7 +15,7 @@ public class InventoryValuationEvent {
     @JoinColumn(name = "ingredient_id", nullable = false) private Ingredient ingredient;
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id", nullable = false) private InventoryLocation location;
-    @Column(name = "event_type", nullable = false, length = 24) private String eventType;
+    @Column(name = "event_type", nullable = false, length = 32) private String eventType;
     @Column(name = "quantity_delta", nullable = false, precision = 18, scale = 9) private BigDecimal quantityDelta;
     @Column(name = "value_delta", nullable = false, precision = 24, scale = 9) private BigDecimal valueDelta;
     @Column(name = "resulting_quantity", nullable = false, precision = 18, scale = 9) private BigDecimal resultingQuantity;
