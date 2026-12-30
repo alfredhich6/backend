@@ -11,6 +11,7 @@ import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
 import com.aicafe.inventory.InventorySaleConsumptionService;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -120,7 +121,14 @@ public class OrderWorkflowController {
             order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
             order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
-            order.getInventoryCogsAmount(), order.getInventoryCogsCurrency(), order.getInventoryCostingNote(), items);
+            isManager() ? order.getInventoryCogsAmount() : null,
+            isManager() ? order.getInventoryCogsCurrency() : null, order.getInventoryCostingNote(), items);
+    }
+
+    private boolean isManager() {
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        return current != null && current.getAuthorities().stream()
+            .anyMatch(authority -> "ROLE_MANAGER".equals(authority.getAuthority()));
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
