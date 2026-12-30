@@ -38,7 +38,7 @@ public class InventoryStockMovementController {
     public List<InventoryStockMovementService.MovementView> manualReceive(@Valid @RequestBody ManualReceiptRequest request,
             Authentication authentication) {
         return service.manualReceive(new InventoryStockMovementService.ManualReceiptCommand(request.requestId(),
-            request.ingredientId(), request.locationId(), request.quantityBase(), request.unitCostBase(),
+            request.ingredientId(), request.locationId(), request.quantityBase(), request.totalValue(),
             request.reference(), request.reason()), authentication.getName());
     }
 
@@ -74,7 +74,7 @@ public class InventoryStockMovementController {
         java.time.LocalDate exchangeRateDate, @Size(max=200) String exchangeRateSource) {}
     public record ManualReceiptRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin(value="0.000001") @Digits(integer=9,fraction=9) BigDecimal quantityBase,
-        @DecimalMin(value="0.000000001") @Digits(integer=15,fraction=9) BigDecimal unitCostBase,
+        @DecimalMin(value="0.000000001") @Digits(integer=15,fraction=9) BigDecimal totalValue,
         @Size(max=100) String reference, @NotBlank @Size(max=500) String reason) {}
     public record WasteRequest(@NotNull UUID requestId, @NotNull UUID ingredientId, @NotNull UUID locationId,
         @NotNull @DecimalMin(value="0.000001") @Digits(integer=9,fraction=9) BigDecimal quantityBase,
