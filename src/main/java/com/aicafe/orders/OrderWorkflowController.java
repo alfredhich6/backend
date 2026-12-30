@@ -9,6 +9,8 @@ import java.util.UUID;
 import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
+import com.aicafe.inventory.InventorySaleConsumptionService;
+import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,10 +28,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderWorkflowController {
     private final CafeOrderRepository orders;
     private final CafeTableRepository tables;
+    private final InventorySaleConsumptionService saleConsumption;
 
-    public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables) {
+    public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
+            InventorySaleConsumptionService saleConsumption) {
         this.orders = orders;
         this.tables = tables;
+        this.saleConsumption = saleConsumption;
     }
 
     @GetMapping
@@ -44,8 +49,9 @@ public class OrderWorkflowController {
     @PatchMapping("/{publicId}/status")
     @Transactional
     public OrderResponse updateStatus(@PathVariable UUID publicId,
-                                      @Valid @RequestBody UpdateStatusRequest request) {
-        CafeOrder order = orders.findByPublicId(publicId)
+                                      @Valid @RequestBody UpdateStatusRequest request,
+                                      Authentication authentication) {
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
         UUID assignedTableId = order.getTableId();
         try {
@@ -54,6 +60,7 @@ public class OrderWorkflowController {
                     throw new IllegalArgumentException("Confirm whether payment was received before completing the order");
                 }
                 order.complete(request.payment().method(), request.payment().amount(), request.payment().paid());
+                saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
                     throw new IllegalArgumentException("Payment confirmation is only accepted when completing an order");
@@ -112,7 +119,8 @@ public class OrderWorkflowController {
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
             order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
-            order.getPaidAmount(), order.getPaidAt(), items);
+            order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
+            order.getInventoryCogsAmount(), order.getInventoryCogsCurrency(), order.getInventoryCostingNote(), items);
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
@@ -125,5 +133,6 @@ public class OrderWorkflowController {
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
                                 BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
-                                Instant paidAt, List<OrderItemResponse> items) {}
+                                Instant paidAt, String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
+                                String inventoryCogsCurrency, String inventoryCostingNote, List<OrderItemResponse> items) {}
 }
