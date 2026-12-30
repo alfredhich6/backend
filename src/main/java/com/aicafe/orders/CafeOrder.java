@@ -105,6 +105,15 @@ public class CafeOrder {
         this.inventoryCostingNote = note == null || note.isBlank() ? "Inventory costing needs review" : note.trim();
         this.inventoryCostingRetryable = retryable;
     }
+    public void markInventoryCostingPartiallyCosted(BigDecimal amount, String currency, String note) {
+        this.inventoryCostingStatus = "PARTIALLY_COSTED";
+        this.inventoryCogsAmount = amount == null ? null : amount.setScale(9, java.math.RoundingMode.HALF_UP);
+        this.inventoryCogsCurrency = currency;
+        this.inventoryCostingNote = note == null || note.isBlank()
+            ? "Some recipe-based stock was issued, but the order is only partially costed."
+            : note.trim().substring(0, Math.min(500, note.trim().length()));
+        this.inventoryCostingRetryable = false;
+    }
     public void markInventoryCostingNotAssessed(String note) {
         this.inventoryCostingStatus = "NOT_ASSESSED";
         this.inventoryCogsAmount = null;
