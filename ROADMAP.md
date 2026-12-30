@@ -102,12 +102,13 @@
 
 
 ## Actual sale consumption and COGS
-- [ ] At order completion, calculate required ingredient quantities from the immutable recipe snapshot and assigned source locations.
-- [ ] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
-- [ ] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
-- [ ] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
+- [x] At order completion, calculate required ingredient quantities from the immutable recipe snapshot and assigned source locations.
+- [x] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
+- [x] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
+- [x] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
 - [x] Add Manager-only retry for recoverable pending costing after stock/valuation correction.
-- [ ] Add a COGS report and contribution margin only when supported inputs are complete.
+- [x] Add a Manager-only actual ingredient COGS report by date/currency with coverage and order-level drill-down.
+- [ ] Add contribution margin only after revenue allocation, discounts/refunds/tax treatment and complete cost attribution are supported.
 
 
 ## Actual COGS reporting

@@ -139,3 +139,8 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 - If any line is missing a recipe/location, lacks stock, or lacks synchronized valuation, the order still completes and is marked PENDING. No line is deducted and no COGS total is shown. Recoverable stock/valuation blockers can be retried by a Manager after correction; missing recipe/location snapshots cannot.
 - If all lines pass, one SALE_ISSUE stock movement and valuation event per ingredient/location are committed in the same transaction as order completion. The order stores the sum of issue values as actual ingredient COGS in the current base currency.
 - Existing completed orders remain NOT_ASSESSED; no historical stock issue or cost is backfilled. This is actual recipe-based ingredient issue cost, not full profit or statutory accounts. Waste, packaging, labor, discounts, tax and other overhead are not included.
+
+
+## Delivery note — order completion consumption (backend PR #63)
+- Backend PR #63 implements all-or-nothing recipe-based sale issues during order completion, persists actual ingredient COGS on the order, and provides a Manager-only retry for recoverable pending costing.
+- COGS amounts are restricted to Manager order responses. Existing completed orders remain NOT_ASSESSED; no historic stock is deducted or backfilled.
