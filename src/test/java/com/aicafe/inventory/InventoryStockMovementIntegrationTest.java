@@ -1,6 +1,7 @@
 package com.aicafe.inventory;
 
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -128,12 +129,14 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.length()").value(2));
 
-        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+        MvcResult valuationResult = mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[?(@.locationId == '%s')].inventoryValue".formatted(barId)).value(java.util.List.of(5.0)))
-            .andExpect(jsonPath("$[?(@.locationId == '%s')].inventoryValue".formatted(kitchenId)).value(java.util.List.of(43.75)));
+            .andReturn();
+        JsonNode valuationRows = mapper.readTree(valuationResult.getResponse().getContentAsString());
+        assertEquals(5.0, valuationForLocation(valuationRows, barId).path("inventoryValue").asDouble());
+        assertEquals(43.75, valuationForLocation(valuationRows, kitchenId).path("inventoryValue").asDouble());
 
         mvc.perform(post("/api/v1/staff/inventory/counts")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
@@ -348,12 +351,14 @@ class InventoryStockMovementIntegrationTest {
                     """.formatted(UUID.randomUUID(), ingredientId, sourceId, destinationId)))
             .andExpect(status().isCreated());
 
-        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+        MvcResult valuationResult = mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[?(@.locationId == '%s')].valuationStatus".formatted(destinationId)).value(java.util.List.of("UNVALUED")))
-            .andExpect(jsonPath("$[?(@.locationId == '%s')].valuationStatus".formatted(sourceId)).value(java.util.List.of("OUT_OF_SYNC")));
+            .andReturn();
+        JsonNode valuationRows = mapper.readTree(valuationResult.getResponse().getContentAsString());
+        assertEquals("UNVALUED", valuationForLocation(valuationRows, destinationId).path("valuationStatus").asText());
+        assertEquals("OUT_OF_SYNC", valuationForLocation(valuationRows, sourceId).path("valuationStatus").asText());
     }
 
     @Test
@@ -386,6 +391,13 @@ class InventoryStockMovementIntegrationTest {
                     {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":0,"reason":"Count"}
                     """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
             .andExpect(status().isForbidden());
+    }
+
+    private JsonNode valuationForLocation(JsonNode rows, String locationId) {
+        for (JsonNode row : rows) {
+            if (locationId.equals(row.path("locationId").asText())) return row;
+        }
+        throw new AssertionError("No valuation balance returned for location " + locationId);
     }
 
     private String createIngredient(String name, String unit) throws Exception {
