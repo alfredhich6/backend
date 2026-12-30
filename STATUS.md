@@ -280,7 +280,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Next implementation increments: valuation schema/settings and opening valuation; then priced receipt FX and moving-average calculation; then issues/transfers/counts; then Manager UI and controlled currency revaluation. No production migration/deployment.
 
 
-## Moving weighted-average supplier receipt valuation — implementation in review
+## Moving weighted-average supplier receipt valuation — merged 2026-12-30
 
 - Branch: `feature/inventory-receipt-weighted-average`.
 - Priced supplier receipts now calculate source invoice amount from the exact linked purchase-price record and pack count, then apply the moving weighted-average formula per ingredient and location.
@@ -289,17 +289,24 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Unpriced receipts and foreign-currency receipts without a rate still update physical stock only; they remain UNVALUED or become OUT_OF_SYNC rather than receiving an invented cost. A later priced receipt does not silently value earlier unpriced stock.
 - SQLite V16 and PostgreSQL V22 extend the append-only valuation event ledger. The existing V15/V21 valuation foundation is retained.
 - Integration tests cover EUR receipt valuation, successive-receipt weighted-average blending, manual USD-to-EUR conversion, unpriced stock remaining unvalued, idempotent stock receipt retries, and existing inventory workflows.
-- This increment does not yet cost waste, transfers, or count adjustments. No COGS, margin, profit, automatic FX lookup, currency-change workflow, or frontend valuation UI is included.
+- Waste, transfer and physical-count valuation were added in backend PR #48. Manager Inventory valuation UI is merged in frontend PR #67. No COGS, margin, profit, automatic FX lookup or currency-change workflow is included.
 - No production migration or deployment.
 
 
-## Moving weighted-average stock movement valuation — implementation in review
+## Moving weighted-average stock movement valuation — merged 2026-12-30
 
 - Branch: `feature/inventory-movement-valuation`.
 - Supplier receipt valuation is merged in PR #47. This increment applies the current moving average to waste, transfers and physical count adjustments.
 - Waste reduces stock value at the location's current average cost; disposing of the full remaining quantity removes the full remaining value to avoid rounding residue.
 - Transfers remove value from the source at its current average and add that same value to the destination, preserving value across locations when both sides have reliable synchronized valuations. If either side is unvalued or out of sync, neither valuation side is silently guessed; stock movement is recorded and affected balances visibly become/out remain out of sync or unvalued.
-- Physical count decreases and gains use the current location average when a synchronized valued balance exists. A count to zero removes all remaining value. A positive count from zero/unvalued stock is not assigned an invented cost.
+- Physical count decreases remove the valued quantity at the current location average; a count to zero removes the remaining known value. A positive count gain is not assigned the existing average: the known valuation snapshot remains unchanged and the balance is exposed as OUT_OF_SYNC until a later verified count brings physical quantity back to the known-valued quantity or below.
 - SQLite V17 and PostgreSQL V23 expand the append-only valuation event types. Paired transfer events use deterministic leg request IDs while the stock transfer remains one atomic operation.
-- Tests verify the numerical impact of waste, transfer and count adjustments against a priced EUR stock receipt. Additional verification is required by CI on the exact PR head.
-- No COGS, margin, profit, automatic FX lookup, currency-change workflow, frontend valuation UI, production migration or deployment.
+- Backend PR #48 merged as `cd2cf4cc08104c5eace8e1d3d97b552793d133e1`; exact-head CI run #52719362816 passed. Tests verify waste, value-conserving transfers, count losses, unvalued count gains and later count reconciliation against a priced EUR stock receipt.
+- Frontend Manager valuation UI merged in PR #67 with CI run #52720679217 passing. No COGS, margin, profit, automatic FX lookup, currency-change workflow, production migration or deployment.
+
+
+## Count-gain valuation policy correction — implementation in review (2026-12-30)
+- The approved costing policy requires positive physical-count gains without purchase-cost evidence to remain unvalued. The previous movement implementation applied the existing average to found stock, contrary to that policy.
+- Branch `fix/inventory-count-gain-cost-evidence` changes the behavior: a count gain leaves the known valuation snapshot unchanged and makes the balance OUT_OF_SYNC, hiding value and average unit cost. A later count at or below the known-valued quantity can reconcile the valued portion; count-to-zero clears the remaining known value.
+- Integration tests cover the unvalued gain, subsequent verified count reduction, and count-to-zero. No cost is invented and no schema migration is required.
+- CI is pending. No production migration or deployment.
