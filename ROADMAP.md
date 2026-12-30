@@ -87,3 +87,9 @@
 ## Evidence-backed count-gain valuation
 - [x] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average (backend PR #56).
 - [ ] Add the corresponding Manager Inventory form and audit display.
+
+
+## Recipe cost estimates by stock location
+- [ ] Add a Manager-only recipe cost estimate using the latest recipe version and current moving weighted average for a selected inventory location (backend branch `feature/location-based-recipe-cost-estimates-clean`; in review).
+- [ ] Show total batch and per-menu-unit cost only when all recipe lines have synchronized valued stock; otherwise show missing-cost coverage without inventing a total.
+- [ ] Keep this separate from actual sale consumption, COGS, margin and profit until order-to-stock location allocation is designed.
