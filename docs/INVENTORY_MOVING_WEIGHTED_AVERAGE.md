@@ -130,3 +130,12 @@ The valuation foundation, opening valuation, priced-receipt integration, and was
 ## Delivery note — recipe line source locations
 - Backend PR #61 adds optional source-location assignment to immutable recipe ingredient lines and uses it for theoretical cost estimates. Existing recipe versions remain unassigned; no location is inferred.
 - This is groundwork only. Sale-related stock issue and actual COGS remain a separate increment.
+
+
+## Sale issues and actual COGS policy
+- Sale consumption is posted only at order completion, from the immutable recipe snapshot attached to each order item. Each recipe line must have an explicit source stock location.
+- Requirements are aggregated by ingredient/location and converted to the ingredient's canonical base unit using the saved recipe batch yield. No fallback location is used for sales consumption.
+- The service preflights all lines before posting any stock movement. It requires sufficient on-hand stock and a synchronized, valued moving-average balance in the current base currency at every source location.
+- If any line is missing a recipe/location, lacks stock, or lacks synchronized valuation, the order still completes and is marked PENDING. No line is deducted and no COGS total is shown.
+- If all lines pass, one SALE_ISSUE stock movement and valuation event per ingredient/location are committed in the same transaction as order completion. The order stores the sum of issue values as actual ingredient COGS in the current base currency.
+- Existing completed orders remain NOT_ASSESSED; no historical stock issue or cost is backfilled. This is actual recipe-based ingredient issue cost, not full profit or statutory accounts. Waste, packaging, labor, discounts, tax and other overhead are not included.
