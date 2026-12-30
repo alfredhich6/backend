@@ -85,5 +85,5 @@
 
 
 ## Evidence-backed count-gain valuation
-- [ ] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average (backend branch `feature/inventory-count-gain-evidence-clean`; in review).
+- [x] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average (backend PR #56).
 - [ ] Add the corresponding Manager Inventory form and audit display.
