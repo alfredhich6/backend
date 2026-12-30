@@ -229,10 +229,9 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value(0.6))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"))
             .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("valuation is UNVALUED")))
             .andExpect(jsonPath("$.inventoryCostingRetryable").value(false));
+        assertManagerOrderCogs(orderId, "0.6", "EUR");
 
         org.junit.jupiter.api.Assertions.assertEquals(2,
             jdbc.queryForObject("SELECT COUNT(*) FROM inventory_stock_movements WHERE movement_type = 'SALE_ISSUE'",
@@ -266,10 +265,9 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value(7.0))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"))
             .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("shortage was not deducted")))
             .andExpect(jsonPath("$.inventoryCostingRetryable").value(false));
+        assertManagerOrderCogs(orderId, "7.0", "EUR");
 
         org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("0")
             .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));
@@ -301,9 +299,8 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
-            .andExpect(jsonPath("$.inventoryCogsAmount").value(0.792))
-            .andExpect(jsonPath("$.inventoryCogsCurrency").value("EUR"))
             .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("no recipe snapshot")));
+        assertManagerOrderCogs(orderId, "0.792", "EUR");
 
         org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("1964")
             .compareTo(movements.balance(UUID.fromString(coffeeId), UUID.fromString(locationId))));
@@ -312,6 +309,18 @@ class InventoryRecipeCostingIntegrationTest {
                 Integer.class));
     }
 
+
+    private void assertManagerOrderCogs(String orderId, String expectedAmount, String expectedCurrency) throws Exception {
+        MvcResult result = mvc.perform(get("/api/v1/staff/orders")
+                .with(user("recipe-cost-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        var rows = mapper.readTree(result.getResponse().getContentAsString());
+        var order = java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+            .filter(row -> orderId.equals(row.path("id").asText())).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(0,
+            new java.math.BigDecimal(expectedAmount).compareTo(order.path("inventoryCogsAmount").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertEquals(expectedCurrency, order.path("inventoryCogsCurrency").asText());
+    }
 
     private String placeOrder(String menuItemId, int quantity) throws Exception {
         MvcResult result = mvc.perform(post("/api/v1/orders")
