@@ -15,7 +15,7 @@ public class IngredientPurchasePack {
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "supplier_id", nullable = false) private Supplier supplier;
     @Column(name = "pack_label", nullable = false, length = 120) private String packLabel;
-    @Column(name = "pack_quantity", nullable = false, precision = 18, scale = 6) private BigDecimal packQuantity;
+    @Column(name = "pack_quantity", nullable = false, precision = 18, scale = 9) private BigDecimal packQuantity;
     @Column(name = "pack_unit", nullable = false, length = 12) private String packUnit;
     @Column(name = "base_quantity", nullable = false, precision = 18, scale = 6) private BigDecimal baseQuantity;
     @Column(nullable = false) private boolean active = true;
