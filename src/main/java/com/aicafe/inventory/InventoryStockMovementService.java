@@ -1,0 +1,216 @@
+package com.aicafe.inventory;
+
+import com.aicafe.finance.Supplier;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class InventoryStockMovementService {
+    private static final int SCALE = 9;
+    private final IngredientRepository ingredients;
+    private final InventoryLocationRepository locations;
+    private final IngredientPurchasePackRepository packs;
+    private final InventoryStockMovementRepository movements;
+
+    public InventoryStockMovementService(IngredientRepository ingredients, InventoryLocationRepository locations,
+            IngredientPurchasePackRepository packs, InventoryStockMovementRepository movements) {
+        this.ingredients = ingredients;
+        this.locations = locations;
+        this.packs = packs;
+        this.movements = movements;
+    }
+
+    @Transactional(readOnly = true)
+    public List<BalanceView> balances() {
+        return movements.balances().stream().map(row -> new BalanceView(
+            (UUID) row[0], (String) row[1], (String) row[2], (UUID) row[3], (String) row[4],
+            ((BigDecimal) row[5]).setScale(SCALE, RoundingMode.HALF_UP))).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<MovementView> recent(UUID ingredientId, UUID locationId) {
+        return movements.recent(ingredientId, locationId, PageRequest.of(0, 200))
+            .stream().map(MovementView::from).toList();
+    }
+
+    @Transactional
+    public List<MovementView> receive(ReceiptCommand command, String actor) {
+        String fingerprint = fingerprint("RECEIPT|" + command.purchasePackId() + "|" + command.locationId()
+            + "|" + command.packCount().stripTrailingZeros().toPlainString() + "|" + clean(command.reference()));
+        List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
+        if (replay != null) return replay.stream().map(MovementView::from).toList();
+
+        IngredientPurchasePack pack = packs.findById(command.purchasePackId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase pack not found"));
+        Ingredient ingredient = requireActiveIngredient(pack.getIngredient().getId());
+        InventoryLocation location = requireActiveLocation(command.locationId());
+        Supplier supplier = pack.getSupplier();
+        if (!pack.isActive() || !supplier.isActive())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Purchase pack or supplier is inactive");
+        BigDecimal quantity = command.packCount().multiply(pack.getBaseQuantity()).setScale(SCALE, RoundingMode.HALF_UP);
+        InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
+            command.requestId(), fingerprint, ingredient, location, "RECEIPT", quantity, null,
+            pack, command.reference(), null, actor));
+        return List.of(MovementView.from(saved));
+    }
+
+    @Transactional
+    public List<MovementView> waste(WasteCommand command, String actor) {
+        String fingerprint = fingerprint("WASTE|" + command.ingredientId() + "|" + command.locationId()
+            + "|" + canonical(command.quantityBase()) + "|" + clean(command.reason()) + "|" + clean(command.reference()));
+        List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
+        if (replay != null) return replay.stream().map(MovementView::from).toList();
+
+        Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        InventoryLocation location = requireActiveLocation(command.locationId());
+        BigDecimal quantity = normalizePositive(command.quantityBase(), ingredient);
+        BigDecimal balance = currentBalance(ingredient, location);
+        ensureAvailable(balance, quantity);
+        InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
+            command.requestId(), fingerprint, ingredient, location, "WASTE", quantity.negate(), null,
+            null, command.reference(), command.reason(), actor));
+        return List.of(MovementView.from(saved));
+    }
+
+    @Transactional
+    public List<MovementView> transfer(TransferCommand command, String actor) {
+        String fingerprint = fingerprint("TRANSFER|" + command.ingredientId() + "|" + command.sourceLocationId()
+            + "|" + command.destinationLocationId() + "|" + canonical(command.quantityBase())
+            + "|" + clean(command.reason()) + "|" + clean(command.reference()));
+        List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
+        if (replay != null) return replay.stream().map(MovementView::from).toList();
+
+        if (command.sourceLocationId().equals(command.destinationLocationId()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Source and destination must be different");
+        Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        InventoryLocation source = requireActiveLocation(command.sourceLocationId());
+        InventoryLocation destination = requireActiveLocation(command.destinationLocationId());
+        BigDecimal quantity = normalizePositive(command.quantityBase(), ingredient);
+        ensureAvailable(currentBalance(ingredient, source), quantity);
+        InventoryStockMovement outgoing = new InventoryStockMovement(command.requestId(), fingerprint, ingredient,
+            source, "TRANSFER_OUT", quantity.negate(), null, null, command.reference(), command.reason(), actor);
+        InventoryStockMovement incoming = new InventoryStockMovement(command.requestId(), fingerprint, ingredient,
+            destination, "TRANSFER_IN", quantity, null, null, command.reference(), command.reason(), actor);
+        movements.saveAllAndFlush(List.of(outgoing, incoming));
+        return movements.findAllByOperationIdOrderByRecordedAtAsc(command.requestId())
+            .stream().map(MovementView::from).toList();
+    }
+
+    @Transactional
+    public List<MovementView> count(CountCommand command, String actor) {
+        String fingerprint = fingerprint("COUNT|" + command.ingredientId() + "|" + command.locationId()
+            + "|" + canonical(command.countedQuantityBase()) + "|" + clean(command.reason()));
+        List<InventoryStockMovement> replay = replay(command.requestId(), fingerprint);
+        if (replay != null) return replay.stream().map(MovementView::from).toList();
+
+        Ingredient ingredient = requireActiveIngredient(command.ingredientId());
+        InventoryLocation location = requireActiveLocation(command.locationId());
+        BigDecimal counted = normalizeCount(command.countedQuantityBase(), ingredient);
+        BigDecimal balance = currentBalance(ingredient, location);
+        BigDecimal delta = counted.subtract(balance).setScale(SCALE, RoundingMode.HALF_UP);
+        InventoryStockMovement saved = movements.saveAndFlush(new InventoryStockMovement(
+            command.requestId(), fingerprint, ingredient, location, "COUNT_ADJUSTMENT", delta,
+            counted, null, null, command.reason(), actor));
+        return List.of(MovementView.from(saved));
+    }
+
+    private List<InventoryStockMovement> replay(UUID requestId, String fingerprint) {
+        List<InventoryStockMovement> existing = movements.findAllByOperationIdOrderByRecordedAtAsc(requestId);
+        if (existing.isEmpty()) return null;
+        if (existing.stream().anyMatch(m -> !m.getRequestFingerprint().equals(fingerprint)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Request ID was already used for a different stock operation");
+        return existing;
+    }
+
+    private Ingredient requireActiveIngredient(UUID id) {
+        Ingredient ingredient = ingredients.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ingredient not found"));
+        if (!ingredient.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Ingredient is inactive");
+        return ingredient;
+    }
+
+    private InventoryLocation requireActiveLocation(UUID id) {
+        InventoryLocation location = locations.findById(id)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Inventory location not found"));
+        if (!location.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Inventory location is inactive");
+        return location;
+    }
+
+    private BigDecimal normalizePositive(BigDecimal quantity, Ingredient ingredient) {
+        if (quantity == null || quantity.signum() <= 0 || quantity.scale() > SCALE)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be positive and use the ingredient base unit");
+        validateEach(quantity, ingredient);
+        return quantity.setScale(SCALE, RoundingMode.UNNECESSARY);
+    }
+
+    private BigDecimal normalizeCount(BigDecimal quantity, Ingredient ingredient) {
+        if (quantity == null || quantity.signum() < 0 || quantity.scale() > SCALE)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Counted quantity cannot be negative and must use the ingredient base unit");
+        validateEach(quantity, ingredient);
+        return quantity.setScale(SCALE, RoundingMode.UNNECESSARY);
+    }
+
+    private void validateEach(BigDecimal quantity, Ingredient ingredient) {
+        if ("EACH".equals(ingredient.getBaseUnit()) && quantity.stripTrailingZeros().scale() > 0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "EACH quantities must be whole numbers");
+    }
+
+    private BigDecimal currentBalance(Ingredient ingredient, InventoryLocation location) {
+        BigDecimal value = movements.balance(ingredient.getId(), location.getId());
+        return value == null ? BigDecimal.ZERO.setScale(SCALE) : value.setScale(SCALE, RoundingMode.HALF_UP);
+    }
+
+    private void ensureAvailable(BigDecimal balance, BigDecimal requested) {
+        if (balance.compareTo(requested) < 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Insufficient stock at the selected location");
+    }
+
+    private static String canonical(BigDecimal value) {
+        return value == null ? "null" : value.stripTrailingZeros().toPlainString();
+    }
+    private static String clean(String value) {
+        return value == null || value.isBlank() ? "" : value.trim();
+    }
+    private static String fingerprint(String input) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(input.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID locationId, BigDecimal packCount, String reference) {}
+    public record WasteCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal quantityBase, String reason, String reference) {}
+    public record TransferCommand(UUID requestId, UUID ingredientId, UUID sourceLocationId, UUID destinationLocationId,
+                                  BigDecimal quantityBase, String reason, String reference) {}
+    public record CountCommand(UUID requestId, UUID ingredientId, UUID locationId, BigDecimal countedQuantityBase, String reason) {}
+
+    public record BalanceView(UUID ingredientId, String ingredientName, String baseUnit, UUID locationId,
+                              String locationName, BigDecimal onHand) {}
+    public record MovementView(UUID id, UUID operationId, UUID ingredientId, String ingredientName, String baseUnit,
+        UUID locationId, String locationName, String movementType, BigDecimal quantityBase,
+        BigDecimal countedQuantityBase, UUID purchasePackId, String purchasePackLabel, String supplierName,
+        String reference, String reason, String recordedBy, java.time.Instant recordedAt) {
+        static MovementView from(InventoryStockMovement movement) {
+            IngredientPurchasePack pack = movement.getPurchasePack();
+            return new MovementView(movement.getId(), movement.getOperationId(), movement.getIngredient().getId(),
+                movement.getIngredient().getName(), movement.getIngredient().getBaseUnit(), movement.getLocation().getId(),
+                movement.getLocation().getName(), movement.getMovementType(), movement.getQuantityBase(),
+                movement.getCountedQuantityBase(), pack == null ? null : pack.getId(),
+                pack == null ? null : pack.getPackLabel(), pack == null ? null : pack.getSupplier().getName(),
+                movement.getReference(), movement.getReason(), movement.getRecordedBy(), movement.getRecordedAt());
+        }
+    }
+}
