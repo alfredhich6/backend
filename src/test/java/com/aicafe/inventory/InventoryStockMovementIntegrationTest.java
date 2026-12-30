@@ -202,6 +202,53 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void physicalCountGainUsesCurrentAverageAndCountToZeroRemovesValue() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Count Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Counted flour", "G");
+        String locationId = createLocation("Count store");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(packId, "EUR", "25.00");
+
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, priceId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":12000,"reason":"Count found extra sealed stock"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].inventoryValue").value(30.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0025));
+
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":0,"reason":"Full stocktake found no remaining stock"}
+                    """.formatted(UUID.randomUUID(), ingredientId, locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].valuationStatus").value("VALUED"))
+            .andExpect(jsonPath("$[0].onHand").value(0.0))
+            .andExpect(jsonPath("$[0].inventoryValue").value(0.0));
+    }
+
+    @Test
     void foreignCurrencyReceiptRequiresAndAuditsManualExchangeRate() throws Exception {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("FX Supplier", null, null, null, null, null, null));
         String ingredientId = createIngredient("Imported cocoa", "G");
@@ -251,6 +298,45 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void transferIntoUnvaluedDestinationDoesNotInventDestinationCost() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Transfer Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Unvalued transfer stock", "G");
+        String sourceId = createLocation("Valued source");
+        String destinationId = createLocation("Unvalued destination");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(packId, "EUR", "25.00");
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, priceId, sourceId)))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","purchasePackId":"%s","locationId":"%s","packCount":1}
+                    """.formatted(UUID.randomUUID(), packId, destinationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/transfers")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","sourceLocationId":"%s","destinationLocationId":"%s","quantityBase":1000,"reason":"Move into stock with unknown opening cost"}
+                    """.formatted(UUID.randomUUID(), ingredientId, sourceId, destinationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"))
+            .andExpect(jsonPath("$[1].valuationStatus").value("OUT_OF_SYNC"));
     }
 
     @Test
