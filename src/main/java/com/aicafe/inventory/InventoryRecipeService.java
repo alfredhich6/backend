@@ -18,12 +18,14 @@ public class InventoryRecipeService {
     private final InventoryRecipeRepository recipes;
     private final IngredientRepository ingredients;
     private final MenuItemRepository menuItems;
+    private final InventoryLocationRepository locations;
 
     public InventoryRecipeService(InventoryRecipeRepository recipes, IngredientRepository ingredients,
-            MenuItemRepository menuItems) {
+            MenuItemRepository menuItems, InventoryLocationRepository locations) {
         this.recipes = recipes;
         this.ingredients = ingredients;
         this.menuItems = menuItems;
+        this.locations = locations;
     }
 
     @Transactional(readOnly = true)
@@ -63,7 +65,11 @@ public class InventoryRecipeService {
             Ingredient ingredient = ingredients.findById(line.ingredientId())
                 .filter(Ingredient::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "One or more ingredients are missing or inactive"));
-            recipe.addLine(new InventoryRecipeLine(ingredient,
+            InventoryLocation stockLocation = line.stockLocationId() == null ? null : locations.findById(line.stockLocationId())
+                .filter(InventoryLocation::isActive)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Each assigned recipe stock location must exist and be active"));
+            recipe.addLine(new InventoryRecipeLine(ingredient, stockLocation,
                 line.quantityBase().setScale(9, RoundingMode.UNNECESSARY), order++));
         }
         return RecipeView.from(recipes.saveAndFlush(recipe));
@@ -75,13 +81,15 @@ public class InventoryRecipeService {
                 label + " must be positive with at most 9 decimal places");
     }
 
-    public record RecipeLineRequest(UUID ingredientId, BigDecimal quantityBase) {}
+    public record RecipeLineRequest(UUID ingredientId, BigDecimal quantityBase, UUID stockLocationId) {}
     public record RecipeLineView(UUID id, UUID ingredientId, String ingredientName, String baseUnit,
-            BigDecimal quantityBase, int lineOrder) {
+            BigDecimal quantityBase, int lineOrder, UUID stockLocationId, String stockLocationName) {
         static RecipeLineView from(InventoryRecipeLine line) {
             Ingredient ingredient = line.getIngredient();
+            InventoryLocation location = line.getStockLocation();
             return new RecipeLineView(line.getId(), ingredient.getId(), ingredient.getName(),
-                ingredient.getBaseUnit(), line.getQuantityBase(), line.getLineOrder());
+                ingredient.getBaseUnit(), line.getQuantityBase(), line.getLineOrder(),
+                location == null ? null : location.getId(), location == null ? null : location.getName());
         }
     }
     public record RecipeView(UUID id, UUID menuItemId, String menuItemName, int version,
