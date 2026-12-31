@@ -596,3 +596,14 @@ This update supersedes earlier entries in this document that describe discount/r
 - Backend PR #89 merged to main as `a74ae3881a86f6f68d8d09c3d908bb687164416b`; exact-head CI run #52985263139 passed and post-merge backend CI run #52987017332 passed.
 - Frontend PR #115 merged to main as `b41d13bf5aed74516f5a0d48dd6f18d248dd3edd`; exact-head CI run #52984897661 passed and post-merge GitHub Pages build/deployment run #52987116856 passed.
 - Automated backend and frontend checks passed after merge. Local Windows SQLite/browser verification remains deferred by request.
+
+
+## Accounting ledger foundation — merged (2026-12-31)
+
+- Backend PR #91 merged to main as `670f05b11a5efe6de135c0a93eccfd204b9c5020`; exact-head CI passed on `328a4d00d57285630b79a3a371010a19a418cf18` (run 52991081212).
+- Added PostgreSQL V41 and SQLite V35 schema for chart of accounts, journal entries and journal lines.
+- Manager-only APIs support account listing/creation/deactivation, journal drafts, posting and immutable reversals.
+- Journal posting enforces balanced debit/credit totals, one currency, active accounts and currency restrictions. Reversals create linked compensating entries; original posted journals remain immutable.
+- Request IDs and payload fingerprints protect journal creation/reversal retries from duplicate posting.
+- Local Windows SQLite/browser verification remains deferred. No automatic source posting or financial statements are implemented yet.
+- Next: frontend ledger workspace, then opening balances and account mappings (Stage B); source posting, period controls and statements remain later stages.
