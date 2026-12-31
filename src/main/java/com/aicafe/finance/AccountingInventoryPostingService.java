@@ -64,6 +64,7 @@ public class AccountingInventoryPostingService {
         BigDecimal actualCost=BigDecimal.ZERO.setScale(9,RoundingMode.HALF_UP);
         StringBuilder eventFingerprint=new StringBuilder(order.getPublicId().toString()).append('|').append(status);
         for(InventoryValuationEvent event:events) {
+            eventFingerprint.append("|").append(event.getRequestId()).append("|").append(event.getCurrency()).append("|").append(event.getValueDelta().toPlainString());
             if(currency==null)currency=event.getCurrency();
             else if(!currency.equals(event.getCurrency())) {
                 mixedCurrency=true;
