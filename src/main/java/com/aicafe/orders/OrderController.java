@@ -41,7 +41,7 @@ public class OrderController {
         InventoryRecipeRepository recipes, TaxSettingsService taxSettings,
         InventoryCostingSettingsRepository costingSettings) {
   this.orders=orders; this.menuItems=menuItems; this.tables=tables;
-  this.profile=profile; this.staffUsers=staffUsers; this.recipes=recipes; this.taxSettings=taxSettings;
+  this.profile=profile; this.staffUsers=staffUsers; this.recipes=recipes; this.taxSettings=taxSettings; this.costingSettings=costingSettings;
  }
 
  @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
