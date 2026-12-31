@@ -95,8 +95,9 @@ public class OrderController {
  private OrderResponse response(CafeOrder order){
   List<OrderItemResponse> lines=order.getItems().stream().map(i->new OrderItemResponse(i.getMenuItemId(),i.getItemName(),i.getQuantity(),i.getUnitPrice())).toList();
   return new OrderResponse(order.getPublicId(),order.getStatus(),order.getOrderType(),order.getCustomerName(),
-      order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
-      order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),lines);
+      order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getCompletedAt(),order.getTableId(),order.getPaymentStatus(),
+      order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),order.getSubtotal(),
+      order.getDiscountAmount(),order.getRefundedAmount(),lines);
  }
  private record ResolvedLine(MenuItem item,int quantity,InventoryRecipe recipe){}
  public record CreateOrderRequest(@NotBlank @Pattern(regexp="DINE_IN|TAKEAWAY|DELIVERY") String orderType,
@@ -106,5 +107,6 @@ public class OrderController {
  public record OrderItemResponse(UUID menuItemId,String name,int quantity,BigDecimal unitPrice){}
  public record OrderResponse(UUID id,String status,String orderType,String customerName,BigDecimal total,
      Instant createdAt,Instant updatedAt,UUID tableId,String paymentStatus,String paymentMethod,
-     BigDecimal paidAmount,Instant paidAt,List<OrderItemResponse> items){}
+     BigDecimal paidAmount,Instant paidAt,BigDecimal subtotal,BigDecimal discountAmount,
+     BigDecimal refundedAmount,List<OrderItemResponse> items){}
 }
