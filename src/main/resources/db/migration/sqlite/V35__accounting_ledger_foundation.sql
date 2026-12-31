@@ -7,9 +7,9 @@ CREATE TABLE ledger_accounts (
     currency TEXT,
     system_account INTEGER NOT NULL DEFAULT 0 CHECK (system_account IN (0,1)),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
-    created_at TIMESTAMP NOT NULL,
+    created_at TEXT NOT NULL,
     created_by TEXT NOT NULL,
-    updated_at TIMESTAMP NOT NULL,
+    updated_at TEXT NOT NULL,
     updated_by TEXT NOT NULL
 );
 CREATE TABLE journal_entries (
@@ -22,9 +22,9 @@ CREATE TABLE journal_entries (
     source_reference TEXT,
     request_id TEXT NOT NULL UNIQUE,
     request_fingerprint TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL,
+    created_at TEXT NOT NULL,
     created_by TEXT NOT NULL,
-    posted_at TIMESTAMP,
+    posted_at TEXT,
     posted_by TEXT,
     reversal_of_id TEXT UNIQUE,
     reversed_by_id TEXT UNIQUE,
