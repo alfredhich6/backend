@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -125,10 +128,13 @@ public class GeneralLedgerService {
     public TrialBalance trialBalance(LocalDate asOfDate) {
         if (asOfDate == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An as-of date is required");
-        List<LedgerJournal> posted = journals.findAllByEntryDateLessThanEqualOrderByEntryDateAscCreatedAtAsc(asOfDate);
-        if (posted.size() > MAX_JOURNALS_FOR_TRIAL_BALANCE)
+        Page<LedgerJournal> page = journals.findAllByEntryDateLessThanEqual(asOfDate,
+            PageRequest.of(0, MAX_JOURNALS_FOR_TRIAL_BALANCE + 1,
+                Sort.by(Sort.Direction.ASC, "entryDate", "createdAt")));
+        if (page.getTotalElements() > MAX_JOURNALS_FOR_TRIAL_BALANCE)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "This trial balance contains more than 5,000 journal entries. Narrow the reporting date.");
+        List<LedgerJournal> posted = page.getContent();
         Map<String, MutableCurrency> currencies = new TreeMap<>();
         for (LedgerJournal journal : posted) {
             MutableCurrency currency = currencies.computeIfAbsent(journal.getCurrency(), MutableCurrency::new);
