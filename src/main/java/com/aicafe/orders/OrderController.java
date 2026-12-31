@@ -47,6 +47,8 @@ public class OrderController {
  @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
  public OrderResponse create(@Valid @RequestBody CreateOrderRequest request){
   boolean staff = isActiveStaff();
+  costingSettings.lockCurrent();
+  String salesCurrency = costingSettings.findById(1).map(settings -> settings.getBaseCurrency()).orElse(null);
   if (!staff && !profile.customerOrdersAllowed()) {
    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
        "Customer ordering is currently disabled. Please place your order with a member of staff.");
@@ -75,7 +77,7 @@ public class OrderController {
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A table can only be selected for dine-in orders");
   }
   CafeOrder order=new CafeOrder(request.orderType(),request.customerName(),total);
-  costingSettings.findById(1).ifPresent(settings -> order.snapshotSalesCurrency(settings.getBaseCurrency()));
+  if (salesCurrency != null) order.snapshotSalesCurrency(salesCurrency);
   var tax = taxSettings.current();
   order.configureTax(tax.configured(), tax.name(), tax.rate(), tax.pricingMode());
   for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.item().getCategory().getId(),line.item().getCategory().getName(),line.quantity(),line.item().getPrice(),line.recipe()));
