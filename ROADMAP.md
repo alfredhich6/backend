@@ -325,7 +325,7 @@ This update supersedes earlier entries in this document that describe discount/r
 ## Finance milestone — Profitability Reporting merged (2026-12-31)
 
 - Backend PR #88 merged to `main` as `38fe0c39de8d70695d38bc03c0f9de88556f8303`; frontend PR #114 merged as `26fbd53510eec3c200db73e9da78fd1cd74db6dc`.
-- Exact-head pre-merge CI passed: backend run 52983457314 and frontend run 52983010168. Frontend post-merge build and GitHub Pages deployment passed in run 52983824901. Backend post-merge CI run 52983810792 was still running when this note was written.
+- Exact-head pre-merge CI passed: backend run 52983457314 and frontend run 52983010168. Frontend post-merge build and GitHub Pages deployment passed in run 52983824901. Backend post-merge CI passed in run 52983810792.
 - New orders snapshot the base sales currency under the same settings-row lock used by base-currency changes. PostgreSQL V40 and SQLite V34 backfill existing order currency from the audited currency-change timeline and current base-currency settings.
 - Finance now reports net sales after discounts and sales refunds, recorded ingredient COGS by currency, fully costed order coverage, and ingredient contribution by currency.
 - Contribution is only calculated when tax/refund tax is assessed, COGS is fully posted, currency history is consistent, and sales currency equals COGS currency. No FX is inferred.
