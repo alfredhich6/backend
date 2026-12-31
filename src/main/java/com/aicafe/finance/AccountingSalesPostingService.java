@@ -29,11 +29,12 @@ public class AccountingSalesPostingService {
     private final JournalEntryRepository journals;
     private final CafeOrderRepository orders;
     private final OrderRefundRepository refunds;
+    private final AccountingInventoryPostingService inventoryPosting;
 
     public AccountingSalesPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
-            JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds) {
-        this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;
+            JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds,AccountingInventoryPostingService inventoryPosting) {
+        this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;this.inventoryPosting=inventoryPosting;
     }
 
     @Transactional
@@ -84,6 +85,8 @@ public class AccountingSalesPostingService {
             OrderRefund refund=refunds.findById(postingReference(posting))
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Source refund not found"));
             postRefund(refund.getOrder(),refund,actor);
+        } else if("ORDER_COGS".equals(posting.getSourceType())||"INVENTORY_EVENT".equals(posting.getSourceType())) {
+            inventoryPosting.retry(posting,actor);
         } else {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported source posting type");
         }
