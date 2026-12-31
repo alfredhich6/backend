@@ -184,3 +184,16 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Preserve supplier delivery records if Inventory posting fails; expose per-line status and note, and allow safe retry.
 - [x] Block delayed backdated valuation after later stock movements; require confirmed-on-hand cost evidence instead.
 - [ ] Pass exact-head CI after documentation changes, merge backend PR #74 and frontend PR #99, then verify both workflows on local Windows SQLite.
+
+
+## Supplier invoices and three-way matching
+- [x] Add supplier invoice draft creation and editing against submitted purchase orders.
+- [x] Record invoice number/date/due date, explicit tax amount and actual invoice line quantities/prices.
+- [x] Calculate subtotal and total server-side; do not estimate tax or exchange rates.
+- [x] Match cumulative invoiced quantities against ordered and received quantities.
+- [x] Flag unit-price mismatches and over-billing as discrepancies.
+- [x] Show pending receipt status when invoice quantity is higher than delivery quantity but not higher than ordered quantity.
+- [x] Refresh pending receipt matches as additional deliveries arrive.
+- [x] Protect recorded invoices from editing/voiding and enforce case-insensitive supplier invoice number uniqueness.
+- [ ] Pass exact-head CI after documentation changes, merge backend PR #75 and frontend PR #100.
+- [ ] Local verification on Windows SQLite before supplier credits and payment allocation.
