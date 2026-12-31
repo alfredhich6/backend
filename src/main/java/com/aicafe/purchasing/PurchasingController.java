@@ -28,6 +28,12 @@ public class PurchasingController {
  @PostMapping("/{id}/receipts") @ResponseStatus(HttpStatus.CREATED)
  public PurchasingService.ReceiptView receive(@PathVariable UUID id,@Valid @RequestBody ReceiveRequest r,Authentication a){return service.receive(id,r,a.getName());}
  @GetMapping("/{id}/receipts") public List<PurchasingService.ReceiptView> receipts(@PathVariable UUID id){return service.receiptHistory(id);}
+ @PostMapping("/{id}/receipts/{receiptId}/lines/{receiptLineId}/inventory-posting/retry")
+ public PurchasingService.ReceiptView retryInventoryPosting(@PathVariable UUID id,@PathVariable UUID receiptId,
+  @PathVariable UUID receiptLineId,@Valid @RequestBody InventoryPostingRetryRequest r,Authentication a){
+  service.retryInventoryPosting(id,receiptId,receiptLineId,r.exchangeRateToBase(),r.exchangeRateDate(),r.exchangeRateSource(),a.getName());
+  return service.receipt(id,receiptId);
+ }
  public record PurchaseOrderRequest(@NotNull UUID supplierId,@NotNull LocalDate orderDate,LocalDate expectedDeliveryDate,
   @NotBlank @Pattern(regexp="[A-Z]{3}") String currency,@Size(max=1000) String notes,
   @NotEmpty @Size(max=100) List<@NotNull @Valid PurchaseOrderLineRequest> lines){}
@@ -38,7 +44,11 @@ public class PurchasingController {
  public record InventoryMappingRequest(UUID purchasePackId,UUID locationId){}
  public record ReceiveRequest(@NotBlank @Size(min=8,max=100) String requestKey,Instant receivedAt,
   @Size(max=120) String reference,@Size(max=1000) String notes,
-  @NotEmpty @Size(max=100) List<@NotNull @Valid ReceiveLineRequest> lines){}
+  @NotEmpty @Size(max=100) List<@NotNull @Valid ReceiveLineRequest> lines,
+  @DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
+  LocalDate exchangeRateDate,@Size(max=200) String exchangeRateSource){}
+ public record InventoryPostingRetryRequest(@DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
+  LocalDate exchangeRateDate,@Size(max=200) String exchangeRateSource){}
  public record ReceiveLineRequest(@NotNull UUID purchaseOrderLineId,
   @NotNull @DecimalMin("0.000001") @Digits(integer=12,fraction=6) BigDecimal quantity){}
 }

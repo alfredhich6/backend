@@ -11,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface InventoryStockMovementRepository extends JpaRepository<InventoryStockMovement, UUID> {
     List<InventoryStockMovement> findAllByOperationIdOrderByRecordedAtAsc(UUID operationId);
+    boolean existsByIngredient_IdAndLocation_IdAndRecordedAtGreaterThanAndOperationIdNot(
+        UUID ingredientId, UUID locationId, java.time.Instant recordedAt, UUID operationId);
     List<InventoryStockMovement> findAllByOrderByRecordedAtDesc(Pageable pageable);
     Page<InventoryStockMovement> findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanAndMovementTypeIn(
         java.time.Instant start, java.time.Instant end, List<String> movementTypes, Pageable pageable);

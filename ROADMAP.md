@@ -173,3 +173,14 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Pass backend CI and merge after exact-head checks.
 - [ ] Add the Manager receiving UI and verify partial/final receipt workflows.
 - [ ] In a later increment, optionally map received order lines to Inventory ingredients/purchase packs and locations, then create exactly-once receipt movements using the existing moving weighted-average valuation service.
+
+
+## Purchasing-to-Inventory receipt integration
+- [x] Add optional purchase-order line mapping to a supplier-specific Inventory purchase pack and stock location (backend PR #73; CI passed and merged).
+- [x] Add supplier purchase-pack creation in the Purchasing workspace (frontend PR #98; CI passed and merged).
+- [x] After a mapped delivery receipt commits, post its physical quantity exactly once to the Inventory stock ledger using a deterministic operation ID.
+- [x] Convert order-line units to ingredient base units and apply actual PO line price to moving weighted-average valuation when the current valuation is synchronized.
+- [x] Require documented FX rate/date/source for foreign-currency valuation; never infer exchange rates.
+- [x] Preserve supplier delivery records if Inventory posting fails; expose per-line status and note, and allow safe retry.
+- [x] Block delayed backdated valuation after later stock movements; require confirmed-on-hand cost evidence instead.
+- [ ] Pass exact-head CI after documentation changes, merge backend PR #74 and frontend PR #99, then verify both workflows on local Windows SQLite.

@@ -40,6 +40,11 @@ public class InventoryValuationService {
     }
 
     @Transactional(readOnly = true)
+    public boolean hasReceiptValuation(UUID requestId) { return events.findByRequestId(requestId).isPresent(); }
+    public BigDecimal receiptValuationBaseAmount(UUID requestId) {
+        return events.findByRequestId(requestId).map(InventoryValuationEvent::getBaseAmount).orElse(null);
+    }
+
     public SettingsView settings() {
         InventoryCostingSettings current = currentSettings();
         return new SettingsView(current.getCostingMethod(), current.getBaseCurrency(), current.getEffectiveAt());
@@ -210,7 +215,7 @@ public class InventoryValuationService {
 
     // Invoked inside the stock-receipt transaction after the ingredient row lock is held.
     @Transactional
-    public void applyPricedReceipt(UUID requestId, Ingredient ingredient, InventoryLocation location,
+    public boolean applyPricedReceipt(UUID requestId, Ingredient ingredient, InventoryLocation location,
             BigDecimal receivedQuantity, BigDecimal sourceAmount, String sourceCurrency,
             BigDecimal exchangeRate, java.time.LocalDate exchangeRateDate, String exchangeRateSource,
             BigDecimal baseAmount, String reference, String actor) {
@@ -219,7 +224,7 @@ public class InventoryValuationService {
         if (afterQuantity == null) afterQuantity = BigDecimal.ZERO;
         afterQuantity = afterQuantity.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
         BigDecimal beforeQuantity = afterQuantity.subtract(receivedQuantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
-        if (beforeQuantity.signum() < 0) return;
+        if (beforeQuantity.signum() < 0) return false;
 
         InventoryValuationBalance state = balances.findByIngredient_IdAndLocation_Id(
             ingredient.getId(), location.getId()).orElse(null);
@@ -227,7 +232,7 @@ public class InventoryValuationService {
         BigDecimal resultingValue;
         if (state == null) {
             // A priced first receipt can establish value only when there was no older unvalued stock.
-            if (beforeQuantity.signum() != 0) return;
+            if (beforeQuantity.signum() != 0) return false;
             resultingQuantity = receivedQuantity.setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
             resultingValue = baseAmount.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
             state = balances.saveAndFlush(new InventoryValuationBalance(
@@ -235,7 +240,7 @@ public class InventoryValuationService {
         } else {
             // Never blend a new price into a balance whose quantity is already out of sync.
             if (state.getQuantityBase().compareTo(beforeQuantity) != 0
-                    || !state.getCurrency().equals(current.getBaseCurrency())) return;
+                    || !state.getCurrency().equals(current.getBaseCurrency())) return false;
             resultingQuantity = state.getQuantityBase().add(receivedQuantity).setScale(QUANTITY_SCALE, RoundingMode.HALF_UP);
             resultingValue = state.getInventoryValue().add(baseAmount).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
             state.applyReceipt(receivedQuantity, baseAmount);
@@ -247,6 +252,7 @@ public class InventoryValuationService {
         events.saveAndFlush(new InventoryValuationEvent(requestId, fingerprint, ingredient, location,
             receivedQuantity, sourceAmount, sourceCurrency, exchangeRate, exchangeRateDate, exchangeRateSource,
             baseAmount, resultingQuantity, resultingValue, current.getBaseCurrency(), reference, actor));
+        return true;
     }
 
     @Transactional
