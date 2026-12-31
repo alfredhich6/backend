@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface SupplierPaymentRepository extends JpaRepository<SupplierPayment, UUID> {
     List<SupplierPayment> findTop200ByOrderByRecordedAtDesc();
+    java.util.Optional<SupplierPayment> findByRequestKey(String requestKey);
 }
