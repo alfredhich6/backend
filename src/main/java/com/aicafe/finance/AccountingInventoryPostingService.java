@@ -50,6 +50,7 @@ public class AccountingInventoryPostingService {
 
     @Transactional
     public void postOrderCogs(CafeOrder order,String actor) {
+        if(!"COMPLETED".equals(order.getStatus()))return;
         String status=order.getInventoryCostingStatus();
         // A retryable pending inventory costing operation has not yet produced its final
         // valuation event set. Wait for the inventory retry workflow before creating a GL event.
