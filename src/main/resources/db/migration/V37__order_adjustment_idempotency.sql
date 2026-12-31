@@ -1,0 +1,12 @@
+ALTER TABLE order_adjustments ADD COLUMN request_id UUID;
+ALTER TABLE order_adjustments ADD COLUMN request_fingerprint VARCHAR(64);
+UPDATE order_adjustments SET request_id = id, request_fingerprint = repeat('0', 64);
+ALTER TABLE order_adjustments ALTER COLUMN request_id SET NOT NULL;
+ALTER TABLE order_adjustments ALTER COLUMN request_fingerprint SET NOT NULL;
+CREATE UNIQUE INDEX uq_order_adjustments_request_id ON order_adjustments(request_id);
+ALTER TABLE order_refunds ADD COLUMN request_id UUID;
+ALTER TABLE order_refunds ADD COLUMN request_fingerprint VARCHAR(64);
+UPDATE order_refunds SET request_id = id, request_fingerprint = repeat('0', 64);
+ALTER TABLE order_refunds ALTER COLUMN request_id SET NOT NULL;
+ALTER TABLE order_refunds ALTER COLUMN request_fingerprint SET NOT NULL;
+CREATE UNIQUE INDEX uq_order_refunds_request_id ON order_refunds(request_id);

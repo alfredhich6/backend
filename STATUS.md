@@ -497,3 +497,11 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Added append-only full/partial refund records for completed paid orders. Cumulative refunds cannot exceed the amount actually collected; refund recording does not automatically restore Inventory or reverse ingredient COGS.
 - Added PostgreSQL V36 and SQLite V30 migrations, staff order API response fields, Orders UI controls and initial integration tests.
 - Finance reporting now separates gross subtotal, discounts, net sales after discounts and refunds by refund-recorded date, with refund audit rows. Discount reversal/amendment workflow, exact-head CI and merge remain outstanding. No new sidebar item was added.
+
+
+## Finance discount/refund retry safety — implementation in review
+- Discount and refund requests now carry a caller-generated UUID. The backend persists each UUID with a SHA-256 fingerprint of the normalized operation details and enforces a unique database constraint.
+- An exact retry returns the existing order state without creating another ledger row. Reusing the key for another order or changed details returns HTTP 409. Exact discount retries are recognized even if the order has since advanced to completion.
+- Existing rows are backfilled with their own record IDs. PostgreSQL V37 and SQLite V31 migrations add the idempotency columns and unique indexes.
+- Frontend retains the request UUID after a failed submission and clears it only after success or when the form payload changes.
+- Integration tests cover repeated discount/refund requests and same-key payload conflicts. CI and review are pending; local SQLite/browser verification has not been performed.
