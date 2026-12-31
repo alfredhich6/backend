@@ -45,7 +45,10 @@ public class PurchasingService {
   return view(orders.saveAndFlush(o));
  }
  @Transactional public PurchaseOrderView cancel(UUID id,String reason){
-  PurchaseOrder o=requireOrder(id); try{o.cancel(reason);}catch(IllegalStateException|IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.CONFLICT,e.getMessage(),e);}
+  PurchaseOrder o=requireOrder(id);
+  if("ORDERED".equals(o.getStatus()) && o.getLines().stream().anyMatch(line->receiptLines.receivedForOrderLine(line.getId()).signum()>0))
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"A purchase order with recorded deliveries cannot be cancelled; handle returns or credits separately");
+  try{o.cancel(reason);}catch(IllegalStateException|IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.CONFLICT,e.getMessage(),e);}
   return view(orders.saveAndFlush(o));
  }
  @Transactional
