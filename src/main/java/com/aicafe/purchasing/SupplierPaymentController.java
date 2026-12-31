@@ -42,6 +42,7 @@ public class SupplierPaymentController {
     }
 
     public record PaymentRequest(
+        @NotBlank @Size(max = 64) String requestKey,
         @NotNull LocalDate paymentDate,
         @NotBlank @Pattern(regexp = "CASH|BANK_TRANSFER|CARD|DIRECT_DEBIT|OTHER") String method,
         @Size(max = 120) String reference,
