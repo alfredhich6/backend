@@ -68,7 +68,7 @@ public class CafeOrder {
     }
 
     public void applyDiscount(BigDecimal amount) {
-        if (amount == null || amount.signum() <= 0 || amount.compareTo(total) > 0) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(subtotal.subtract(discountTotal)) > 0) {
             throw new IllegalArgumentException("Discount must be positive and cannot exceed the remaining order amount");
         }
         discountTotal = discountTotal.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
