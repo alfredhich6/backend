@@ -88,11 +88,15 @@ public class AccountingLedgerService {
         JournalEntry prior=journals.findByRequestId(requestId).orElse(null);
         if(prior!=null){if(!prior.getRequestFingerprint().equals(fp))throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was reused with different reversal details");return view(prior);}
         if(!"POSTED".equals(original.getStatus())||original.getReversedById()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Only a posted, unreversed journal can be reversed");
+        if(effectiveDate.isBefore(original.getEffectiveDate()))throw bad("Reversal effective date cannot be before the original journal date");
         if(reason==null||reason.isBlank())throw bad("A reversal reason is required");
         List<JournalLine> lines=original.getLines().stream().map(line->new JournalLine(line.getAccount(), "Reversal: "+(line.getDescription()==null?reason:line.getDescription()),line.getCreditAmount(),line.getDebitAmount())).toList();
         JournalEntry reversal=new JournalEntry(effectiveDate,original.getCurrency(),"Reversal of "+original.getId()+": "+reason.trim(),"REVERSAL",original.getId().toString(),requestId,fp,actor,lines);
-        reversal.setReversalOfId(original.getId());reversal.post(actor);original.markReversedBy(reversal.getId());
-        journals.save(original);return view(journals.saveAndFlush(reversal));
+        reversal.setReversalOfId(original.getId());reversal.post(actor);
+        JournalEntry savedReversal=journals.saveAndFlush(reversal);
+        original.markReversedBy(savedReversal.getId());
+        journals.saveAndFlush(original);
+        return view(savedReversal);
     }
     private BigDecimal money(BigDecimal value){if(value==null)throw bad("Journal amounts are required");try{return value.setScale(2,java.math.RoundingMode.UNNECESSARY);}catch(ArithmeticException ex){throw bad("Journal amounts support two decimal places");}}
     private String fingerprint(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception ex){throw new IllegalStateException(ex);}}
