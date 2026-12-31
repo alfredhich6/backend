@@ -42,6 +42,7 @@ public class AccountingLedgerService {
     }
     @Transactional
     public JournalView createDraft(DraftRequest request,String actor){
+        if(request==null||request.requestId()==null||request.effectiveDate()==null||request.description()==null||request.description().isBlank()||request.sourceType()==null||request.sourceType().isBlank()||request.currency()==null)throw bad("Journal date, currency, description, source type and request ID are required");
         String currency=request.currency().trim().toUpperCase();
         if(!currency.matches("[A-Z]{3}"))throw bad("Currency must be a three-letter ISO code");
         if(request.lines()==null||request.lines().size()<2||request.lines().size()>100)throw bad("A journal requires between 2 and 100 lines");
@@ -49,6 +50,7 @@ public class AccountingLedgerService {
         var prior=journals.findByRequestId(request.requestId()).orElse(null);
         if(prior!=null){if(!prior.getRequestFingerprint().equals(fp))throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was reused with different journal details");return view(prior);}
         List<JournalLine> lines=request.lines().stream().map(line->{
+            if(line==null||line.accountId()==null)throw bad("Every journal line requires an account");
             LedgerAccount account=accounts.findById(line.accountId()).orElseThrow(()->bad("Journal account not found"));
             if(!account.isActive())throw bad("Inactive accounts cannot receive new postings");
             if(account.getCurrency()!=null&&!account.getCurrency().equals(currency))throw bad("Journal currency does not match the account currency restriction");
