@@ -39,6 +39,28 @@ class OrderDiscountRefundIntegrationTest {
         users.saveAndFlush(new StaffUser("barista", encoder.encode("another-strong-password"), StaffRole.STAFF));
     }
 
+
+    @Test
+    void managerCanApplyFixedDiscountToOneOrderItemWithoutExceedingItsLineValue() throws Exception {
+        CafeOrder order = createOrder();
+        UUID itemId = order.getItems().get(0).getId();
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"FIXED\",\"value\":1.25,\"itemId\":\"" + itemId + "\",\"reason\":\"Item courtesy\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items[0].discountTotal").value(1.25))
+            .andExpect(jsonPath("$.discountTotal").value(1.25))
+            .andExpect(jsonPath("$.total").value(3.25))
+            .andExpect(jsonPath("$.discounts[0].amountBefore").value(4.50))
+            .andExpect(jsonPath("$.discounts[0].amountAfter").value(3.25));
+
+        mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"FIXED\",\"value\":4,\"itemId\":\"" + itemId + "\",\"reason\":\"Excess item discount\"}"))
+            .andExpect(status().isConflict());
+    }
+
     @Test
     void managerCanApplyPercentageDiscountAndCollectDiscountedTotal() throws Exception {
         CafeOrder order = createOrder();
