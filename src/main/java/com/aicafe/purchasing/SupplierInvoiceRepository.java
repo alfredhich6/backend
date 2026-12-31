@@ -1,0 +1,12 @@
+package com.aicafe.purchasing;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface SupplierInvoiceRepository extends JpaRepository<SupplierInvoice, UUID> {
+    List<SupplierInvoice> findTop200ByOrderByCreatedAtDesc();
+    boolean existsBySupplier_IdAndInvoiceNumberIgnoreCase(UUID supplierId, String invoiceNumber);
+    Optional<SupplierInvoice> findBySupplier_IdAndInvoiceNumberIgnoreCase(UUID supplierId, String invoiceNumber);
+}
