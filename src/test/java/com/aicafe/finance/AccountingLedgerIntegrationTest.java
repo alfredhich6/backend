@@ -107,6 +107,12 @@ class AccountingLedgerIntegrationTest {
             .andExpect(status().isCreated());
         mvc.perform(get("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/v1/staff/finance/accounting/mappings/current").param("asOf",secondDate).with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].accountId").value(secondAccountId));
+        mvc.perform(get("/api/v1/staff/finance/accounting/mappings/current").param("asOf",firstDate).with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].accountId").value(accountId));
         mvc.perform(get("/api/v1/staff/finance/accounting/mapping-keys").with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.mappingKey=='SALES_REVENUE')].requiredAccountType").value(org.hamcrest.Matchers.contains("REVENUE")));
         mvc.perform(get("/api/v1/staff/finance/accounting/mappings").with(user("ledger-staff").roles("STAFF")))
@@ -137,7 +143,9 @@ class AccountingLedgerIntegrationTest {
             .with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].id").value(journalId)).andExpect(jsonPath("$[0].status").value("POSTED"))
-            .andExpect(jsonPath("$[0].lines.length()").value(2));
+            .andExpect(jsonPath("$[0].lines.length()").value(2))
+            .andExpect(jsonPath("$[0].lines[0].debit").value(125.50))
+            .andExpect(jsonPath("$[0].lines[1].credit").value(125.50));
         mvc.perform(get("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
         mvc.perform(post("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")).with(csrf())
