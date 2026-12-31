@@ -11,6 +11,8 @@ CREATE TABLE order_adjustments (
     method VARCHAR(20) NOT NULL CHECK (method IN ('FIXED', 'PERCENTAGE')),
     input_value NUMERIC(10,2) NOT NULL CHECK (input_value > 0),
     applied_amount NUMERIC(10,2) NOT NULL CHECK (applied_amount > 0),
+    amount_before NUMERIC(10,2) NOT NULL CHECK (amount_before > 0),
+    amount_after NUMERIC(10,2) NOT NULL CHECK (amount_after >= 0),
     reason VARCHAR(500) NOT NULL,
     recorded_by VARCHAR(100) NOT NULL,
     recorded_at TIMESTAMP NOT NULL,
