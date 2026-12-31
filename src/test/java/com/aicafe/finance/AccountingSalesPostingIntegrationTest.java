@@ -108,12 +108,15 @@ class AccountingSalesPostingIntegrationTest {
             .andExpect(status().isOk());
         mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[?(@.status=='POSTED')].length()").value(2));
-        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .andExpect(jsonPath("$[0].status").value("POSTED")).andExpect(jsonPath("$[1].status").value("POSTED"));
+        MvcResult journals=mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[?(@.sourceType=='ORDER_SALE')].length()").value(1))
-            .andExpect(jsonPath("$[?(@.sourceType=='ORDER_REFUND')].length()").value(1));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
+        JsonNode rows=mapper.readTree(journals.getResponse().getContentAsString());
+        java.util.Set<String> sourceTypes=new java.util.HashSet<>();
+        rows.forEach(row->sourceTypes.add(row.get("sourceType").asText()));
+        org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_SALE"));
+        org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_REFUND"));
     }
 
     private CafeOrder createOrder(boolean taxAssessed) {
