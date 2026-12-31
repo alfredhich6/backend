@@ -235,14 +235,14 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
 
 ## Finance milestone: Discounts and refunds (next development)
-- [ ] Keep navigation unchanged: implement discount controls within Orders and financial summaries within the existing Finance workspace.
-- [ ] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation against the applicable line/order amount.
-- [ ] Require active Manager authorization for applying, changing or reversing discounts in the initial release; record actor, timestamp, reason and before/after amounts.
-- [ ] Preserve the original pre-discount subtotal and expose discount totals separately from the payable order total.
-- [ ] Apply discounts before completion only; do not silently rewrite completed sales or recorded tenders.
-- [ ] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
-- [ ] Prevent cumulative refunds from exceeding the amount actually collected; use reversals/compensating records rather than deleting refund history.
-- [ ] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
+- [x] Keep navigation unchanged: discount APIs are attached to existing Orders endpoints; Finance reporting remains in the existing Finance workspace.
+- [x] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation against the applicable line/order amount.
+- [x] Require active Manager authorization for applying discounts; record actor, timestamp, reason, input, applied amount and before/after amounts. Discount amendment/reversal endpoints remain a follow-on.
+- [x] Preserve the original pre-discount subtotal and expose discount totals separately from the payable order total.
+- [x] Apply discounts before completion only; completed sales and recorded tenders are immutable through the discount API.
+- [x] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
+- [x] Prevent cumulative refunds from exceeding the amount actually collected; refund rows are append-only and cannot be deleted through the API.
+- [x] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
 - [ ] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies and tax/tip treatment explicit.
-- [ ] Add SQLite and PostgreSQL forward migrations, authorization and financial-invariant integration tests, then merge only after exact-head CI passes.
-- [ ] Keep discounts/refunds independent of optional Inventory and Purchasing services.
+- [x] Add SQLite V30 and PostgreSQL V36 migrations, Manager authorization and integration tests; exact-head CI and merge are pending.
+- [x] Keep discounts/refunds independent of optional Inventory and Purchasing services.
