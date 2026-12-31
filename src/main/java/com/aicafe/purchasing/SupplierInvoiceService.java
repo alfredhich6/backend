@@ -171,8 +171,8 @@ public class SupplierInvoiceService {
                 matchNote = "Cumulative invoiced quantity " + cumulative + " " + line.getUnit()
                     + " is higher than the quantity received so far (" + currentReceived + " " + line.getUnit() + ").";
             }
-            BigDecimal creditedQuantity = creditNoteLines.recordedCreditedQuantity(orderLine.getId());
-            BigDecimal creditedAmount = creditNoteLines.recordedCreditedAmount(orderLine.getId());
+            BigDecimal creditedQuantity = creditNoteLines.recordedCreditedQuantity(line.getId());
+            BigDecimal creditedAmount = creditNoteLines.recordedCreditedAmount(line.getId());
             BigDecimal remainingCreditableQuantity = line.getQuantity().subtract(creditedQuantity).max(BigDecimal.ZERO);
             BigDecimal remainingCreditableAmount = line.getLineTotal().subtract(creditedAmount).max(BigDecimal.ZERO);
             return new InvoiceLineView(line.getId(), orderLine.getId(), line.getLineNumber(),
