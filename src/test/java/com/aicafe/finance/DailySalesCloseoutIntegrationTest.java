@@ -271,6 +271,47 @@ class DailySalesCloseoutIntegrationTest {
     }
 
     @Test
+    void financeOverviewSeparatesSubtotalsDiscountsRefundsAndCompedOrders() throws Exception {
+        CafeOrder paid = completed("Cash sale", "10.00", PaymentMethod.CASH, true);
+        mvc.perform(post("/api/v1/staff/orders/" + paid.getPublicId() + "/refunds")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"overview-refund-1\",\"amount\":2.00,\"method\":\"CASH\",\"reason\":\"Refund recorded\"}"))
+            .andExpect(status().isCreated());
+
+        CafeOrder comped = new CafeOrder("TAKEAWAY", null, new BigDecimal("5.00"));
+        comped.addItem(new CafeOrderItem(UUID.randomUUID(), "Complimentary item", 1, new BigDecimal("5.00")));
+        comped.applyDiscount(com.aicafe.orders.DiscountType.PERCENTAGE, new BigDecimal("100"),
+            "Manager approved comp", "owner");
+        comped.transitionTo(OrderStatus.ACCEPTED);
+        comped.transitionTo(OrderStatus.PREPARING);
+        comped.transitionTo(OrderStatus.READY);
+        comped.complete(null, null, false);
+        orders.saveAndFlush(comped);
+
+        mvc.perform(get("/api/v1/staff/finance/overview")
+                .param("fromDate", businessDate.toString())
+                .param("toDate", businessDate.toString())
+                .param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.completedOrderCount").value(2))
+            .andExpect(jsonPath("$.paidOrderCount").value(1))
+            .andExpect(jsonPath("$.unpaidOrderCount").value(0))
+            .andExpect(jsonPath("$.compedOrderCount").value(1))
+            .andExpect(jsonPath("$.grossSales").value(15.00))
+            .andExpect(jsonPath("$.discountTotal").value(5.00))
+            .andExpect(jsonPath("$.netSalesAfterDiscounts").value(10.00))
+            .andExpect(jsonPath("$.refundTotal").value(2.00))
+            .andExpect(jsonPath("$.netSalesAfterRefunds").value(8.00))
+            .andExpect(jsonPath("$.cashCollected").value(8.00))
+            .andExpect(jsonPath("$.refunds.length()").value(1))
+            .andExpect(jsonPath("$.daily[0].discounts").value(5.00))
+            .andExpect(jsonPath("$.daily[0].refunds").value(2.00))
+            .andExpect(jsonPath("$.daily[0].netSalesAfterRefunds").value(8.00));
+    }
+
+    @Test
     void financeOverviewIsManagerOnlyAndRejectsInvalidRanges() throws Exception {
         var request = get("/api/v1/staff/finance/overview")
             .param("fromDate", businessDate.toString())
