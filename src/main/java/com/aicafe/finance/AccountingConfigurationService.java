@@ -41,9 +41,7 @@ public class AccountingConfigurationService {
         Map.entry("GOODS_RECEIVED_NOT_INVOICED","LIABILITY"),
         Map.entry("INVENTORY_WASTE_EXPENSE","EXPENSE"),
         Map.entry("INVENTORY_ADJUSTMENT_EXPENSE","EXPENSE"),
-        Map.entry("INVENTORY_ADJUSTMENT_GAIN","REVENUE"),
-        Map.entry("INVENTORY_REVALUATION_GAIN","REVENUE"),
-        Map.entry("INVENTORY_REVALUATION_LOSS","EXPENSE")
+        Map.entry("INVENTORY_ADJUSTMENT_GAIN","REVENUE")
     );
     private static final Map<String,String> MAPPING_DESCRIPTIONS=Map.ofEntries(
         Map.entry("SALES_REVENUE","Revenue recognized from completed orders."),
@@ -65,9 +63,7 @@ public class AccountingConfigurationService {
         Map.entry("GOODS_RECEIVED_NOT_INVOICED","Liability clearing account for valued inventory receipts before supplier invoice posting."),
         Map.entry("INVENTORY_WASTE_EXPENSE","Expense account for valued stock waste movements."),
         Map.entry("INVENTORY_ADJUSTMENT_EXPENSE","Expense account for valued inventory count reductions."),
-        Map.entry("INVENTORY_ADJUSTMENT_GAIN","Revenue account for explicitly valued inventory count gains."),
-        Map.entry("INVENTORY_REVALUATION_GAIN","Gain account for evidence-backed inventory revaluation increases."),
-        Map.entry("INVENTORY_REVALUATION_LOSS","Expense account for evidence-backed inventory revaluation decreases.")
+        Map.entry("INVENTORY_ADJUSTMENT_GAIN","Revenue account for explicitly valued inventory count gains.")
     );
 
     private final LedgerAccountRepository accounts;
