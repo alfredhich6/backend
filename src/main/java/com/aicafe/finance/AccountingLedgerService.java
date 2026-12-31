@@ -81,6 +81,8 @@ public class AccountingLedgerService {
     }
     @Transactional
     public JournalView reverse(UUID id,UUID requestId,LocalDate effectiveDate,String reason,String actor){
+        if(requestId==null||effectiveDate==null||reason==null||reason.isBlank())throw bad("Reversal request ID, effective date and reason are required");
+        if(reason.length()>300)throw bad("Reversal reason is too long");
         JournalEntry original=journals.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Journal not found"));
         String fp=fingerprint(id+"|"+effectiveDate+"|"+reason);
         JournalEntry prior=journals.findByRequestId(requestId).orElse(null);
