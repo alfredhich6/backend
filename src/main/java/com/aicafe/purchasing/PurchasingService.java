@@ -148,6 +148,18 @@ public class PurchasingService {
   requireOrder(orderId);
   return receipts.findByPurchaseOrderIdOrderByReceivedAtDesc(orderId).stream().map(this::receiptView).toList();
  }
+ public void retryInventoryPosting(UUID orderId, UUID receiptId, UUID receiptLineId,
+   BigDecimal exchangeRateToBase, LocalDate exchangeRateDate, String exchangeRateSource, String actor) {
+  inventoryPosting.retryLine(orderId,receiptId,receiptLineId,exchangeRateToBase,exchangeRateDate,exchangeRateSource,actor);
+ }
+ @Transactional(readOnly=true)
+ public ReceiptView receipt(UUID orderId, UUID receiptId) {
+  requireOrder(orderId);
+  PurchaseOrderReceipt receipt=receipts.findById(receiptId)
+   .filter(item -> item.getPurchaseOrder().getId().equals(orderId))
+   .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Delivery receipt not found"));
+  return receiptView(receipt);
+ }
  private String receiptHash(UUID orderId,PurchasingController.ReceiveRequest request) {
   try {
    StringBuilder value=new StringBuilder(orderId.toString()).append('|').append(request.receivedAt()).append('|')
