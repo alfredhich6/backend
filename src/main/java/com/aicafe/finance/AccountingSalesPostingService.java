@@ -329,6 +329,7 @@ public class AccountingSalesPostingService {
     }
     private record BuildResult(LocalDate effectiveDate,String currency,String description,List<JournalLine> lines,String detail,String outcome) {
         static BuildResult blocked(String detail){return new BuildResult(null,null,null,List.of(),detail,"BLOCKED");}
+        static BuildResult excluded(LocalDate date,String currency,String detail){return new BuildResult(date,currency,detail,List.of(),detail,"EXCLUDED");}
         static BuildResult ready(LocalDate date,String currency,String description,List<JournalLine> lines){return new BuildResult(date,currency,description,lines,null,null);}
     }
     public record SourcePostingView(UUID id,String sourceType,String sourceReference,String eventType,String currency,String status,
