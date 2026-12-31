@@ -345,3 +345,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - Backend PR #89 merged to main as `a74ae3881a86f6f68d8d09c3d908bb687164416b`; exact-head CI run #52985263139 passed and post-merge backend CI run #52987017332 passed.
 - Frontend PR #115 merged to main as `b41d13bf5aed74516f5a0d48dd6f18d248dd3edd`; exact-head CI run #52984897661 passed and post-merge GitHub Pages build/deployment run #52987116856 passed.
 - Automated backend and frontend checks passed after merge. Local Windows SQLite/browser verification remains deferred by request.
+
+
+## Accounting and Financial Statements — general-ledger foundation (in progress, 2026-12-31)
+
+- [x] Add a configurable chart of accounts with account types, active/inactive state, audit metadata and protected historical account codes/types after posting.
+- [x] Add immutable, Manager-only manual journals with one currency per journal, 2–100 lines, debit/credit exclusivity and exact balance validation.
+- [x] Add request-key idempotency, immutable reversal journals and duplicate-reversal protection.
+- [x] Add a trial balance by currency and as-of date; do not combine currencies or infer FX.
+- [x] Explicitly state that operational sales, tenders, tax, tips, refunds, Purchasing, Expenses and Inventory are not automatically posted.
+- [ ] Pass exact-head backend CI and merge.
+- [ ] Local Windows SQLite migration and API verification remains deferred.
+- [ ] Future phases: documented opening balances, source-to-account mappings, period locks, reconciliation, and financial statements only after source posting is complete.
