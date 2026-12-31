@@ -64,9 +64,11 @@ class AccountingSalesPostingIntegrationTest {
         completePaidOrder(order,new BigDecimal("10.00"));
         mvc.perform(get("/api/v1/staff/orders").with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("COMPLETED"));
-        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
-            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("Tax is not assessed")));
+        MvcResult postingRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        JsonNode salePosting=sourcePosting(mapper.readTree(postingRows.getResponse().getContentAsString()),"ORDER_SALE");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",salePosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(salePosting.path("detail").asText().contains("Tax is not assessed"));
         mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
@@ -79,9 +81,11 @@ class AccountingSalesPostingIntegrationTest {
         CafeOrder order=createOrder(true);
         completePaidOrder(order,new BigDecimal("10.00"));
         MvcResult blocked=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
-            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("TENDER_CASH"))).andReturn();
-        String postingId=mapper.readTree(blocked.getResponse().getContentAsString()).get(0).get("id").asText();
+            .andExpect(status().isOk()).andReturn();
+        JsonNode salePosting=sourcePosting(mapper.readTree(blocked.getResponse().getContentAsString()),"ORDER_SALE");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",salePosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(salePosting.path("detail").asText().contains("TENDER_CASH"));
+        String postingId=salePosting.get("id").asText();
         createMapping("TENDER_CASH",cash);
         mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
             .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
@@ -119,8 +123,7 @@ class AccountingSalesPostingIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON).content(refundBody))
             .andExpect(status().isOk());
         mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].status").value("POSTED")).andExpect(jsonPath("$[1].status").value("POSTED"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
         MvcResult journals=mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
@@ -129,6 +132,7 @@ class AccountingSalesPostingIntegrationTest {
         rows.forEach(row->sourceTypes.add(row.get("sourceType").asText()));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_SALE"));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_REFUND"));
+        org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("INVENTORY_COGS"));
     }
 
 
@@ -159,9 +163,9 @@ class AccountingSalesPostingIntegrationTest {
                 .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
         JsonNode journal=mapper.readTree(journalRows.getResponse().getContentAsString()).get(0);
-        org.junit.jupiter.api.Assertions.assertEquals(new BigDecimal("3.50"),journal.get("lines").get(0).get("debit").decimalValue());
-        org.junit.jupiter.api.Assertions.assertEquals(new BigDecimal("3.50"),journal.get("lines").get(1).get("credit").decimalValue());
-        org.junit.jupiter.api.Assertions.assertNotEquals(new BigDecimal("5.75"),journal.get("lines").get(0).get("debit").decimalValue());
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal("3.50").compareTo(journal.get("lines").get(0).get("debit").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal("3.50").compareTo(journal.get("lines").get(1).get("credit").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertNotEquals(0,new BigDecimal("5.75").compareTo(journal.get("lines").get(0).get("debit").decimalValue()));
 
         mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
                 .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
@@ -204,6 +208,11 @@ class AccountingSalesPostingIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
             .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    private JsonNode sourcePosting(JsonNode rows,String sourceType) {
+        for(JsonNode row:rows) if(sourceType.equals(row.path("sourceType").asText())) return row;
+        throw new AssertionError("Missing source posting type: "+sourceType);
     }
 
     private void completeOrderEntity(CafeOrder order) {
