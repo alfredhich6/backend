@@ -39,7 +39,7 @@ public class AccountingLedgerService {
     @Transactional(readOnly=true)
     public List<JournalView> journals(LocalDate from,LocalDate to){
         if(from==null||to==null||to.isBefore(from)||to.isAfter(from.plusYears(5)))throw bad("Provide a valid date range of at most five years");
-        return journals.findTop200ByEffectiveDateBetweenOrderByEffectiveDateDescCreatedAtDesc(from,to).stream().map(this::view).toList();
+        return journals.findTop200ByEffectiveDateBetweenOrderByEffectiveDateDescCreatedAtDesc(from.toString(),to.toString()).stream().map(this::view).toList();
     }
     @Transactional
     public JournalView createDraft(DraftRequest request,String actor){
