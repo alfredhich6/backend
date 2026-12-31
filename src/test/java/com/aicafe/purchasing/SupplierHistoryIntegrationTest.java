@@ -147,6 +147,24 @@ class SupplierHistoryIntegrationTest {
         receive(order[0], order[1], "5", "2026-10-08", "DELIVERY-SEARCH-1");
         String invoice = createInvoice(order[0], order[1], "INV-SEARCH-777", "5", "2.50");
         recordInvoice(invoice);
+        JsonNode invoiceData = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoice)
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String invoiceLineId = invoiceData.get("lines").get(0).get("id").asText();
+        String credit = postId("/api/v1/staff/purchasing/credit-notes",
+            "{\"supplierInvoiceId\":\"" + invoice + "\",\"creditNoteNumber\":\"CN-SEARCH-001\","
+                + "\"creditDate\":\"2026-10-16\",\"taxCreditAmount\":0.48,\"lines\":[{\"supplierInvoiceLineId\":\""
+                + invoiceLineId + "\",\"creditedQuantity\":1,\"creditAmount\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/credit-notes/" + credit + "/record")
+                .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/payments")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"history-payment-search\",\"paymentDate\":\"2026-10-17\","
+                    + "\"method\":\"BANK_TRANSFER\",\"allocations\":[{\"supplierInvoiceId\":\""
+                    + invoice + "\",\"amount\":5.00}]}"))
+            .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/purchasing/history")
                 .param("supplierId", supplier.getId().toString())
@@ -159,6 +177,8 @@ class SupplierHistoryIntegrationTest {
             .andExpect(jsonPath("$[0].invoices[0].invoiceNumber").value("INV-SEARCH-777"))
             .andExpect(jsonPath("$[0].receipts.length()").value(1))
             .andExpect(jsonPath("$[0].receipts[0].reference").value("DELIVERY-SEARCH-1"))
+            .andExpect(jsonPath("$[0].invoices[0].credits[0].creditNoteNumber").value("CN-SEARCH-001"))
+            .andExpect(jsonPath("$[0].invoices[0].payments[0].amount").value(5.00))
             .andExpect(jsonPath("$[0].lines[0].receivedQuantity").value(5.0))
             .andExpect(jsonPath("$[0].receivingStatus").value("RECEIVED"));
     }
