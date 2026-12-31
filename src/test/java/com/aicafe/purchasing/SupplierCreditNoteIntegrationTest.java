@@ -111,7 +111,11 @@ class SupplierCreditNoteIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.totalAmount").value(14.88))
             .andExpect(jsonPath("$.creditedAmount").value(5.95))
-            .andExpect(jsonPath("$.netPayableAmount").value(8.93));
+            .andExpect(jsonPath("$.netPayableAmount").value(8.93))
+            .andExpect(jsonPath("$.lines[0].creditedQuantity").value(2.0))
+            .andExpect(jsonPath("$.lines[0].creditedAmount").value(5.0))
+            .andExpect(jsonPath("$.lines[0].remainingCreditableQuantity").value(3.0))
+            .andExpect(jsonPath("$.lines[0].remainingCreditableAmount").value(7.5));
     }
 
     @Test
