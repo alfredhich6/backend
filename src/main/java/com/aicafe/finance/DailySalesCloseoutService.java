@@ -64,7 +64,7 @@ public class DailySalesCloseoutService {
     private DailySummary calculateLive(LocalDate businessDate, ZoneId zone, DailySalesCloseout closeout) {
         Instant start = businessDate.atStartOfDay(zone).toInstant();
         Instant end = businessDate.plusDays(1).atStartOfDay(zone).toInstant();
-        List<CafeOrder> completed = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
+        List<CafeOrder> completed = orders.findAllByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
             "COMPLETED", start, end);
         BigDecimal gross = ZERO, discounts = ZERO, refundTotal = ZERO;
         BigDecimal cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
