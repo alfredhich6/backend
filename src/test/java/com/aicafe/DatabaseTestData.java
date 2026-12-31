@@ -3,6 +3,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DatabaseTestData {
  private DatabaseTestData(){}
  public static void clear(JdbcTemplate jdbc){
+  jdbc.execute("DELETE FROM ledger_opening_balance_batches");
+  jdbc.execute("DELETE FROM ledger_account_mapping_versions");
   jdbc.execute("DELETE FROM journal_lines");
   jdbc.execute("UPDATE journal_entries SET reversed_by_id=NULL WHERE reversed_by_id IS NOT NULL");
   jdbc.execute("DELETE FROM journal_entries WHERE reversal_of_id IS NOT NULL");
