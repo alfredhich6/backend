@@ -395,3 +395,10 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Finance overview now separates fully posted, partially costed, pending and not-assessed counts. Currency totals include recorded COGS from both fully and partially costed orders.
 - Backend PR #68 merged to `main` as `9db42ceef0fd64b596e2777f35eb65434b30aa0b`; exact-head Backend CI run #52764259054 passed Maven integration tests and packaging.
 - Integration tests cover mixed recipe/no-recipe orders, insufficient stock with zero-ending balances, and physical issues where valuation is unknown. Local Windows SQLite verification remains pending.
+
+
+## Estimated COGS for unrecorded ingredient shortages
+- When recipe demand exceeds positive, synchronized, valued on-hand stock, issue only the available physical quantity so stock never becomes negative.
+- Include the missing quantity's estimated cost in the order's partial COGS using the pre-issue moving weighted-average unit cost. The order note explicitly identifies the estimate and its basis.
+- Do not create inventory quantity, stock receipt, or inventory-asset valuation for the shortage. If no positive synchronized valued balance provides a reliable average cost, leave the shortage unvalued.
+- Backend PR #69 adds integration coverage; merge remains conditional on CI passing.
