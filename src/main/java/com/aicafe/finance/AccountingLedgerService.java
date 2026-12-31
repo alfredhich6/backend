@@ -69,6 +69,14 @@ public class AccountingLedgerService {
     public JournalView post(UUID id,String actor){
         JournalEntry entry=journals.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Journal not found"));
         if("POSTED".equals(entry.getStatus()))return view(entry);
+        BigDecimal debits=BigDecimal.ZERO,credits=BigDecimal.ZERO;
+        for(JournalLine line:entry.getLines()){
+            LedgerAccount account=line.getAccount();
+            if(!account.isActive())throw new ResponseStatusException(HttpStatus.CONFLICT,"A journal account was deactivated before posting");
+            if(account.getCurrency()!=null&&!account.getCurrency().equals(entry.getCurrency()))throw new ResponseStatusException(HttpStatus.CONFLICT,"Journal currency no longer matches an account restriction");
+            debits=debits.add(line.getDebitAmount());credits=credits.add(line.getCreditAmount());
+        }
+        if(debits.signum()<=0||debits.compareTo(credits)!=0)throw new ResponseStatusException(HttpStatus.CONFLICT,"Journal is no longer balanced");
         entry.post(actor);return view(journals.saveAndFlush(entry));
     }
     @Transactional
