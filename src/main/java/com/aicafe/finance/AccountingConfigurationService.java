@@ -125,6 +125,7 @@ public class AccountingConfigurationService {
         String currency=request.currency().trim().toUpperCase();
         if(!currency.matches("[A-Z]{3}"))throw bad("Currency must be a three-letter ISO code");
         if(request.evidence().length()>500)throw bad("Opening balance evidence cannot exceed 500 characters");
+        if(request.effectiveDate().isAfter(LocalDate.now(ZoneOffset.UTC)))throw bad("Opening balance effective date cannot be in the future");
         if(request.lines()==null||request.lines().isEmpty()||request.lines().size()>100)
             throw bad("Provide between 1 and 100 account balances");
         String fp=fingerprint(request.toString());
@@ -139,6 +140,7 @@ public class AccountingConfigurationService {
         BigDecimal debits=BigDecimal.ZERO,credits=BigDecimal.ZERO;
         for(OpeningBalanceLineRequest line:request.lines()) {
             if(line==null||line.accountId()==null||!seen.add(line.accountId()))throw bad("Each opening balance account must be selected once");
+            if(line.description()!=null&&line.description().length()>300)throw bad("Opening balance line descriptions cannot exceed 300 characters");
             LedgerAccount account=accounts.findById(line.accountId()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Ledger account not found"));
             if(!account.isActive())throw bad("Inactive accounts cannot receive opening balances");
             if(account.getCurrency()!=null&&!account.getCurrency().equals(currency))throw bad("Opening balance currency does not match an account restriction");
