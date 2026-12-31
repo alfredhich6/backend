@@ -233,3 +233,12 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Add forward-only PostgreSQL V35 and SQLite V29 migrations and integration tests for differing PO/actual prices and missing-cost recovery.
 - [ ] Verify Inventory posting exception recovery with an integration test and confirm retry safety after failure.
 - [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
+
+## Financial module 1 — Discounts and refunds
+- [ ] Add Manager-controlled order-level percentage and fixed-amount discounts with immutable audit details.
+- [ ] Support full discounts as comped orders, with no fabricated payment tender.
+- [ ] Add partial/full immutable refunds with required reason, method and reference; protect against over-refunds and duplicate retries.
+- [ ] Keep inventory restoration separate from financial refunds.
+- [ ] Update Finance overview, sales analysis semantics and daily cash/card closeouts for discounts, refunds and comped orders.
+- [ ] Use immutable order completion time so later refunds do not double-count or re-date sales.
+- [ ] Pass backend CI and merge; locally verify on Windows SQLite.
