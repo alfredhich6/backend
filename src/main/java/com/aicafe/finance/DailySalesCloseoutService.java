@@ -159,8 +159,9 @@ public class DailySalesCloseoutService {
 
     public record DailySummary(LocalDate businessDate, String timeZone, Instant periodStart, Instant periodEnd,
         UUID closeoutId, String closeoutStatus, int completedOrderCount, int paidOrderCount, int unpaidOrderCount,
-        BigDecimal grossSales, BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected,
-        BigDecimal discountTotal, BigDecimal refundTotal, BigDecimal unpaidBalance, BigDecimal openingCash, BigDecimal expectedCash, BigDecimal countedCash,
+        int compedOrderCount, BigDecimal grossSales, BigDecimal discountTotal, BigDecimal refundTotal,
+        BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
+        BigDecimal openingCash, BigDecimal expectedCash, BigDecimal countedCash,
         BigDecimal cashVariance, BigDecimal externalCardBatchTotal, BigDecimal cardVariance,
         Instant openedAt, String openedBy, Instant closedAt, String closedBy, String varianceReason, String notes,
         boolean activityAfterCloseout) {
