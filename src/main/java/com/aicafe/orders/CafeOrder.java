@@ -16,8 +16,17 @@ public class CafeOrder {
     @Column(name = "order_type", nullable = false, length = 40) private String orderType;
     @Column(name = "customer_name", length = 100) private String customerName;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
+    @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
+    @Column(name = "discount_amount", nullable = false, precision = 10, scale = 2) private BigDecimal discountAmount = BigDecimal.ZERO;
+    @Column(name = "discount_type", length = 20) private String discountType;
+    @Column(name = "discount_value", precision = 12, scale = 4) private BigDecimal discountValue;
+    @Column(name = "discount_reason", length = 500) private String discountReason;
+    @Column(name = "discount_applied_at") private Instant discountAppliedAt;
+    @Column(name = "discount_applied_by", length = 32) private String discountAppliedBy;
+    @Column(name = "refunded_amount", nullable = false, precision = 10, scale = 2) private BigDecimal refundedAmount = BigDecimal.ZERO;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
+    @Column(name = "completed_at") private Instant completedAt;
     @Column(name = "table_id") private UUID tableId;
     @Column(name = "payment_status", nullable = false, length = 20) private String paymentStatus = "UNPAID";
     @Column(name = "payment_method", length = 20) private String paymentMethod;
@@ -38,7 +47,10 @@ public class CafeOrder {
         this.status = OrderStatus.RECEIVED.name();
         this.orderType = type;
         this.customerName = customer;
-        this.total = total;
+        this.total = total.setScale(2, java.math.RoundingMode.HALF_UP);
+        this.subtotal = this.total;
+        this.discountAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+        this.refundedAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
         this.paymentStatus = "UNPAID";
@@ -64,6 +76,51 @@ public class CafeOrder {
         }
         status = next.name();
         updatedAt = Instant.now();
+        if (next == OrderStatus.COMPLETED && completedAt == null) completedAt = updatedAt;
+    }
+
+    public void applyDiscount(DiscountType type, BigDecimal value, String reason, String actor) {
+        if (OrderStatus.COMPLETED.name().equals(status) || OrderStatus.CANCELLED.name().equals(status))
+            throw new IllegalStateException("Discounts can only be applied to active orders");
+        if (!"UNPAID".equals(paymentStatus) || paidAmount != null)
+            throw new IllegalStateException("A discount cannot be applied after payment has been recorded");
+        if (discountType != null)
+            throw new IllegalStateException("An order can have only one recorded discount");
+        if (type == null || value == null || value.signum() <= 0)
+            throw new IllegalArgumentException("Choose a positive discount value");
+        if (reason == null || reason.isBlank())
+            throw new IllegalArgumentException("A reason is required for the discount");
+        BigDecimal calculated;
+        if (type == DiscountType.PERCENTAGE) {
+            if (value.compareTo(new BigDecimal("100")) > 0)
+                throw new IllegalArgumentException("Percentage discount cannot exceed 100%");
+            calculated = subtotal.multiply(value).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+        } else {
+            calculated = value.setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        if (calculated.signum() <= 0 || calculated.compareTo(subtotal) > 0)
+            throw new IllegalArgumentException("Discount must be at least one cent and cannot exceed the order subtotal");
+        this.discountType = type.name();
+        this.discountValue = value.setScale(type == DiscountType.PERCENTAGE ? 4 : 2, java.math.RoundingMode.HALF_UP);
+        this.discountAmount = calculated;
+        this.total = subtotal.subtract(calculated).setScale(2, java.math.RoundingMode.HALF_UP);
+        this.discountReason = reason.trim().substring(0, Math.min(500, reason.trim().length()));
+        this.discountAppliedAt = Instant.now();
+        this.discountAppliedBy = actor;
+        this.updatedAt = discountAppliedAt;
+    }
+
+    public void recordRefund(BigDecimal amount, BigDecimal cumulativeRefunded) {
+        if (!OrderStatus.COMPLETED.name().equals(status))
+            throw new IllegalStateException("Only completed orders can be refunded");
+        if (!"PAID".equals(paymentStatus) && !"PARTIALLY_REFUNDED".equals(paymentStatus))
+            throw new IllegalStateException("Only orders with recorded payment can be refunded");
+        if (amount == null || amount.signum() <= 0 || paidAmount == null
+                || cumulativeRefunded.compareTo(paidAmount) > 0)
+            throw new IllegalArgumentException("Refund amount exceeds the remaining amount paid for this order");
+        this.refundedAmount = cumulativeRefunded.setScale(2, java.math.RoundingMode.HALF_UP);
+        this.paymentStatus = this.refundedAmount.compareTo(paidAmount) == 0 ? "REFUNDED" : "PARTIALLY_REFUNDED";
+        this.updatedAt = Instant.now();
     }
 
     public void complete(PaymentMethod method, BigDecimal amount, boolean paid) {
@@ -79,6 +136,12 @@ public class CafeOrder {
             if (method != null || amount != null) {
                 throw new IllegalStateException("Payment has already been recorded for this order");
             }
+        } else if (total.signum() == 0) {
+            if (paid || method != null || amount != null)
+                throw new IllegalArgumentException("A fully discounted order is comped and does not take a payment");
+            paymentStatus = "COMPED";
+            paidAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+            paidAt = Instant.now();
         } else if (paid) {
             if (method == null || amount == null) {
                 throw new IllegalArgumentException("Payment method and amount received are required");
@@ -95,6 +158,7 @@ public class CafeOrder {
         }
 
         status = OrderStatus.COMPLETED.name();
+        if (completedAt == null) completedAt = Instant.now();
         updatedAt = Instant.now();
     }
 
@@ -133,8 +197,21 @@ public class CafeOrder {
     public String getOrderType() { return orderType; }
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
+    public BigDecimal getSubtotal() { return subtotal; }
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public String getDiscountType() { return discountType; }
+    public BigDecimal getDiscountValue() { return discountValue; }
+    public String getDiscountReason() { return discountReason; }
+    public Instant getDiscountAppliedAt() { return discountAppliedAt; }
+    public String getDiscountAppliedBy() { return discountAppliedBy; }
+    public BigDecimal getRefundedAmount() { return refundedAmount; }
+    public BigDecimal getRemainingRefundableAmount() {
+        return paidAmount == null ? BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP)
+            : paidAmount.subtract(refundedAmount == null ? BigDecimal.ZERO : refundedAmount).max(BigDecimal.ZERO);
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCompletedAt() { return completedAt; }
     public UUID getTableId() { return tableId; }
     public String getPaymentStatus() { return paymentStatus; }
     public String getPaymentMethod() { return paymentMethod; }
