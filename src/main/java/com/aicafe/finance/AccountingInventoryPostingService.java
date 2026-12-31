@@ -59,6 +59,7 @@ public class AccountingInventoryPostingService {
         List<InventoryValuationEvent> events=valuationEvents.findAllByReferenceAndEventTypeOrderByRecordedAtAsc(reference,"SALE_ISSUE");
         String currency=null;
         boolean mixedCurrency=false;
+        boolean invalidIssueValue=false;
         BigDecimal actualCost=BigDecimal.ZERO.setScale(9,RoundingMode.HALF_UP);
         StringBuilder eventFingerprint=new StringBuilder(order.getPublicId().toString()).append('|').append(status);
         for(InventoryValuationEvent event:events) {
@@ -67,6 +68,7 @@ public class AccountingInventoryPostingService {
                 mixedCurrency=true;
                 break;
             }
+            if(event.getValueDelta().signum()>0)invalidIssueValue=true;
             actualCost=actualCost.add(event.getValueDelta().abs()).setScale(9,RoundingMode.HALF_UP);
             eventFingerprint.append('|').append(event.getRequestId()).append('|').append(event.getValueDelta().toPlainString());
         }
@@ -75,8 +77,9 @@ public class AccountingInventoryPostingService {
         String fp=fingerprint(eventFingerprint+"|"+currency);
         String finalCurrency=currency;
         boolean finalMixedCurrency=mixedCurrency;
+        boolean finalInvalidIssueValue=invalidIssueValue;
         process("ORDER_COGS",order.getPublicId().toString(),"INVENTORY_COGS",currency,fp,actor,
-            ()->buildOrderCogs(order,date,finalCurrency,events,actualCost,finalMixedCurrency));
+            ()->buildOrderCogs(order,date,finalCurrency,events,actualCost,finalMixedCurrency,finalInvalidIssueValue));
     }
 
     @Transactional
@@ -144,8 +147,9 @@ public class AccountingInventoryPostingService {
     }
 
     private BuildResult buildOrderCogs(CafeOrder order,LocalDate date,String currency,
-            List<InventoryValuationEvent> events,BigDecimal actualCost,boolean mixedCurrency) {
+            List<InventoryValuationEvent> events,BigDecimal actualCost,boolean mixedCurrency,boolean invalidIssueValue) {
         if(mixedCurrency)return BuildResult.blocked("Sale issue valuation events contain mixed currencies.");
+        if(invalidIssueValue)return BuildResult.blocked("A sale issue valuation event has a positive inventory value delta; no automatic COGS journal was created.");
         if(currency==null||!currency.matches("[A-Z]{3}"))return BuildResult.blocked("Actual sale issue valuation has no base currency.");
         if(events.isEmpty()||actualCost.signum()<=0)
             return BuildResult.excluded("No actual valued stock issue exists for this order. Any estimated shortage cost is excluded from the ledger.");
