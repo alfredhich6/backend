@@ -157,15 +157,30 @@ public class SupplierInvoiceService {
                 : line.getPreviouslyInvoicedQuantity();
             BigDecimal cumulative = line.getCumulativeInvoicedQuantity() == null
                 ? previous.add(line.getQuantity()) : line.getCumulativeInvoicedQuantity();
+            String matchStatus = line.getMatchStatus();
+            String matchNote = line.getMatchNote();
+            if ("PENDING_RECEIPT".equals(matchStatus) && cumulative.compareTo(currentReceived) <= 0) {
+                matchStatus = "MATCHED";
+                matchNote = "The later delivery has now covered the invoiced quantity; quantity and price match.";
+            } else if ("PENDING_RECEIPT".equals(matchStatus)) {
+                matchNote = "Cumulative invoiced quantity " + cumulative + " " + line.getUnit()
+                    + " is higher than the quantity received so far (" + currentReceived + " " + line.getUnit() + ").";
+            }
             return new InvoiceLineView(line.getId(), orderLine.getId(), line.getLineNumber(),
                 line.getDescription(), line.getQuantity(), line.getUnit(), line.getUnitPrice(), line.getLineTotal(),
                 currentReceived, line.getReceivedQuantityAtRecord(), previous, cumulative,
-                line.getMatchStatus(), line.getMatchNote());
+                matchStatus, matchNote);
         }).toList();
+        String effectiveStatus = invoice.getStatus();
+        if (!"DRAFT".equals(effectiveStatus) && !"VOID".equals(effectiveStatus)) {
+            if (lines.stream().anyMatch(line -> "DISCREPANCY".equals(line.matchStatus()))) effectiveStatus = "DISCREPANCY";
+            else if (lines.stream().anyMatch(line -> "PENDING_RECEIPT".equals(line.matchStatus()))) effectiveStatus = "PENDING_RECEIPT";
+            else effectiveStatus = "MATCHED";
+        }
         return new InvoiceView(invoice.getId(), invoice.getSupplier().getId(), invoice.getSupplier().getName(),
             invoice.getPurchaseOrder().getId(), invoice.getPurchaseOrder().getOrderDate(),
             invoice.getInvoiceNumber(), invoice.getInvoiceDate(), invoice.getDueDate(), invoice.getCurrency(),
-            invoice.getStatus(), invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTotalAmount(),
+            effectiveStatus, invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTotalAmount(),
             invoice.getNotes(), invoice.getVoidReason(), invoice.getCreatedAt(), invoice.getUpdatedAt(),
             invoice.getCreatedBy(), invoice.getRecordedAt(), lines);
     }
