@@ -122,8 +122,10 @@ class AccountingSalesPostingIntegrationTest {
         mvc.perform(post("/api/v1/staff/orders/"+order.getPublicId()+"/refunds").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(refundBody))
             .andExpect(status().isOk());
-        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3));
+        MvcResult sourceRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3)).andReturn();
+        JsonNode sourcePostingRows=mapper.readTree(sourceRows.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertEquals("EXCLUDED",sourcePosting(sourcePostingRows,"INVENTORY_COGS").path("status").asText());
         MvcResult journals=mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
@@ -132,7 +134,6 @@ class AccountingSalesPostingIntegrationTest {
         rows.forEach(row->sourceTypes.add(row.get("sourceType").asText()));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_SALE"));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_REFUND"));
-        org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("INVENTORY_COGS"));
     }
 
 
