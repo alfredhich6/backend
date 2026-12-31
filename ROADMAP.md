@@ -374,3 +374,18 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Frontend Manager controls merged in frontend PR #119 as `d4aacf3b60acfe1e3eaee68f2a5769c922a527dc`; exact-head CI passed on `36b5f4e198797e999b1f5bf9eb9682c0abff0612` (run 53007914654). Post-merge frontend workflow is pending.
 - [ ] Local Windows SQLite testing remains deferred.
 
+
+
+## Accounting — Stage C1 sales, tenders and refunds (in progress, 2026-12-31)
+
+- [x] Add source-posting records with unique source identity, immutable payload fingerprints and append-only attempt history.
+- [x] Post completed paid orders to mapped tender clearing accounts and sales revenue; post unpaid completions to receivables.
+- [x] Split assessed tax and tips into separate liability lines; post discounts/refunds to contra-revenue accounts.
+- [x] Block unassessed-tax orders and missing/inactive/currency-incompatible mappings without blocking the operational order/refund workflow.
+- [x] Add Manager source-posting status, attempt history and safe retry endpoints.
+- [x] Post each refund as its own balanced journal only after its original sale journal is posted.
+- [ ] Pass backend CI on the exact PR head; fix all failures before merge.
+- [ ] Add Manager UI for source posting exceptions, attempt history and retries.
+- [ ] Local Windows SQLite testing remains deferred.
+- [ ] Inventory asset/COGS, Purchasing, supplier payments, expenses and cash closeouts remain separate Stage C integrations.
+
