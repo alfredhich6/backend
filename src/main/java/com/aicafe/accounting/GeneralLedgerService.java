@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class GeneralLedgerService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final int MAX_LINES = 100;
-    private static final int MAX_JOURNALS_FOR_TRIAL_BALANCE = 5000;
+    private static final int MAX_LINES_FOR_TRIAL_BALANCE = 100000;
 
     private final LedgerAccountRepository accounts;
     private final LedgerJournalRepository journals;
@@ -134,27 +134,26 @@ public class GeneralLedgerService {
     public TrialBalance trialBalance(LocalDate asOfDate) {
         if (asOfDate == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An as-of date is required");
-        Page<LedgerJournal> page = journals.findAllByEntryDateLessThanEqual(asOfDate,
-            PageRequest.of(0, MAX_JOURNALS_FOR_TRIAL_BALANCE + 1,
-                Sort.by(Sort.Direction.ASC, "entryDate", "createdAt")));
-        if (page.getTotalElements() > MAX_JOURNALS_FOR_TRIAL_BALANCE)
+        Page<LedgerJournalLine> page = journalLines.findAllByJournal_EntryDateLessThanEqual(asOfDate,
+            PageRequest.of(0, MAX_LINES_FOR_TRIAL_BALANCE + 1));
+        if (page.getTotalElements() > MAX_LINES_FOR_TRIAL_BALANCE)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "This trial balance contains more than 5,000 journal entries. Narrow the reporting date.");
-        List<LedgerJournal> posted = page.getContent();
+                "This trial balance contains more than 100,000 journal lines. Narrow the reporting date.");
+        Set<UUID> journalIds = new HashSet<>();
         Map<String, MutableCurrency> currencies = new TreeMap<>();
-        for (LedgerJournal journal : posted) {
+        for (LedgerJournalLine line : page.getContent()) {
+            LedgerJournal journal = line.getJournal();
+            journalIds.add(journal.getId());
             MutableCurrency currency = currencies.computeIfAbsent(journal.getCurrency(), MutableCurrency::new);
-            for (LedgerJournalLine line : journal.getLines()) {
-                UUID accountId = line.getAccount().getId();
-                MutableAccount account = currency.accounts.computeIfAbsent(accountId, ignored ->
-                    new MutableAccount(accountId, line.getAccount().getAccountCode(),
-                        line.getAccount().getName(), line.getAccount().getAccountType().name()));
-                account.debits = account.debits.add(line.getDebitAmount());
-                account.credits = account.credits.add(line.getCreditAmount());
-            }
+            UUID accountId = line.getAccount().getId();
+            MutableAccount account = currency.accounts.computeIfAbsent(accountId, ignored ->
+                new MutableAccount(accountId, line.getAccount().getAccountCode(),
+                    line.getAccount().getName(), line.getAccount().getAccountType().name()));
+            account.debits = account.debits.add(line.getDebitAmount());
+            account.credits = account.credits.add(line.getCreditAmount());
         }
         List<CurrencyTrialBalance> rows = currencies.values().stream().map(MutableCurrency::record).toList();
-        return new TrialBalance(asOfDate, posted.size(), rows,
+        return new TrialBalance(asOfDate, journalIds.size(), rows,
             "This trial balance includes manually posted general-ledger journals only. Orders, tenders, tax, tips, refunds, Purchasing, expenses and Inventory are not automatically posted. Balances are grouped by currency; no FX conversion is inferred.",
             "A balanced trial balance is not a complete set of financial statements. Opening balances and source-system posting mappings must be established before a P&L, balance sheet or cash-flow statement is presented.");
     }
