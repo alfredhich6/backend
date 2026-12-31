@@ -194,14 +194,15 @@ public class ProfitabilityReportingService {
                     .divide(BigDecimal.valueOf(completedOrderCount), 2, RoundingMode.HALF_UP);
             boolean allCosted = completedOrderCount > 0 && fullyCostedOrderCount == completedOrderCount;
             boolean cogsCurrencySafe = cogsCurrencyMismatchOrderCount == 0
-                && recordedCogsByCurrency.keySet().stream().allMatch(currency::equals);
+                && (currency == null ? recordedCogsByCurrency.isEmpty()
+                    : recordedCogsByCurrency.keySet().stream().allMatch(currency::equals));
             boolean contributionReady = salesAssessed && allCosted && cogsCurrencySafe && currencyHistoryComplete
                 && currency != null && sameCurrencyCogs != null;
             BigDecimal contribution = contributionReady ? netSales.subtract(sameCurrencyCogs) : null;
             String status;
-            if (completedOrderCount == 0) status = "REFUNDS_ONLY";
-            else if (!currencyHistoryComplete || currency == null) status = "CURRENCY_HISTORY_INCOMPLETE";
-            else if (!salesAssessed) status = "TAX_NOT_ASSESSED";
+            if (!currencyHistoryComplete || currency == null) status = "CURRENCY_HISTORY_INCOMPLETE";
+            else if (taxNotAssessedOrderCount > 0 || refundTaxNotAssessedCount > 0) status = "TAX_NOT_ASSESSED";
+            else if (completedOrderCount == 0) status = "REFUNDS_ONLY";
             else if (!cogsCurrencySafe) status = "COGS_CURRENCY_MISMATCH";
             else if (!allCosted) status = "COGS_INCOMPLETE";
             else status = "READY";
