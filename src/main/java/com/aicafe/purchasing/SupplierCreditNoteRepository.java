@@ -28,4 +28,12 @@ public interface SupplierCreditNoteRepository extends JpaRepository<SupplierCred
           and c.status = 'RECORDED'
         """)
     BigDecimal recordedCreditsForInvoice(@Param("invoiceId") UUID invoiceId);
+
+    @Query("""
+        select coalesce(sum(c.taxCreditAmount), 0)
+        from SupplierCreditNote c
+        where c.supplierInvoice.id = :invoiceId
+          and c.status = 'RECORDED'
+        """)
+    BigDecimal recordedTaxCreditsForInvoice(@Param("invoiceId") UUID invoiceId);
 }
