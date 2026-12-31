@@ -256,7 +256,7 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         String receiptId = history.get(0).get("id").asText();
         String receiptLineId = history.get(0).get("lines").get(0).get("id").asText();
-        org.junit.jupiter.api.Assertions.assertNull(history.get(0).get("lines").get(0).get("actualUnitPrice"));
+        org.junit.jupiter.api.Assertions.assertTrue(history.get(0).get("lines").get(0).get("actualUnitPrice").isNull());
 
         mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
                 .with(user(manager()).roles("MANAGER")))
