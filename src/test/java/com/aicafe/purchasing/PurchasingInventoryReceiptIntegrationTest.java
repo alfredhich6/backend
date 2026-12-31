@@ -1,0 +1,193 @@
+package com.aicafe.purchasing;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.finance.Supplier;
+import com.aicafe.finance.SupplierRepository;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class PurchasingInventoryReceiptIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired StaffUserRepository users;
+    @Autowired SupplierRepository suppliers;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+
+    @BeforeEach
+    void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("po-stock-manager", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
+    }
+
+    private String manager() { return "po-stock-manager"; }
+
+    private String postAndGetId(String url, String body) throws Exception {
+        MvcResult result = mvc.perform(post(url).with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String createIngredient(String name, String unit) throws Exception {
+        return postAndGetId("/api/v1/staff/inventory/ingredients",
+            "{\"name\":\"" + name + "\",\"baseUnit\":\"" + unit + "\"}");
+    }
+
+    private String createLocation(String name) throws Exception {
+        return postAndGetId("/api/v1/staff/inventory/locations", "{\"name\":\"" + name + "\"}");
+    }
+
+    private String createPack(String ingredientId, String supplierId) throws Exception {
+        return postAndGetId("/api/v1/staff/inventory/purchase-packs",
+            "{\"ingredientId\":\"" + ingredientId + "\",\"supplierId\":\"" + supplierId
+                + "\",\"packLabel\":\"1 kg bag\",\"packQuantity\":1,\"packUnit\":\"KG\"}");
+    }
+
+    private String createSubmittedOrder(String supplierId, String currency) throws Exception {
+        String body = "{\"supplierId\":\"" + supplierId + "\",\"orderDate\":\"2026-12-31\","
+            + "\"currency\":\"" + currency + "\",\"lines\":[{\"description\":\"Coffee beans\","
+            + "\"quantity\":4,\"unit\":\"KG\",\"unitPrice\":18.50}]}";
+        String orderId = postAndGetId("/api/v1/staff/purchasing/orders", body);
+        JsonNode order = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId)
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String lineId = order.get("lines").get(0).get("id").asText();
+        String packId = testPackId;
+        String locationId = testLocationId;
+        mvc.perform(put("/api/v1/staff/purchasing/orders/" + orderId + "/lines/" + lineId + "/inventory-mapping")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"purchasePackId\":\"" + packId + "\",\"locationId\":\"" + locationId + "\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/submit")
+                .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+        return orderId + "|" + lineId;
+    }
+
+    private String testPackId;
+    private String testLocationId;
+
+    private String receiveBody(String key, String lineId, String quantity, String fx) {
+        return "{\"requestKey\":\"" + key + "\",\"receivedAt\":\"" + Instant.now().minusSeconds(30)
+            + "\",\"reference\":\"SUPPLIER-DN-01\",\"lines\":[{\"purchaseOrderLineId\":\""
+            + lineId + "\",\"quantity\":" + quantity + "}]" + fx + "}";
+    }
+
+    @Test
+    void mappedBaseCurrencyDeliveryPostsPhysicalStockAndMovingWeightedAverageExactlyOnce() throws Exception {
+        String ingredientId = createIngredient("Coffee beans", "G");
+        testLocationId = createLocation("Main storage");
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("PO Roastery", "Accounts", "po@example.test",
+            "+49 30 555 0112", null, null, null));
+        testPackId = createPack(ingredientId, supplier.getId().toString());
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
+        String orderId = ids[0], lineId = ids[1];
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(receiveBody("po-stock-receipt-0001", lineId, "1.5", "")))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
+            .andExpect(jsonPath("$[0].lines[0].inventoryPostedQuantityBase").value(1500.0))
+            .andExpect(jsonPath("$[0].lines[0].inventoryBaseCurrency").value("EUR"))
+            .andExpect(jsonPath("$[0].lines[0].inventoryBaseValue").value(27.75));
+
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].inventoryValue").value(27.75))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0185));
+
+        // Replaying the same delivery request must not post the same stock twice.
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(receiveBody("po-stock-receipt-0001", lineId, "1.5", "")))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+        mvc.perform(get("/api/v1/staff/inventory/movements").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void foreignCurrencyDeliveryPostsQuantityUnvaluedUntilDocumentedFxEvidenceIsProvided() throws Exception {
+        String ingredientId = createIngredient("Imported cocoa", "G");
+        testLocationId = createLocation("Dry store");
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Import Supplier", "Accounts", "import@example.test",
+            "+49 30 555 0113", null, null, null));
+        testPackId = createPack(ingredientId, supplier.getId().toString());
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "USD").split("\\|");
+        String orderId = ids[0], lineId = ids[1];
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(receiveBody("po-stock-receipt-0002", lineId, "1.5", "")))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].lines[0].inventoryPostingStatus").value("POSTED_UNVALUED"));
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"));
+
+        String retry = "{\"exchangeRateToBase\":0.9,\"exchangeRateDate\":\"" + LocalDate.now()
+            + "\",\"exchangeRateSource\":\"Documented supplier invoice FX rate\"}";
+        String receiptId = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andReturn().getResponse().getContentAsString()).get(0).get("id").asText();
+        String receiptLineId = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andReturn().getResponse().getContentAsString()).get(0).get("lines").get(0).get("id").asText();
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
+                + "/lines/" + receiptLineId + "/inventory-posting/retry")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(retry))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
+            .andExpect(jsonPath("$.lines[0].inventoryBaseCurrency").value("EUR"))
+            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(24.975));
+
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(24.975));
+        // Retry only values the original movement; it must not create another stock receipt.
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+    }
+}
