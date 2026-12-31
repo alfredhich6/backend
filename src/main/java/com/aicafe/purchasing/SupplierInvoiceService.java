@@ -20,15 +20,17 @@ public class SupplierInvoiceService {
     private final PurchaseOrderRepository orders;
     private final PurchaseOrderReceiptLineRepository receiptLines;
     private final SupplierCreditNoteRepository creditNotes;
+    private final SupplierCreditNoteLineRepository creditNoteLines;
 
     public SupplierInvoiceService(SupplierInvoiceRepository invoices, SupplierInvoiceLineRepository invoiceLines,
             PurchaseOrderRepository orders, PurchaseOrderReceiptLineRepository receiptLines,
-            SupplierCreditNoteRepository creditNotes) {
+            SupplierCreditNoteRepository creditNotes, SupplierCreditNoteLineRepository creditNoteLines) {
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.orders = orders;
         this.receiptLines = receiptLines;
         this.creditNotes = creditNotes;
+        this.creditNoteLines = creditNoteLines;
     }
 
     @Transactional(readOnly = true)
@@ -169,9 +171,14 @@ public class SupplierInvoiceService {
                 matchNote = "Cumulative invoiced quantity " + cumulative + " " + line.getUnit()
                     + " is higher than the quantity received so far (" + currentReceived + " " + line.getUnit() + ").";
             }
+            BigDecimal creditedQuantity = creditNoteLines.recordedCreditedQuantity(orderLine.getId());
+            BigDecimal creditedAmount = creditNoteLines.recordedCreditedAmount(orderLine.getId());
+            BigDecimal remainingCreditableQuantity = orderLine.getQuantity().min(line.getQuantity()).subtract(creditedQuantity).max(BigDecimal.ZERO);
+            BigDecimal remainingCreditableAmount = line.getLineTotal().subtract(creditedAmount).max(BigDecimal.ZERO);
             return new InvoiceLineView(line.getId(), orderLine.getId(), line.getLineNumber(),
                 line.getDescription(), line.getQuantity(), line.getUnit(), line.getUnitPrice(), line.getLineTotal(),
                 currentReceived, line.getReceivedQuantityAtRecord(), previous, cumulative,
+                creditedQuantity, creditedAmount, remainingCreditableQuantity, remainingCreditableAmount,
                 matchStatus, matchNote);
         }).toList();
         String effectiveStatus = invoice.getStatus();
@@ -194,7 +201,8 @@ public class SupplierInvoiceService {
             BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineTotal,
             BigDecimal currentlyReceivedQuantity, BigDecimal receivedQuantityAtRecord,
             BigDecimal previouslyInvoicedQuantity, BigDecimal cumulativeInvoicedQuantity,
-            String matchStatus, String matchNote) {}
+            BigDecimal creditedQuantity, BigDecimal creditedAmount, BigDecimal remainingCreditableQuantity,
+            BigDecimal remainingCreditableAmount, String matchStatus, String matchNote) {}
 
     public record InvoiceView(UUID id, UUID supplierId, String supplierName, UUID purchaseOrderId,
             LocalDate purchaseOrderDate, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
