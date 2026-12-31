@@ -13,6 +13,8 @@ public final class DatabaseTestData {
   jdbc.execute("DELETE FROM purchase_order_receipts");
   jdbc.execute("DELETE FROM purchase_order_lines");
   jdbc.execute("DELETE FROM purchase_orders");
+  jdbc.execute("DELETE FROM order_refunds");
+  jdbc.execute("DELETE FROM order_adjustments");
   jdbc.execute("DELETE FROM cafe_order_items");
   jdbc.execute("DELETE FROM inventory_recipe_lines");
   jdbc.execute("DELETE FROM inventory_recipes");

@@ -95,7 +95,7 @@ public class OrderController {
  private OrderResponse response(CafeOrder order){
   List<OrderItemResponse> lines=order.getItems().stream().map(i->new OrderItemResponse(i.getMenuItemId(),i.getItemName(),i.getQuantity(),i.getUnitPrice())).toList();
   return new OrderResponse(order.getPublicId(),order.getStatus(),order.getOrderType(),order.getCustomerName(),
-      order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
+      order.getSubtotal(),order.getDiscountTotal(),order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
       order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),lines);
  }
  private record ResolvedLine(MenuItem item,int quantity,InventoryRecipe recipe){}
@@ -104,7 +104,7 @@ public class OrderController {
    @NotEmpty @Size(max=30) List<@Valid OrderLineRequest> items){}
  public record OrderLineRequest(@NotNull UUID menuItemId,@Min(1) @Max(50) int quantity){}
  public record OrderItemResponse(UUID menuItemId,String name,int quantity,BigDecimal unitPrice){}
- public record OrderResponse(UUID id,String status,String orderType,String customerName,BigDecimal total,
+ public record OrderResponse(UUID id,String status,String orderType,String customerName,BigDecimal subtotal,BigDecimal discountTotal,BigDecimal total,
      Instant createdAt,Instant updatedAt,UUID tableId,String paymentStatus,String paymentMethod,
      BigDecimal paidAmount,Instant paidAt,List<OrderItemResponse> items){}
 }

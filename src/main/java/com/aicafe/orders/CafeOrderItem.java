@@ -17,6 +17,7 @@ public class CafeOrderItem {
     @Column(name = "category_name", length = 80) private String categoryName;
     @Column(nullable = false) private int quantity;
     @Column(name = "unit_price", nullable = false, precision = 10, scale = 2) private BigDecimal unitPrice;
+    @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "recipe_id") private InventoryRecipe recipe;
 
@@ -43,6 +44,15 @@ public class CafeOrderItem {
     }
 
     void setOrder(CafeOrder order) { this.order = order; }
+    public void applyDiscount(BigDecimal amount) {
+        BigDecimal remaining = getGrossAmount().subtract(discountTotal);
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(remaining) > 0)
+            throw new IllegalArgumentException("Discount must be positive and cannot exceed the remaining item amount");
+        discountTotal = discountTotal.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+    public BigDecimal getGrossAmount() { return unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, java.math.RoundingMode.HALF_UP); }
+    public BigDecimal getDiscountTotal() { return discountTotal; }
+    public UUID getId() { return id; }
     public UUID getMenuItemId() { return menuItemId; }
     public String getItemName() { return itemName; }
     public UUID getCategoryId() { return categoryId; }

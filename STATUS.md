@@ -489,3 +489,11 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - A previously recorded actual receipt unit price cannot be silently changed during retry; corrections to an already recorded cost must use a separate valuation-adjustment workflow.
 - Added PostgreSQL V35 and SQLite V29 migrations, API/UI support, and integration coverage for actual cost differing from the PO price and for valuation-only retry after missing cost.
 - Inventory posting failure recovery under an unavailable Inventory service and local Windows SQLite verification remain explicit completion gates. CI is pending; do not merge until exact-head checks pass.
+
+
+## Finance — Discounts and refunds (in progress)
+- Added order-level and item-level fixed/percentage discounts, available only before completion and protected by active Manager authorization.
+- Order subtotal, cumulative discount total and payable total are stored separately. Each applied discount records its reason, actor, timestamp, input, applied amount and before/after eligible amounts.
+- Added append-only full/partial refund records for completed paid orders. Cumulative refunds cannot exceed the amount actually collected; refund recording does not automatically restore Inventory or reverse ingredient COGS.
+- Added PostgreSQL V36 and SQLite V30 migrations, staff order API response fields, Orders UI controls and initial integration tests.
+- Finance reporting now separates gross subtotal, discounts, net sales after discounts and refunds by refund-recorded date, with refund audit rows. Discount reversal/amendment workflow, exact-head CI and merge remain outstanding. No new sidebar item was added.

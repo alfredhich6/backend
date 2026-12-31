@@ -233,3 +233,16 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Add forward-only PostgreSQL V35 and SQLite V29 migrations and integration tests for differing PO/actual prices and missing-cost recovery.
 - [ ] Verify Inventory posting exception recovery with an integration test and confirm retry safety after failure.
 - [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
+
+## Finance milestone: Discounts and refunds (next development)
+- [x] Keep navigation unchanged: discount APIs are attached to existing Orders endpoints; Finance reporting remains in the existing Finance workspace.
+- [x] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation against the applicable line/order amount.
+- [x] Require active Manager authorization for applying discounts; record actor, timestamp, reason, input, applied amount and before/after amounts. Discount amendment/reversal endpoints remain a follow-on.
+- [x] Preserve the original pre-discount subtotal and expose discount totals separately from the payable order total.
+- [x] Apply discounts before completion only; completed sales and recorded tenders are immutable through the discount API.
+- [x] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
+- [x] Prevent cumulative refunds from exceeding the amount actually collected; refund rows are append-only and cannot be deleted through the API.
+- [x] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
+- [x] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies explicit. Tax/tip treatment remains a later Finance milestone.
+- [x] Add SQLite V30 and PostgreSQL V36 migrations, Manager authorization and integration tests; exact-head CI and merge are pending.
+- [x] Keep discounts/refunds independent of optional Inventory and Purchasing services.

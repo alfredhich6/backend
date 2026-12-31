@@ -16,6 +16,8 @@ public class CafeOrder {
     @Column(name = "order_type", nullable = false, length = 40) private String orderType;
     @Column(name = "customer_name", length = 100) private String customerName;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
+    @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
+    @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "table_id") private UUID tableId;
@@ -39,6 +41,8 @@ public class CafeOrder {
         this.orderType = type;
         this.customerName = customer;
         this.total = total;
+        this.subtotal = total;
+        this.discountTotal = BigDecimal.ZERO;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
         this.paymentStatus = "UNPAID";
@@ -55,6 +59,15 @@ public class CafeOrder {
         }
         this.tableId = tableId;
         this.updatedAt = Instant.now();
+    }
+
+    public void applyDiscount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(total) > 0) {
+            throw new IllegalArgumentException("Discount must be positive and cannot exceed the remaining order amount");
+        }
+        discountTotal = discountTotal.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+        total = subtotal.subtract(discountTotal).setScale(2, java.math.RoundingMode.HALF_UP);
+        updatedAt = Instant.now();
     }
 
     public void transitionTo(OrderStatus next) {
@@ -128,11 +141,14 @@ public class CafeOrder {
         this.inventoryCostingNote = null;
         this.inventoryCostingRetryable = false;
     }
+    public UUID getId() { return id; }
     public UUID getPublicId() { return publicId; }
     public String getStatus() { return status; }
     public String getOrderType() { return orderType; }
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
+    public BigDecimal getSubtotal() { return subtotal; }
+    public BigDecimal getDiscountTotal() { return discountTotal; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public UUID getTableId() { return tableId; }
