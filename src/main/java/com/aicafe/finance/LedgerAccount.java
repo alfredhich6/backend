@@ -15,9 +15,9 @@ public class LedgerAccount {
     @Column(length=3) private String currency;
     @Column(name="system_account",nullable=false) private boolean systemAccount;
     @Column(nullable=false) private boolean active;
-    @Column(name="created_at",nullable=false) private Instant createdAt;
+    @Convert(converter=InstantStringConverter.class) @Column(name="created_at",nullable=false) private Instant createdAt;
     @Column(name="created_by",nullable=false,length=100) private String createdBy;
-    @Column(name="updated_at",nullable=false) private Instant updatedAt;
+    @Convert(converter=InstantStringConverter.class) @Column(name="updated_at",nullable=false) private Instant updatedAt;
     @Column(name="updated_by",nullable=false,length=100) private String updatedBy;
     protected LedgerAccount() {}
     public LedgerAccount(String code,String name,String type,String normal,String currency,String actor) {
