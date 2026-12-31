@@ -512,3 +512,19 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Each original discount can be reversed at most once. Reversal requests have their own idempotency key and payload fingerprint; identical retries return the existing order state, while changed-payload reuse is rejected.
 - Reversal history records the original discount reference, actor, timestamp, reason, and before/after amounts. PostgreSQL V38 and SQLite V32 add the reversal link and unique constraint.
 - Backend tests and frontend controls are in progress. Do not merge until both checks pass.
+
+
+## Finance milestone update — Discounts and Refunds complete (2026-12-31)
+
+This update supersedes earlier entries in this document that describe discount/refund retry protection or discount reversals as in progress or pending.
+
+- [x] Manager-authorized order-level and item-level fixed/percentage discounts, reason capture, decimal-safe validation, and immutable audit history.
+- [x] Append-only partial/full refunds for completed paid orders, capped at the amount actually collected; refunds do not automatically restore stock or reverse ingredient COGS.
+- [x] Finance reporting separates gross subtotal, discounts, net sales after discounts, and refund activity.
+- [x] Discount/refund retries are idempotent: the same request ID and payload do not duplicate a financial event; changed-payload reuse is rejected.
+- [x] Auditable discount reversals are compensating records linked to the original discount. Original records remain intact; each discount can be reversed at most once and only before completion.
+- [x] Backend PRs #82, #83, #84 and frontend PRs #108, #109, #110 are merged to main.
+- [x] Post-merge backend CI passed on commit `db934692efe1bf8dae70c07afbf3073021b8c636`; frontend build and GitHub Pages deployment passed on commit `a8bfc883425819dd0e6991c495afb4baf8a7d066`.
+- [ ] Local Windows SQLite and browser workflow verification is intentionally deferred to the owner's later test session. Do not mark local verification complete until the owner reports the results.
+
+**Next Finance development milestone:** Tax and Tips. Keep tax configuration optional and distinguish not configured/not assessed from a genuine zero rate. Preserve explicit tax/tip amounts and currency; do not infer statutory rates or rewrite historical transactions.
