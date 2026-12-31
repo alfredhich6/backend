@@ -11,7 +11,7 @@ import java.util.UUID;
 @Table(name="journal_entries")
 public class JournalEntry {
     @Id private UUID id;
-    @Column(name="effective_date",nullable=false) private LocalDate effectiveDate;
+    @Convert(converter=LocalDateStringConverter.class) @Column(name="effective_date",nullable=false,length=10) private LocalDate effectiveDate;
     @Column(nullable=false,length=3) private String currency;
     @Column(nullable=false,length=500) private String description;
     @Column(nullable=false,length=8) private String status;
