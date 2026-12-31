@@ -75,7 +75,12 @@ public class PurchasingInventoryPostingService {
                 && !"FAILED".equals(line.getInventoryPostingStatus())
                 && !"PENDING".equals(line.getInventoryPostingStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending, failed or unvalued receipt lines can be retried");
-        if (actualUnitPrice != null) line.setActualUnitPrice(actualUnitPrice);
+        if (actualUnitPrice != null) {
+            if (line.getActualUnitPrice() != null && line.getActualUnitPrice().compareTo(actualUnitPrice) != 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An actual receipt unit cost is already recorded. Use a separate valuation adjustment to correct a posted cost.");
+            line.setActualUnitPrice(actualUnitPrice);
+        }
         postLineInCurrentTransaction(line, exchangeRateToBase, exchangeRateDate, exchangeRateSource, actor);
     }
 
