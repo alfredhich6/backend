@@ -6,6 +6,8 @@ import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -96,6 +98,37 @@ class OrderDiscountRefundIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":0.01,\"method\":\"CARD\",\"reason\":\"Excess\"}"))
             .andExpect(status().isConflict());
+    }
+
+
+    @Test
+    void financeSeparatesGrossSubtotalDiscountedNetSalesAndRefunds() throws Exception {
+        CafeOrder order = createOrder();
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Loyalty discount\"}"))
+            .andExpect(status().isOk());
+        advanceToReady(path);
+        mvc.perform(patch(path + "/status").with(user("barista").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CARD\",\"amount\":4.05}}"))
+            .andExpect(status().isOk());
+        mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":1.00,\"method\":\"CARD\",\"reason\":\"Partial refund\"}"))
+            .andExpect(status().isOk());
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/staff/finance/overview")
+                .param("fromDate", today).param("toDate", today).param("timeZone", "UTC")
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.grossSubtotal").value(4.50))
+            .andExpect(jsonPath("$.discountTotal").value(0.45))
+            .andExpect(jsonPath("$.netSales").value(4.05))
+            .andExpect(jsonPath("$.refundTotal").value(1.00))
+            .andExpect(jsonPath("$.refunds.length()").value(1));
     }
 
     private CafeOrder createOrder() {
