@@ -107,7 +107,7 @@ class PurchasingReceivingIntegrationTest {
     .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0006",lineId,"1")))
     .andExpect(status().isCreated());
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/cancel").with(user(manager()).roles("MANAGER")).with(csrf())
-    .contentType(MediaType.APPLICATION_JSON).content("{\\"reason\\":\\"Delivery already received\\"}"))
+    .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Delivery already received\"}"))
     .andExpect(status().isConflict());
  }
 }
