@@ -3,6 +3,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DatabaseTestData {
  private DatabaseTestData(){}
  public static void clear(JdbcTemplate jdbc){
+  jdbc.execute("DELETE FROM ledger_source_posting_attempts");
+  jdbc.execute("DELETE FROM ledger_source_postings");
   jdbc.execute("DELETE FROM ledger_opening_balance_batches");
   jdbc.execute("DELETE FROM ledger_account_mapping_versions");
   jdbc.execute("DELETE FROM journal_lines");
