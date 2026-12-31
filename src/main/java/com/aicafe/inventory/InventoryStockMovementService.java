@@ -168,9 +168,14 @@ public class InventoryStockMovementService {
 
         String baseCurrency = valuation.settings().baseCurrency();
         boolean valued = valuation.hasReceiptValuation(requestId);
+        boolean laterMovements = afterLock != null
+            && movements.existsByIngredient_IdAndLocation_IdAndRecordedAtGreaterThanAndOperationIdNot(
+                ingredient.getId(), location.getId(), movement.getRecordedAt(), requestId);
         String note = null;
         BigDecimal baseAmount = null;
-        if (!valued && sourceAmount.signum() <= 0) {
+        if (!valued && laterMovements) {
+            note = "Physical stock was received, but later stock movements have occurred. Automatic backdated valuation is blocked to avoid overstating remaining stock; use Inventory valuation cost-evidence adjustment with a confirmed current on-hand quantity.";
+        } else if (!valued && sourceAmount.signum() <= 0) {
             note = "Physical stock was received, but the purchase-order line has no positive recorded unit cost. Inventory value remains unvalued.";
         } else if (!valued && sourceCurrency.equals(baseCurrency)) {
             if (exchangeRateToBase != null || exchangeRateDate != null || (exchangeRateSource != null && !exchangeRateSource.isBlank())) {
