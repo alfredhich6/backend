@@ -360,3 +360,17 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Stage C: exactly-once source posting for sales/tenders, Inventory/COGS, Purchasing and expenses.
 - [ ] Stage D: period controls and reconciliations.
 - [ ] Stage E: Trial Balance, Profit and Loss, and Balance Sheet only after source coverage and reconciliation gates pass.
+
+
+## Accounting — Stage B opening balances and account mappings (in progress, 2026-12-31)
+
+- [x] Add one evidence-backed opening balance batch per currency, linked to one immediately posted balanced journal.
+- [x] Require explicit account debit/credit balances and an Equity offset account when entered balances do not net to zero.
+- [x] Protect retries with request IDs/fingerprints; prevent duplicate opening batches for a currency.
+- [x] Add append-only effective-dated source-account mapping versions with Manager audit metadata and no backdating.
+- [x] Enforce mapping key/account-type compatibility and prevent deactivation of accounts used by current mappings.
+- [x] Add mapping history and effective-date resolution APIs.
+- [ ] Pass backend CI on the exact PR head; resolve any migration or integration-test failures before merge.
+- [ ] Add matching Manager UI for opening balances and mapping configuration.
+- [ ] Local Windows SQLite testing remains deferred.
+
