@@ -139,6 +139,50 @@ class TaxAndTipsIntegrationTest {
             .andExpect(jsonPath("$.refunds[0].tipAmount").value(1.00));
     }
 
+
+    @Test
+    void financeDoesNotTreatUnconfiguredTaxAsZeroWhenCalculatingNetSales() throws Exception {
+        CafeOrder order = createOrder(new BigDecimal("50.00"));
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        advanceToReady(path);
+        mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"status\\":\\"COMPLETED\\",\\"payment\\":{\\"paid\\":false}}"))
+            .andExpect(status().isOk());
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(get("/api/v1/staff/finance/overview").param("fromDate", today)
+                .param("toDate", today).param("timeZone", "UTC")
+                .with(user("tax-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.taxAssessmentStatus").value("NOT_CONFIGURED"))
+            .andExpect(jsonPath("$.taxNotAssessedOrderCount").value(1))
+            .andExpect(jsonPath("$.netSales").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.grossSales").value(50.00));
+    }
+
+    @Test
+    void configuredZeroPercentTaxIsAssessedAndAllowsNetSalesReporting() throws Exception {
+        taxSettings.update(true, "VAT", BigDecimal.ZERO, "EXCLUSIVE", "tax-owner");
+        CafeOrder order = createOrder(new BigDecimal("50.00"));
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        advanceToReady(path);
+        mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"status\\":\\"COMPLETED\\",\\"payment\\":{\\"paid\\":false}}"))
+            .andExpect(status().isOk());
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(get("/api/v1/staff/finance/overview").param("fromDate", today)
+                .param("toDate", today).param("timeZone", "UTC")
+                .with(user("tax-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.taxAssessmentStatus").value("ASSESSED"))
+            .andExpect(jsonPath("$.taxAssessedOrderCount").value(1))
+            .andExpect(jsonPath("$.taxNotAssessedOrderCount").value(0))
+            .andExpect(jsonPath("$.netSales").value(50.00));
+    }
+
     private CafeOrder createOrder(BigDecimal subtotal) {
         CafeOrder order = new CafeOrder("TAKEAWAY", "Tax test", subtotal);
         TaxSettingsService.TaxSettings settings = taxSettings.current();
