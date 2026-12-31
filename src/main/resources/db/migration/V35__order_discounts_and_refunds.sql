@@ -4,7 +4,7 @@ ALTER TABLE cafe_orders ADD COLUMN subtotal NUMERIC(10,2) NOT NULL DEFAULT 0;
 UPDATE cafe_orders SET subtotal = total;
 ALTER TABLE cafe_orders ADD COLUMN discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
 ALTER TABLE cafe_orders ADD COLUMN discount_type VARCHAR(20);
-ALTER TABLE cafe_orders ADD COLUMN discount_value NUMERIC(10,4);
+ALTER TABLE cafe_orders ADD COLUMN discount_value NUMERIC(12,4);
 ALTER TABLE cafe_orders ADD COLUMN discount_reason VARCHAR(500);
 ALTER TABLE cafe_orders ADD COLUMN discount_applied_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE cafe_orders ADD COLUMN discount_applied_by VARCHAR(32);
