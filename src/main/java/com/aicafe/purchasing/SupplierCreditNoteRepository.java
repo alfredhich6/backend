@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface SupplierCreditNoteRepository extends JpaRepository<SupplierCreditNote, UUID> {
     List<SupplierCreditNote> findTop200ByOrderByCreatedAtDesc();
+    List<SupplierCreditNote> findAllBySupplierInvoice_IdOrderByCreditDateDesc(UUID invoiceId);
     Optional<SupplierCreditNote> findBySupplier_IdAndCreditNoteNumberIgnoreCase(UUID supplierId, String number);
 
     @Query("""
