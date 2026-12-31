@@ -11,6 +11,8 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -77,7 +79,11 @@ public class GeneralLedgerService {
 
     @Transactional(readOnly = true)
     public List<JournalView> journals() {
-        return journals.findTop200ByOrderByEntryDateDescCreatedAtDesc().stream().map(this::journalView).toList();
+        List<LedgerJournal> recent = journals.findTop200ByOrderByEntryDateDescCreatedAtDesc();
+        if (recent.isEmpty()) return List.of();
+        Set<UUID> ids = recent.stream().map(LedgerJournal::getId).collect(java.util.stream.Collectors.toSet());
+        Set<UUID> reversed = new HashSet<>(journals.findReversedOriginalIds(ids));
+        return recent.stream().map(journal -> journalView(journal, reversed.contains(journal.getId()))).toList();
     }
 
     @Transactional
@@ -97,7 +103,7 @@ public class GeneralLedgerService {
             fingerprint, null, actor);
         journal.addLines(resolved.stream().map(line ->
             new LedgerJournalLine(line.account, line.description, line.debit, line.credit)).toList());
-        return journalView(journals.saveAndFlush(journal));
+        return journalView(journals.saveAndFlush(journal), false);
     }
 
     @Transactional
@@ -121,7 +127,7 @@ public class GeneralLedgerService {
             new LedgerJournalLine(line.getAccount(), "Reversal: " + safe(line.getDescription()),
                 line.getCreditAmount(), line.getDebitAmount())).toList();
         reversal.addLines(reversedLines);
-        return journalView(journals.saveAndFlush(reversal));
+        return journalView(journals.saveAndFlush(reversal), false);
     }
 
     @Transactional(readOnly = true)
@@ -225,7 +231,7 @@ public class GeneralLedgerService {
         }
     }
 
-    private JournalView journalView(LedgerJournal journal) {
+    private JournalView journalView(LedgerJournal journal, boolean reversed) {
         List<JournalLineView> lines = journal.getLines().stream().map(line ->
             new JournalLineView(line.getId(), line.getLineNumber(), line.getAccount().getId(),
                 line.getAccountCodeSnapshot(), line.getAccountNameSnapshot(), line.getDescription(),
@@ -234,7 +240,7 @@ public class GeneralLedgerService {
         BigDecimal credit = lines.stream().map(JournalLineView::creditAmount).reduce(ZERO, BigDecimal::add);
         return new JournalView(journal.getId(), journal.getEntryDate(), journal.getCurrency(),
             journal.getDescription(), journal.getReason(), journal.getReference(), journal.getCreatedAt(),
-            journal.getPostedAt(), journal.getCreatedBy(),
+            journal.getPostedAt(), journal.getCreatedBy(), reversed,
             journal.getReversalOf() == null ? null : journal.getReversalOf().getId(),
             debit, credit, lines);
     }
@@ -292,7 +298,7 @@ public class GeneralLedgerService {
     public record JournalLineView(UUID id, int lineNumber, UUID accountId, String accountCode, String accountName,
         String description, BigDecimal debitAmount, BigDecimal creditAmount) {}
     public record JournalView(UUID id, LocalDate entryDate, String currency, String description, String reason,
-        String reference, Instant createdAt, Instant postedAt, String createdBy, UUID reversalOfId,
+        String reference, Instant createdAt, Instant postedAt, String createdBy, boolean reversed, UUID reversalOfId,
         BigDecimal totalDebits, BigDecimal totalCredits, List<JournalLineView> lines) {}
     public record TrialBalance(LocalDate asOfDate, int journalCount, List<CurrencyTrialBalance> currencies,
         String reportingNotes, String completenessWarning) {}
