@@ -376,7 +376,7 @@ This update supersedes earlier entries in this document that describe discount/r
 
 
 
-## Accounting — Stage C1 sales, tenders and refunds (in progress, 2026-12-31)
+## Accounting — Stage C1 sales, tenders and refunds backend merged (2026-12-31)
 
 - [x] Add source-posting records with unique source identity, immutable payload fingerprints and append-only attempt history.
 - [x] Post completed paid orders to mapped tender clearing accounts and sales revenue; post unpaid completions to receivables.
@@ -384,8 +384,8 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Block unassessed-tax orders and missing/inactive/currency-incompatible mappings without blocking the operational order/refund workflow.
 - [x] Add Manager source-posting status, attempt history and safe retry endpoints.
 - [x] Post each refund as its own balanced journal only after its original sale journal is posted.
-- [ ] Pass backend CI on the exact PR head; fix all failures before merge.
-- [ ] Add Manager UI for source posting exceptions, attempt history and retries.
+- [x] Backend PR #94 merged to main as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed on `b39ed063a2f4e14b43512def1a44507fda985a21` (run 53009358285). Post-merge CI is pending.
+- [ ] Merge Manager UI for source posting exceptions, attempt history and retries.
 - [ ] Local Windows SQLite testing remains deferred.
 - [ ] Inventory asset/COGS, Purchasing, supplier payments, expenses and cash closeouts remain separate Stage C integrations.
 
