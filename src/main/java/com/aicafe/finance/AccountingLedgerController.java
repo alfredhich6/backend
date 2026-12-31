@@ -1,0 +1,33 @@
+package com.aicafe.finance;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+
+@RestController
+@RequestMapping("/api/v1/staff/finance/accounting")
+public class AccountingLedgerController {
+    private final AccountingLedgerService service;
+    public AccountingLedgerController(AccountingLedgerService service){this.service=service;}
+    @GetMapping("/accounts") public List<LedgerAccount> accounts(){return service.accounts();}
+    @PostMapping("/accounts") @ResponseStatus(HttpStatus.CREATED)
+    public LedgerAccount createAccount(@Valid @RequestBody AccountRequest r,Authentication a){return service.createAccount(r.code(),r.name(),r.type(),r.currency(),a.getName());}
+    @PostMapping("/accounts/{id}/deactivate")
+    public LedgerAccount deactivate(@PathVariable UUID id,Authentication a){return service.deactivateAccount(id,a.getName());}
+    @GetMapping("/journals")
+    public List<AccountingLedgerService.JournalView> journals(@RequestParam LocalDate fromDate,@RequestParam LocalDate toDate){return service.journals(fromDate,toDate);}
+    @PostMapping("/journals") @ResponseStatus(HttpStatus.CREATED)
+    public AccountingLedgerService.JournalView create(@Valid @RequestBody AccountingLedgerService.DraftRequest r,Authentication a){return service.createDraft(r,a.getName());}
+    @PostMapping("/journals/{id}/post")
+    public AccountingLedgerService.JournalView post(@PathVariable UUID id,Authentication a){return service.post(id,a.getName());}
+    @PostMapping("/journals/{id}/reverse")
+    public AccountingLedgerService.JournalView reverse(@PathVariable UUID id,@Valid @RequestBody ReversalRequest r,Authentication a){return service.reverse(id,r.requestId(),r.effectiveDate(),r.reason(),a.getName());}
+    public record AccountRequest(@NotBlank @Pattern(regexp="[A-Za-z0-9._-]{2,32}") String code,@NotBlank @Size(max=120) String name,
+        @NotBlank @Pattern(regexp="ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE") String type,@Pattern(regexp="[A-Za-z]{3}") String currency){}
+    public record ReversalRequest(@NotNull UUID requestId,@NotNull LocalDate effectiveDate,@NotBlank @Size(max=500) String reason){}
+}
