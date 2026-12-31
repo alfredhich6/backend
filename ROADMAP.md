@@ -234,34 +234,31 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Verify Inventory posting exception recovery with an integration test and confirm retry safety after failure.
 - [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
 
-## Finance milestone: Discounts and refunds (next development)
+## Finance milestone: Discounts and refunds — implementation complete (2026-12-31)
 - [x] Keep navigation unchanged: discount APIs are attached to existing Orders endpoints; Finance reporting remains in the existing Finance workspace.
-- [x] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation against the applicable line/order amount.
-- [x] Require active Manager authorization for applying discounts; record actor, timestamp, reason, input, applied amount and before/after amounts. Discount amendment/reversal endpoints remain a follow-on.
-- [x] Preserve the original pre-discount subtotal and expose discount totals separately from the payable order total.
-- [x] Apply discounts before completion only; completed sales and recorded tenders are immutable through the discount API.
-- [x] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
-- [x] Prevent cumulative refunds from exceeding the amount actually collected; refund rows are append-only and cannot be deleted through the API.
-- [x] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
-- [x] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies explicit. Tax/tip treatment remains a later Finance milestone.
-- [x] Add SQLite V30 and PostgreSQL V36 migrations, Manager authorization and integration tests; exact-head CI and merge are pending.
+- [x] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation.
+- [x] Require active Manager authorization; record actor, timestamp, reason, input, applied amount and before/after amounts.
+- [x] Preserve original subtotal and expose discounts separately from payable total; apply discounts before completion only.
+- [x] Add append-only full/partial refund records for completed paid orders; cumulative refunds cannot exceed amount collected.
+- [x] Do not automatically restore inventory or reverse ingredient COGS on refund; physical returns require a separate auditable Inventory movement.
+- [x] Separate gross subtotal, discounts, net sales, collected tenders and refunds in Finance reporting.
+- [x] Add request idempotency and payload fingerprints for safe retries; changed-payload key reuse is rejected.
+- [x] Add auditable pre-completion discount reversals as compensating rows; preserve originals and permit at most one reversal per original discount.
 - [x] Keep discounts/refunds independent of optional Inventory and Purchasing services.
+- [x] Backend PRs #82, #83 and #84 merged; post-merge CI passed. Local Windows SQLite/browser verification remains outstanding.
 
+## Finance discount/refund retry safety — implementation complete
+- Discount and refund requests carry a caller-generated UUID and a SHA-256 fingerprint of normalized operation details.
+- Exact retries return the existing order state without duplicating ledger rows. Reusing a key for another order or changed details returns HTTP 409.
+- Existing rows are backfilled with record IDs; PostgreSQL V37 and SQLite V31 add idempotency columns and unique indexes.
+- Frontend retains the request UUID after a failed submission and clears it only after success or payload changes.
+- Integration tests cover repeated requests and same-key payload conflicts. Backend PR #83 and frontend PR #109 merged; CI passed. Local SQLite/browser verification remains outstanding.
 
-## Finance discount/refund retry safety — implementation in review
-- Discount and refund requests now carry a caller-generated UUID. The backend persists each UUID with a SHA-256 fingerprint of the normalized operation details and enforces a unique database constraint.
-- An exact retry returns the existing order state without creating another ledger row. Reusing the key for another order or changed details returns HTTP 409. Exact discount retries are recognized even if the order has since advanced to completion.
-- Existing rows are backfilled with their own record IDs. PostgreSQL V37 and SQLite V31 migrations add the idempotency columns and unique indexes.
-- Frontend retains the request UUID after a failed submission and clears it only after success or when the form payload changes.
-- Integration tests cover repeated discount/refund requests and same-key payload conflicts. CI and review are pending; local SQLite/browser verification has not been performed.
-
-
-## Auditable discount reversals — in progress
+## Auditable discount reversals — implementation complete
 - Managers can reverse an original order/item discount before completion. Reversals are compensating audit rows; original discounts are never edited or deleted.
 - Each original discount can be reversed at most once. Reversal requests have their own idempotency key and payload fingerprint; identical retries return the existing order state, while changed-payload reuse is rejected.
 - Reversal history records the original discount reference, actor, timestamp, reason, and before/after amounts. PostgreSQL V38 and SQLite V32 add the reversal link and unique constraint.
-- Backend tests and frontend controls are in progress. Do not merge until both checks pass.
-
+- Backend PR #84 and frontend PR #110 merged; exact-head and post-merge CI passed. Local SQLite/browser verification remains outstanding.
 
 ## Finance milestone update — Discounts and Refunds complete (2026-12-31)
 
