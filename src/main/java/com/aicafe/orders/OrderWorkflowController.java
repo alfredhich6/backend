@@ -6,6 +6,10 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import com.aicafe.tables.CafeTable;
 import com.aicafe.tables.CafeTableRepository;
 import com.aicafe.tables.CafeTableStatus;
@@ -109,6 +113,14 @@ public class OrderWorkflowController {
         }
         String reason = request.reason().trim();
         if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A discount reason is required");
+        String fingerprint = fingerprint("DISCOUNT", publicId.toString(), request.method(),
+            request.value().stripTrailingZeros().toPlainString(), request.itemId() == null ? "" : request.itemId().toString(), reason);
+        var priorAdjustment = adjustments.findByRequestId(request.requestId()).orElse(null);
+        if (priorAdjustment != null) {
+            if (!priorAdjustment.getOrderPublicId().equals(publicId) || !priorAdjustment.getRequestFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID was already used with different discount details");
+            return response(order);
+        }
         BigDecimal eligible;
         CafeOrderItem item = null;
         if (request.itemId() != null) {
@@ -135,7 +147,7 @@ public class OrderWorkflowController {
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
-        adjustments.save(new OrderAdjustment(order, item, request.method(), request.value(), applied,
+        adjustments.save(new OrderAdjustment(order, item, request.requestId(), fingerprint, request.method(), request.value(), applied,
             beforeAmount, beforeAmount.subtract(applied).setScale(2, java.math.RoundingMode.HALF_UP), reason, authentication.getName()));
         return response(order);
     }
@@ -152,13 +164,38 @@ public class OrderWorkflowController {
         }
         String reason = request.reason().trim();
         if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A refund reason is required");
+        String fingerprint = fingerprint("REFUND", publicId.toString(),
+            request.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), request.method(), reason);
+        var priorRefund = refunds.findByRequestId(request.requestId()).orElse(null);
+        if (priorRefund != null) {
+            if (!priorRefund.getOrderPublicId().equals(publicId) || !priorRefund.getRequestFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID was already used with different refund details");
+            return response(order);
+        }
         BigDecimal alreadyRefunded = refunds.totalRefunded(order.getId());
         BigDecimal remaining = order.getPaidAmount().subtract(alreadyRefunded == null ? BigDecimal.ZERO : alreadyRefunded);
         BigDecimal amount = request.amount().setScale(2, java.math.RoundingMode.HALF_UP);
         if (amount.signum() <= 0 || amount.compareTo(remaining) > 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund cannot exceed the amount actually collected and not previously refunded");
-        refunds.save(new OrderRefund(order, amount, request.method(), reason, authentication.getName()));
+        refunds.save(new OrderRefund(order, request.requestId(), fingerprint, amount, request.method(), reason, authentication.getName()));
         return response(order);
+    }
+
+    private String fingerprint(String... parts) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            for (String part : parts) {
+                byte[] bytes = part.getBytes(StandardCharsets.UTF_8);
+                digest.update((byte) (bytes.length >>> 24));
+                digest.update((byte) (bytes.length >>> 16));
+                digest.update((byte) (bytes.length >>> 8));
+                digest.update((byte) bytes.length);
+                digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is unavailable", exception);
+        }
     }
 
     private void requireManager(Authentication authentication) {
@@ -247,10 +284,10 @@ public class OrderWorkflowController {
                                       @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
                                       BigDecimal amount) {}
     public record AssignTableRequest(UUID tableId) {}
-    public record DiscountRequest(@NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
+    public record DiscountRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
             @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal value,
             UUID itemId, @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
-    public record RefundRequest(@NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal amount,
+    public record RefundRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal amount,
             @NotNull @jakarta.validation.constraints.Pattern(regexp = "CASH|CARD|OTHER") String method,
             @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
     public record OrderItemResponse(UUID id, UUID menuItemId, String name, int quantity, BigDecimal unitPrice, BigDecimal discountTotal) {}
