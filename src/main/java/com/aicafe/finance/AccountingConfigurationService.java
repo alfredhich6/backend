@@ -37,7 +37,13 @@ public class AccountingConfigurationService {
         Map.entry("SUPPLIER_CASH","ASSET"),
         Map.entry("EXPENSE_PAYABLE","LIABILITY"),
         Map.entry("OPERATING_EXPENSES","EXPENSE"),
-        Map.entry("OPENING_BALANCE_EQUITY","EQUITY")
+        Map.entry("OPENING_BALANCE_EQUITY","EQUITY"),
+        Map.entry("GOODS_RECEIVED_NOT_INVOICED","LIABILITY"),
+        Map.entry("INVENTORY_WASTE_EXPENSE","EXPENSE"),
+        Map.entry("INVENTORY_ADJUSTMENT_EXPENSE","EXPENSE"),
+        Map.entry("INVENTORY_ADJUSTMENT_GAIN","REVENUE"),
+        Map.entry("INVENTORY_REVALUATION_GAIN","REVENUE"),
+        Map.entry("INVENTORY_REVALUATION_LOSS","EXPENSE")
     );
     private static final Map<String,String> MAPPING_DESCRIPTIONS=Map.ofEntries(
         Map.entry("SALES_REVENUE","Revenue recognized from completed orders."),
@@ -55,7 +61,13 @@ public class AccountingConfigurationService {
         Map.entry("SUPPLIER_CASH","Cash or bank account used for supplier payments."),
         Map.entry("EXPENSE_PAYABLE","Outstanding expense bill liabilities."),
         Map.entry("OPERATING_EXPENSES","Operating expense bills, excluding ingredient COGS."),
-        Map.entry("OPENING_BALANCE_EQUITY","Equity offset for opening balance entries.")
+        Map.entry("OPENING_BALANCE_EQUITY","Equity offset for opening balance entries."),
+        Map.entry("GOODS_RECEIVED_NOT_INVOICED","Liability clearing account for valued inventory receipts before supplier invoice posting."),
+        Map.entry("INVENTORY_WASTE_EXPENSE","Expense account for valued stock waste movements."),
+        Map.entry("INVENTORY_ADJUSTMENT_EXPENSE","Expense account for valued inventory count reductions."),
+        Map.entry("INVENTORY_ADJUSTMENT_GAIN","Revenue account for explicitly valued inventory count gains."),
+        Map.entry("INVENTORY_REVALUATION_GAIN","Gain account for evidence-backed inventory revaluation increases."),
+        Map.entry("INVENTORY_REVALUATION_LOSS","Expense account for evidence-backed inventory revaluation decreases.")
     );
 
     private final LedgerAccountRepository accounts;
