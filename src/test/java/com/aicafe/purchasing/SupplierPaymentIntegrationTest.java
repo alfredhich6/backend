@@ -68,7 +68,7 @@ class SupplierPaymentIntegrationTest {
                 .with(user(manager()).roles("MANAGER")).with(csrf()))
             .andExpect(status().isOk());
         String receipt = "{\"requestKey\":\"payment-receipt-" + suffix + "\",\"receivedAt\":\""
-            + Instant.parse("2026-12-02T10:00:00Z") + "\",\"lines\":[{\"purchaseOrderLineId\":\""
+            + Instant.parse("2026-10-02T10:00:00Z") + "\",\"lines\":[{\"purchaseOrderLineId\":\""
             + orderLineId + "\",\"quantity\":5}]}";
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
