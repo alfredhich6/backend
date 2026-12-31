@@ -32,7 +32,6 @@ public class AccountingLedgerService {
     @Transactional
     public LedgerAccount deactivateAccount(UUID id,String actor){
         LedgerAccount account=accounts.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found"));
-        if(journals.existsByStatusAndLinesAccountId("POSTED",id)) throw new ResponseStatusException(HttpStatus.CONFLICT,"An account with posted journal activity cannot be deactivated");
         account.deactivate(actor);return accounts.saveAndFlush(account);
     }
     @Transactional(readOnly=true)
@@ -43,6 +42,7 @@ public class AccountingLedgerService {
     @Transactional
     public JournalView createDraft(DraftRequest request,String actor){
         if(request==null||request.requestId()==null||request.effectiveDate()==null||request.description()==null||request.description().isBlank()||request.sourceType()==null||request.sourceType().isBlank()||request.currency()==null)throw bad("Journal date, currency, description, source type and request ID are required");
+        if(request.description().length()>500||request.sourceType().length()>32||(request.sourceReference()!=null&&request.sourceReference().length()>120))throw bad("Journal description or source reference is too long");
         String currency=request.currency().trim().toUpperCase();
         if(!currency.matches("[A-Z]{3}"))throw bad("Currency must be a three-letter ISO code");
         if(request.lines()==null||request.lines().size()<2||request.lines().size()>100)throw bad("A journal requires between 2 and 100 lines");
