@@ -45,6 +45,7 @@ public class PurchasingService {
   return view(orders.saveAndFlush(o));
  }
  @Transactional public PurchaseOrderView cancel(UUID id,String reason){
+  if(orders.acquireReceivingWriteLock(id)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Purchase order not found");
   PurchaseOrder o=requireOrder(id);
   if("ORDERED".equals(o.getStatus()) && o.getLines().stream().anyMatch(line->receiptLines.receivedForOrderLine(line.getId()).signum()>0))
    throw new ResponseStatusException(HttpStatus.CONFLICT,"A purchase order with recorded deliveries cannot be cancelled; handle returns or credits separately");
