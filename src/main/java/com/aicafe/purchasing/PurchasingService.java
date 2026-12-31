@@ -50,7 +50,8 @@ public class PurchasingService {
  }
  @Transactional
  public ReceiptView receive(UUID orderId, PurchasingController.ReceiveRequest request, String actor) {
-  PurchaseOrder order=orders.findByIdForUpdate(orderId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Purchase order not found"));
+  if(orders.acquireReceivingWriteLock(orderId)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Purchase order not found");
+  PurchaseOrder order=requireOrder(orderId);
   String hash=receiptHash(orderId,request);
   var prior=receipts.findByRequestKey(request.requestKey());
   if(prior.isPresent()) {
