@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -80,6 +81,16 @@ public class AccountingConfigurationService {
     @Transactional(readOnly=true)
     public List<MappingView> mappingHistory() {
         return mappings.findAllByOrderByMappingKeyAscEffectiveFromDesc().stream().map(this::mappingView).toList();
+    }
+
+    @Transactional(readOnly=true)
+    public List<MappingView> currentMappings(LocalDate asOf) {
+        LocalDate date=asOf==null?LocalDate.now(ZoneOffset.UTC):asOf;
+        Map<String,MappingView> current=new LinkedHashMap<>();
+        for(MappingView version:mappingHistory()) {
+            if(!version.effectiveFrom().isAfter(date))current.putIfAbsent(version.mappingKey(),version);
+        }
+        return List.copyOf(current.values());
     }
 
     @Transactional
