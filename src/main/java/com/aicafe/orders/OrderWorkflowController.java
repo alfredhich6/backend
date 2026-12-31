@@ -250,7 +250,7 @@ public class OrderWorkflowController {
                 refund.getReason(), refund.getReference(), refund.getRecordedAt(), refund.getRecordedBy()))
             .toList();
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
+            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(), order.getCompletedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
             order.getPaidAmount(), order.getPaidAt(), order.getSubtotal(), order.getDiscountAmount(),
             order.getDiscountType(), order.getDiscountValue(), order.getDiscountReason(),
@@ -283,7 +283,7 @@ public class OrderWorkflowController {
     public record AssignTableRequest(UUID tableId) {}
     public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
+                                BigDecimal total, Instant createdAt, Instant updatedAt, Instant completedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
                                 Instant paidAt, BigDecimal subtotal, BigDecimal discountAmount,
                                 String discountType, BigDecimal discountValue, String discountReason,
