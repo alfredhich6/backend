@@ -123,6 +123,15 @@ class SupplierInvoiceIntegrationTest {
             .andExpect(jsonPath("$.status").value("PENDING_RECEIPT"))
             .andExpect(jsonPath("$.lines[0].matchStatus").value("PENDING_RECEIPT"))
             .andExpect(jsonPath("$.lines[0].matchNote").value(org.hamcrest.Matchers.containsString("received so far")));
+
+        receive(orderId, lineId, "2", "invoice-receipt-pending-02");
+        mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoiceId)
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("MATCHED"))
+            .andExpect(jsonPath("$.lines[0].matchStatus").value("MATCHED"))
+            .andExpect(jsonPath("$.lines[0].currentlyReceivedQuantity").value(6.0))
+            .andExpect(jsonPath("$.lines[0].receivedQuantityAtRecord").value(4.0));
     }
 
     @Test
