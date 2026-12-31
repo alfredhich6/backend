@@ -149,7 +149,9 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.grossSubtotal").value(4.50))
             .andExpect(jsonPath("$.discountTotal").value(0.45))
-            .andExpect(jsonPath("$.netSales").value(4.05))
+            .andExpect(jsonPath("$.netSales").value(org.hamcrest.Matchers.nullValue()))
+           .andExpect(jsonPath("$.taxAssessmentStatus").value("NOT_CONFIGURED"))
+           .andExpect(jsonPath("$.taxNotAssessedOrderCount").value(1))
             .andExpect(jsonPath("$.refundTotal").value(1.00))
             .andExpect(jsonPath("$.refunds.length()").value(1));
     }
