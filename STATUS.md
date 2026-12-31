@@ -480,3 +480,12 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Add supplier-level delivery reliability, on-time rate, average lead time, invoice match/discrepancy counts and spend summaries by currency.
 - Keep supplier metrics scoped to the selected date range; no currency conversion or combined cross-currency totals.
 - Backend CI and merge are pending; local Windows SQLite verification remains required.
+
+
+## Purchasing-to-Inventory actual receipt-cost correction — in review (2026-12-31)
+- The earlier implementation used the Purchase Order's planned unit price as Inventory cost. This is superseded: a planned price is not proof of the amount actually charged by the supplier.
+- Delivery receipt lines now accept and persist an optional actual supplier unit price in the Purchase Order currency. If it is absent, physical stock is still posted once, while valuation remains unvalued.
+- A Manager can supply the missing actual unit price during safe retry. Foreign-currency valuation still additionally requires a documented exchange rate, date and source. Retries reuse the deterministic stock movement operation and never add the physical quantity twice.
+- A previously recorded actual receipt unit price cannot be silently changed during retry; corrections to an already recorded cost must use a separate valuation-adjustment workflow.
+- Added PostgreSQL V35 and SQLite V29 migrations, API/UI support, and integration coverage for actual cost differing from the PO price and for valuation-only retry after missing cost.
+- Inventory posting failure recovery under an unavailable Inventory service and local Windows SQLite verification remain explicit completion gates. CI is pending; do not merge until exact-head checks pass.
