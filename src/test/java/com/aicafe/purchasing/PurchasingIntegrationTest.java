@@ -49,7 +49,7 @@ class PurchasingIntegrationTest {
  @Test void cancellationRequiresReasonAndIsAudited()throws Exception{
   String sid=supplierId();MvcResult created=mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request(sid))).andExpect(status().isCreated()).andReturn();
   String id=mapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
-  mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/cancel").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("""{"reason":"Duplicate draft"}"""))
+  mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/cancel").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Duplicate draft\"}"))
    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED")).andExpect(jsonPath("$.cancellationReason").value("Duplicate draft"));
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/submit").with(user("purchasing-owner").roles("MANAGER")).with(csrf())).andExpect(status().isConflict());
  }
@@ -57,6 +57,6 @@ class PurchasingIntegrationTest {
   String sid=supplierId();jdbc.update("UPDATE suppliers SET active=0 WHERE id=?",java.util.UUID.fromString(sid));
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request(sid))).andExpect(status().isBadRequest());
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-   .content("""{"supplierId":"%s","orderDate":"2026-12-31","expectedDeliveryDate":"2026-12-01","currency":"EUR","lines":[{"description":"Milk","quantity":2,"unit":"L","unitPrice":1.20}]}""".formatted(sid))).andExpect(status().isBadRequest());
+   .content("{\"supplierId\":\"%s\",\"orderDate\":\"2026-12-31\",\"expectedDeliveryDate\":\"2026-12-01\",\"currency\":\"EUR\",\"lines\":[{\"description\":\"Milk\",\"quantity\":2,\"unit\":\"L\",\"unitPrice\":1.20}]}".formatted(sid))).andExpect(status().isBadRequest());
  }
 }
