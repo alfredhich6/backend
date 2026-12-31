@@ -173,7 +173,7 @@ public class SupplierInvoiceService {
             }
             BigDecimal creditedQuantity = creditNoteLines.recordedCreditedQuantity(orderLine.getId());
             BigDecimal creditedAmount = creditNoteLines.recordedCreditedAmount(orderLine.getId());
-            BigDecimal remainingCreditableQuantity = orderLine.getQuantity().min(line.getQuantity()).subtract(creditedQuantity).max(BigDecimal.ZERO);
+            BigDecimal remainingCreditableQuantity = line.getQuantity().subtract(creditedQuantity).max(BigDecimal.ZERO);
             BigDecimal remainingCreditableAmount = line.getLineTotal().subtract(creditedAmount).max(BigDecimal.ZERO);
             return new InvoiceLineView(line.getId(), orderLine.getId(), line.getLineNumber(),
                 line.getDescription(), line.getQuantity(), line.getUnit(), line.getUnitPrice(), line.getLineTotal(),
