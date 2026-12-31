@@ -246,3 +246,11 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies explicit. Tax/tip treatment remains a later Finance milestone.
 - [x] Add SQLite V30 and PostgreSQL V36 migrations, Manager authorization and integration tests; exact-head CI and merge are pending.
 - [x] Keep discounts/refunds independent of optional Inventory and Purchasing services.
+
+
+## Finance discount/refund retry safety — implementation in review
+- Discount and refund requests now carry a caller-generated UUID. The backend persists each UUID with a SHA-256 fingerprint of the normalized operation details and enforces a unique database constraint.
+- An exact retry returns the existing order state without creating another ledger row. Reusing the key for another order or changed details returns HTTP 409. Exact discount retries are recognized even if the order has since advanced to completion.
+- Existing rows are backfilled with their own record IDs. PostgreSQL V37 and SQLite V31 migrations add the idempotency columns and unique indexes.
+- Frontend retains the request UUID after a failed submission and clears it only after success or when the form payload changes.
+- Integration tests cover repeated discount/refund requests and same-key payload conflicts. CI and review are pending; local SQLite/browser verification has not been performed.
