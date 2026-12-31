@@ -189,7 +189,7 @@ public class GeneralLedgerService {
     private JournalView existingResult(LedgerJournal existing, String fingerprint) {
         if (!existing.getPayloadFingerprint().equals(fingerprint))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This request key was already used with different journal details");
-        return journalView(existing);
+        return journalView(existing, journals.findByReversalOf_Id(existing.getId()).isPresent());
     }
 
     private String fingerprint(JournalRequest request) {
