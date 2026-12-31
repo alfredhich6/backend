@@ -4,6 +4,8 @@ public final class DatabaseTestData {
  private DatabaseTestData(){}
  public static void clear(JdbcTemplate jdbc){
   jdbc.execute("DELETE FROM journal_lines");
+  jdbc.execute("UPDATE journal_entries SET reversed_by_id=NULL WHERE reversed_by_id IS NOT NULL");
+  jdbc.execute("DELETE FROM journal_entries WHERE reversal_of_id IS NOT NULL");
   jdbc.execute("DELETE FROM journal_entries");
   jdbc.execute("DELETE FROM ledger_accounts");
   jdbc.execute("DELETE FROM supplier_payment_allocations");
