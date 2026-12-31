@@ -607,3 +607,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - Request IDs and payload fingerprints protect journal creation/reversal retries from duplicate posting.
 - Local Windows SQLite/browser verification remains deferred. No automatic source posting or financial statements are implemented yet.
 - Next: frontend ledger workspace, then opening balances and account mappings (Stage B); source posting, period controls and statements remain later stages.
+
+
+## Accounting — Stage B backend implementation in progress (2026-12-31)
+
+- Added SQLite V36 and PostgreSQL V42 migrations for append-only account mapping versions and opening balance batches.
+- Opening balances are explicit, evidence-backed and posted as one balanced journal per currency. The optional offset must be an active Equity account; repeated batches and changed-payload retries are rejected.
+- Source mappings are append-only, effective-dated, reasoned and Manager-audited. Mapping key/account type compatibility is enforced; current mapped accounts cannot be deactivated.
+- Mapping history and effective-date lookup endpoints are included. No automatic source posting is enabled by mappings alone.
+- Backend CI and matching frontend controls are pending. Local SQLite/browser testing remains deferred.
+
