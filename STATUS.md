@@ -609,11 +609,11 @@ This update supersedes earlier entries in this document that describe discount/r
 - Next: frontend ledger workspace, then opening balances and account mappings (Stage B); source posting, period controls and statements remain later stages.
 
 
-## Accounting — Stage B backend implementation in progress (2026-12-31)
+## Accounting — Stage B backend and frontend controls merged (2026-12-31)
 
 - Added SQLite V36 and PostgreSQL V42 migrations for append-only account mapping versions and opening balance batches.
 - Opening balances are explicit, evidence-backed and posted as one balanced journal per currency. The optional offset must be an active Equity account; repeated batches and changed-payload retries are rejected.
 - Source mappings are append-only, effective-dated, reasoned and Manager-audited. Mapping key/account type compatibility is enforced; current mapped accounts cannot be deactivated.
 - Mapping history and effective-date lookup endpoints are included. No automatic source posting is enabled by mappings alone.
-- Backend CI and matching frontend controls are pending. Local SQLite/browser testing remains deferred.
+- Backend PR #93 and frontend PR #119 are merged. Exact-head CI passed in both repositories; backend post-merge CI passed (run 53007754522), and frontend post-merge workflow is pending. Local SQLite/browser testing remains deferred.
 
