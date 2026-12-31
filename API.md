@@ -136,3 +136,15 @@ A closed record is immutable in this increment; no reopen or adjustment API exis
 - New order lines store category ID and category name snapshots, so later menu category renames/reassignments do not rewrite historical category reporting. Existing order lines have no category snapshot and are grouped under `Unattributed (legacy orders)`; item and channel analytics remain available for those orders.
 - The endpoint uses the same inclusive local-date range and IANA time-zone boundaries as Finance overview, with a 366-day maximum and 5,000 completed-order maximum. It rejects oversized reports rather than returning partial results.
 - Discounts, refunds, tax, tips, item cost, COGS, margin and profit are not included because the application does not yet record those source events.
+
+
+## Purchasing — purchase orders (Manager-only)
+All endpoints require an active Manager session. State-changing requests require CSRF.
+- GET /staff/purchasing/orders — latest 200 purchase orders.
+- GET /staff/purchasing/orders/{id} — purchase order details and line snapshots.
+- POST /staff/purchasing/orders — create a DRAFT using an active supplier, order date, optional expected delivery date, ISO currency, notes, and 1–100 free-description lines.
+- PUT /staff/purchasing/orders/{id} — replace header and lines while status is DRAFT only.
+- POST /staff/purchasing/orders/{id}/submit — submit a non-empty DRAFT, changing status to ORDERED.
+- POST /staff/purchasing/orders/{id}/cancel — cancel a DRAFT or ORDERED order; a reason is required and retained.
+- Each line records description, quantity, unit, unit price, and line total. Line total is quantity × unit price rounded HALF_UP to two decimals; order total is the sum of stored line totals.
+- Purchase order lines do not require Inventory ingredients or purchase packs. Tax is not guessed. Delivery receiving, partial receipts, inventory movements, invoice matching and AP aging are separate follow-on increments.

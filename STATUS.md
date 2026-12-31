@@ -416,3 +416,13 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Transfers, waste, physical counts/adjustments, moving weighted-average valuation, evidence-backed count-gain valuation, recipe/location cost estimates, order-level COGS, and Finance COGS reporting are already implemented.
 - Keep contribution/profit reporting out of Inventory sign-off until sales currency and discounts/refunds/tax/tips semantics are implemented consistently.
 - Local test sequence: shortage estimate; location transfer; waste; stock count/adjustment; unpriced manual receipt and evidence-backed valuation; end-to-end Inventory-only workflow. After optional Purchasing is built, test both integrated Inventory+Purchasing and Purchasing independently.
+
+
+## Purchasing — first backend increment in progress
+- Branch: feature/purchasing-purchase-orders.
+- Reuses the existing Finance supplier directory; no duplicate supplier entity or supplier records.
+- Adds Manager-only purchase order draft creation, retrieval/listing, draft editing, submission and reasoned cancellation.
+- Purchase order lines are free-description snapshots (description, quantity, unit, unit price and line total), so Purchasing can operate without Inventory.
+- Adds forward-only PostgreSQL V28 and SQLite V22 migrations and integration tests for permissions, totals, draft lifecycle, immutability after submission, inactive suppliers and date validation.
+- Delivery receiving, partial receiving, supplier invoice matching and Inventory stock-ledger integration are deliberately deferred to subsequent increments.
+- CI and review are pending; do not merge until required checks pass.
