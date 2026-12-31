@@ -491,28 +491,23 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Inventory posting failure recovery under an unavailable Inventory service and local Windows SQLite verification remain explicit completion gates. CI is pending; do not merge until exact-head checks pass.
 
 
-## Finance — Discounts and refunds (in progress)
-- Added order-level and item-level fixed/percentage discounts, available only before completion and protected by active Manager authorization.
-- Order subtotal, cumulative discount total and payable total are stored separately. Each applied discount records its reason, actor, timestamp, input, applied amount and before/after eligible amounts.
-- Added append-only full/partial refund records for completed paid orders. Cumulative refunds cannot exceed the amount actually collected; refund recording does not automatically restore Inventory or reverse ingredient COGS.
-- Added PostgreSQL V36 and SQLite V30 migrations, staff order API response fields, Orders UI controls and initial integration tests.
-- Finance reporting now separates gross subtotal, discounts, net sales after discounts and refunds by refund-recorded date, with refund audit rows. Discount reversal/amendment workflow, exact-head CI and merge remain outstanding. No new sidebar item was added.
+## Finance — Discounts and refunds (implemented and merged)
+- Order-level and item-level fixed/percentage discounts, Manager-only, pre-completion, with reasons and full audit details.
+- Append-only partial/full refund records for completed paid orders; cumulative refunds cannot exceed the amount collected. Refunds do not automatically restore Inventory or reverse ingredient COGS.
+- Finance reporting separates gross subtotal, discounts, net sales after discounts and refunds.
+- Backend PR #82 and frontend PR #108 merged; exact-head CI passed.
 
+## Finance discount/refund retry safety (implemented and merged)
+- Caller-generated request UUIDs and persisted payload fingerprints prevent duplicate application on retries; changed-payload key reuse returns HTTP 409.
+- PostgreSQL V37 and SQLite V31 migrations; frontend preserves the key across retries of the same payload.
+- Backend PR #83 and frontend PR #109 merged; CI passed.
 
-## Finance discount/refund retry safety — implementation in review
-- Discount and refund requests now carry a caller-generated UUID. The backend persists each UUID with a SHA-256 fingerprint of the normalized operation details and enforces a unique database constraint.
-- An exact retry returns the existing order state without creating another ledger row. Reusing the key for another order or changed details returns HTTP 409. Exact discount retries are recognized even if the order has since advanced to completion.
-- Existing rows are backfilled with their own record IDs. PostgreSQL V37 and SQLite V31 migrations add the idempotency columns and unique indexes.
-- Frontend retains the request UUID after a failed submission and clears it only after success or when the form payload changes.
-- Integration tests cover repeated discount/refund requests and same-key payload conflicts. CI and review are pending; local SQLite/browser verification has not been performed.
-
-
-## Auditable discount reversals — in progress
-- Managers can reverse an original order/item discount before completion. Reversals are compensating audit rows; original discounts are never edited or deleted.
-- Each original discount can be reversed at most once. Reversal requests have their own idempotency key and payload fingerprint; identical retries return the existing order state, while changed-payload reuse is rejected.
-- Reversal history records the original discount reference, actor, timestamp, reason, and before/after amounts. PostgreSQL V38 and SQLite V32 add the reversal link and unique constraint.
-- Backend tests and frontend controls are in progress. Do not merge until both checks pass.
-
+## Auditable discount reversals (implemented and merged)
+- Manager can reverse an original order/item discount before completion using a reason. The original remains immutable; a linked compensating row records the reversal.
+- One reversal per original discount; reversal requests are idempotent and reject changed-payload reuse.
+- PostgreSQL V38 and SQLite V32 migrations.
+- Backend PR #84 and frontend PR #110 merged. Post-merge backend verify and frontend build/deploy workflows passed.
+- Local Windows SQLite and browser end-to-end testing has intentionally been deferred until the user requests the local test phase.
 
 ## Finance milestone update — Discounts and Refunds complete (2026-12-31)
 
