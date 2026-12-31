@@ -48,9 +48,9 @@ public class SalesMenuAnalyticsService {
         ZoneId zone = zone(timeZoneValue);
         Instant start = fromDate.atStartOfDay(zone).toInstant();
         Instant end = toDate.plusDays(1).atStartOfDay(zone).toInstant();
-        Page<CafeOrder> page = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
+        Page<CafeOrder> page = orders.findAllByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
             "COMPLETED", start, end,
-            PageRequest.of(0, MAX_ORDERS + 1, Sort.by(Sort.Direction.ASC, "updatedAt")));
+            PageRequest.of(0, MAX_ORDERS + 1, Sort.by(Sort.Direction.ASC, "completedAt")));
         if (page.getTotalElements() > MAX_ORDERS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "This range contains more than 5,000 completed orders. Narrow the date range to keep the report complete.");
@@ -63,12 +63,12 @@ public class SalesMenuAnalyticsService {
         Map<String, ChannelAccumulator> channels = new LinkedHashMap<>();
 
         for (CafeOrder order : page.getContent()) {
-            gross = gross.add(amount(order.getTotal()));
+            gross = gross.add(amount(order.getSubtotal()));
             String channelKey = order.getOrderType() == null ? "UNKNOWN" : order.getOrderType();
             ChannelAccumulator channel = channels.computeIfAbsent(channelKey,
                 ignored -> new ChannelAccumulator(channelKey));
             channel.orderIds.add(order.getPublicId());
-            channel.grossSales = channel.grossSales.add(amount(order.getTotal()));
+            channel.grossSales = channel.grossSales.add(amount(order.getSubtotal()));
 
             for (CafeOrderItem line : order.getItems()) {
                 int quantity = line.getQuantity();
