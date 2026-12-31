@@ -71,7 +71,7 @@ class PurchasingInventoryMappingIntegrationTest {
     }
 
     private IngredientPurchasePack pack(Supplier supplier, String packUnit) {
-        Ingredient ingredient = ingredients.saveAndFlush(new Ingredient("Coffee beans", "G", null));
+        Ingredient ingredient = ingredients.saveAndFlush(new Ingredient("Coffee beans " + supplier.getName(), "G", null));
         return packs.saveAndFlush(new IngredientPurchasePack(ingredient, supplier, "One " + packUnit + " pack",
             java.math.BigDecimal.ONE, packUnit, new java.math.BigDecimal("1000")));
     }
@@ -97,7 +97,7 @@ class PurchasingInventoryMappingIntegrationTest {
                 .content("{\"purchasePackId\":\"" + pack.getId() + "\",\"locationId\":\"" + location.getId() + "\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.lines[0].inventoryPurchasePackId").value(pack.getId().toString()))
-            .andExpect(jsonPath("$.lines[0].inventoryIngredientName").value("Coffee beans"))
+            .andExpect(jsonPath("$.lines[0].inventoryIngredientName").value("Coffee beans Mapping Roastery"))
             .andExpect(jsonPath("$.lines[0].inventoryLocationName").value("Main storage"));
     }
 
