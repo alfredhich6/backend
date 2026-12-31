@@ -1,4 +1,4 @@
-ALTER TABLE cafe_orders ADD COLUMN completed_at TIMESTAMP;
+ALTER TABLE cafe_orders ADD COLUMN completed_at TIMESTAMP WITH TIME ZONE;
 UPDATE cafe_orders SET completed_at = updated_at WHERE status = 'COMPLETED';
 ALTER TABLE cafe_orders ADD COLUMN subtotal NUMERIC(10,2) NOT NULL DEFAULT 0;
 UPDATE cafe_orders SET subtotal = total;
