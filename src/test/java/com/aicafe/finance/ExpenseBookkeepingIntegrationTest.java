@@ -160,7 +160,7 @@ class ExpenseBookkeepingIntegrationTest {
         mvc.perform(post("/api/v1/staff/finance/expenses/" + oldBillId + "/payments")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"amount\\":50.00,\\"method\\":\\"CASH\\"}"))
+                .content("{\"amount\":50.00,\"method\":\"CASH\"}"))
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/finance/expense-report")
