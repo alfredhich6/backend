@@ -284,7 +284,7 @@ class PurchasingInventoryReceiptIntegrationTest {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Recovery Supplier", "Accounts", "recovery@example.test",
             "+49 30 555 0116", null, null, null));
         testPackId = createPack(ingredientId, supplier.getId().toString());
-        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\\\|");
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
         String orderId = ids[0], lineId = ids[1];
 
         mvc.perform(patch("/api/v1/staff/inventory/ingredients/" + ingredientId + "/active")
