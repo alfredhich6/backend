@@ -23,7 +23,7 @@ public class PurchaseOrderLine {
   this.lineTotal=quantity.multiply(unitPrice).setScale(2,RoundingMode.HALF_UP);
  }
  void attach(PurchaseOrder order,int number){purchaseOrder=order;lineNumber=number;}
- public UUID getId(){return id;} public int getLineNumber(){return lineNumber;} public String getDescription(){return description;}
+ public UUID getId(){return id;} public PurchaseOrder getPurchaseOrder(){return purchaseOrder;} public int getLineNumber(){return lineNumber;} public String getDescription(){return description;}
  public BigDecimal getQuantity(){return quantity;} public String getUnit(){return unit;} public BigDecimal getUnitPrice(){return unitPrice;} public BigDecimal getLineTotal(){return lineTotal;}
  public IngredientPurchasePack getInventoryPurchasePack(){return inventoryPurchasePack;} public InventoryLocation getInventoryLocation(){return inventoryLocation;}
  public void setInventoryMapping(IngredientPurchasePack pack, InventoryLocation location){this.inventoryPurchasePack=pack;this.inventoryLocation=location;}
