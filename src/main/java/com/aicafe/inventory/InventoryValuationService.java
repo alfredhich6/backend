@@ -41,6 +41,9 @@ public class InventoryValuationService {
 
     @Transactional(readOnly = true)
     public boolean hasReceiptValuation(UUID requestId) { return events.findByRequestId(requestId).isPresent(); }
+    public BigDecimal receiptValuationBaseAmount(UUID requestId) {
+        return events.findByRequestId(requestId).map(InventoryValuationEvent::getBaseAmount).orElse(null);
+    }
 
     public SettingsView settings() {
         InventoryCostingSettings current = currentSettings();
