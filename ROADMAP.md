@@ -80,34 +80,34 @@
 
 ## Remaining inventory costing work
 - [x] Complete controlled, effective-dated base-currency revaluation (backend PR #50).
-- [ ] Add evidenced valuation adjustments for previously unvalued stock/count gains where required.
-- [ ] Only after recipe usage and stock valuation are complete, design cost allocation and COGS. Do not infer profit or margin.
+- [x] Add evidenced valuation adjustments for previously unvalued stock/count gains where required (backend PR #56).
+- [x] Implement recipe-based order stock issues and actual ingredient COGS with explicit partial coverage and estimated shortage cost where a reliable positive moving average exists (backend PRs #63, #68 and #69). Contribution margin/net profit remains deferred until revenue, discount/refund/tax/tip and currency semantics are complete.
 
 
 ## Evidence-backed count-gain valuation
 - [x] Allow a Manager to attach documented cost evidence to additional stock found during a count, valuing only the unvalued quantity difference and preserving the existing moving average (backend PR #56).
-- [ ] Add the corresponding Manager Inventory form and audit display.
+- [x] Add the corresponding Manager Inventory form and audit display (frontend PR #70; CI passed).
 
 
 ## Recipe cost estimates by stock location
 - [x] Add a Manager-only recipe cost estimate using the latest recipe version and current moving weighted average for a selected inventory location (backend PR #59).
 - [x] Show total batch and per-menu-unit cost only when all recipe lines have synchronized valued stock; otherwise show missing-cost coverage without inventing a total.
-- [ ] Keep this separate from actual sale consumption, COGS, margin and profit until order-to-stock location allocation is designed.
+- [x] Keep theoretical recipe estimates distinct from actual sale consumption; actual order-to-stock location issues and COGS are implemented using recipe source-location snapshots.
 
 
 ## Recipe ingredient source locations
 - [x] Assign an active stock location to each ingredient line in new recipe versions, preserving old unassigned recipe versions (backend PR #61).
-- [ ] Use each line's assigned location for theoretical recipe cost; retain an explicit fallback only for legacy recipes.
-- [ ] Use the immutable recipe/location snapshot as the source for a future order-completion stock issue and actual COGS ledger.
+- [x] Use each line's assigned location for theoretical recipe cost; preserve explicit legacy handling for older unassigned recipes.
+- [x] Use the immutable recipe/location snapshot as the source for order-completion stock issue and actual COGS.
 
 
 ## Actual sale consumption and COGS
 - [x] At order completion, calculate required ingredient quantities from the immutable recipe snapshot and assigned source locations.
-- [x] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
-- [x] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
-- [x] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
+- [x] Process each recipe-tracked ingredient/location independently; issue available physical stock without going negative, even when other sold items lack recipes or a stock line is short.
+- [x] Keep order completion independent from inventory readiness; use PARTIALLY_COSTED for missing recipes, shortages or unknown valuation, and reserve PENDING for recoverable processing failures.
+- [x] Persist order-level COGS for valued issued quantities and explicitly estimated shortages when a reliable pre-issue average exists; do not fabricate stock movements or asset value.
 - [x] Add Manager-only retry for recoverable pending costing after stock/valuation correction.
-- [x] Add a Manager-only actual ingredient COGS report by date/currency with coverage and order-level drill-down.
+- [x] Add a Manager-only actual ingredient COGS report by date/currency with coverage and order-level drill-down, including PARTIALLY_COSTED orders.
 - [ ] Add contribution margin only after revenue allocation, discounts/refunds/tax treatment and complete cost attribution are supported.
 
 
@@ -121,7 +121,7 @@
 - [x] Add a supplier-independent manual stock receipt API using ingredient, location, quantity and optional documented total value in the current base currency.
 - [x] Reuse the stock movement ledger and moving weighted-average valuation; do not infer a cost when the receipt value is omitted.
 - [x] Add integration tests for priced/unpriced manual receipts, weighted-average blending and idempotent retries.
-- [ ] Merge the matching frontend workflow and verify both repositories' CI.
+- [x] Merge the matching frontend workflow and verify both repositories' CI (backend PR #67; frontend PR #82; CI passed).
 - [ ] Complete local Windows SQLite testing of Inventory alone before marking Inventory complete.
 - [ ] After the optional Purchasing module is implemented, test supplier-linked receipts flowing into Inventory and test Purchasing's own workflows independently.
 
@@ -134,3 +134,20 @@
 - [x] Distinguish PARTIALLY_COSTED orders from fully POSTED, PENDING and NOT_ASSESSED in the API and Finance overview.
 - [x] Pass backend CI and frontend CI (backend PR #68, run #52764259054; frontend PR #86, run #52764174217).
 - [ ] Verify the scenarios against the local Windows SQLite database.
+
+
+## Inventory planned development — implementation complete (2026-12-31)
+
+All currently planned Inventory coding is implemented and merged. The remaining Inventory completion gate is local Windows SQLite end-to-end verification, not another planned feature branch.
+
+- [x] Supplier-independent manual receipts with optional documented total value; unknown cost remains unvalued.
+- [x] Ingredient/location stock ledger, transfers, waste, counts and controlled adjustments.
+- [x] Moving weighted-average valuation, opening valuation, receipt FX provenance, evidence-backed count-gain valuation, and controlled base-currency revaluation.
+- [x] Versioned recipes with canonical units and source stock locations; theoretical recipe cost estimates by location.
+- [x] Completed-order recipe stock issue and COGS, including partial item-level coverage and estimated cost for shortages when a reliable positive valued average exists.
+- [x] Finance COGS reporting with status/coverage, order drill-down and filtered CSV support (frontend PR #86; backend reporting already merged).
+- [x] Inventory workspace does not depend on supplier or Purchasing APIs (backend PR #67; frontend PR #82).
+- [x] Backend and frontend CI passed on the implementation PRs. Latest shortage-estimate backend PR #69 passed exact-head CI and merged.
+- [ ] Local Windows SQLite scenario and migration checks. This is intentionally a user-run verification step.
+- [ ] After optional Purchasing is delivered, verify both Purchasing-to-Inventory integration and Purchasing independently.
+- Contribution margin and net profit are explicitly outside Inventory completion: sales currency and transaction-level discounts/refunds/tax/tips are not yet sufficiently defined for a safe combined metric.
