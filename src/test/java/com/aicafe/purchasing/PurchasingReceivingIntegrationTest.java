@@ -97,4 +97,16 @@ class PurchasingReceivingIntegrationTest {
     .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0005",lineId,"2")))
     .andExpect(status().isConflict());
  }
+ @Test void cannotCancelAnOrderAfterAReceiptHasBeenRecorded() throws Exception {
+  String id=createSubmittedOrder();
+  JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+id).with(user(manager()).roles("MANAGER")))
+    .andReturn().getResponse().getContentAsString());
+  String lineId=order.get("lines").get(0).get("id").asText();
+  mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/receipts").with(user(manager()).roles("MANAGER")).with(csrf())
+    .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0006",lineId,"1")))
+    .andExpect(status().isCreated());
+  mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/cancel").with(user(manager()).roles("MANAGER")).with(csrf())
+    .contentType(MediaType.APPLICATION_JSON).content("{\\"reason\\":\\"Delivery already received\\"}"))
+    .andExpect(status().isConflict());
+ }
 }
