@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -31,12 +31,14 @@ public class PurchasingService {
  private final IngredientPurchasePackRepository purchasePacks;
  private final InventoryLocationRepository inventoryLocations;
  private final PurchasingInventoryPostingService inventoryPosting;
+ private final TransactionTemplate transactions;
  public PurchasingService(PurchaseOrderRepository orders, SupplierRepository suppliers,
    PurchaseOrderReceiptRepository receipts, PurchaseOrderReceiptLineRepository receiptLines,
    IngredientPurchasePackRepository purchasePacks, InventoryLocationRepository inventoryLocations,
-   PurchasingInventoryPostingService inventoryPosting) {
+   PurchasingInventoryPostingService inventoryPosting, PlatformTransactionManager transactionManager) {
   this.orders=orders; this.suppliers=suppliers; this.receipts=receipts; this.receiptLines=receiptLines;
   this.purchasePacks=purchasePacks; this.inventoryLocations=inventoryLocations; this.inventoryPosting=inventoryPosting;
+  this.transactions=new TransactionTemplate(transactionManager);
  }
  @Transactional(readOnly=true) public List<PurchaseOrderView> list(){return orders.findTop200ByOrderByCreatedAtDesc().stream().map(this::view).toList();}
  @Transactional(readOnly=true) public PurchaseOrderView get(UUID id){return view(requireOrder(id));}
@@ -93,15 +95,29 @@ public class PurchasingService {
   line.setInventoryMapping(pack,location);
   return view(orders.saveAndFlush(order));
  }
- @Transactional
  public ReceiptView receive(UUID orderId, PurchasingController.ReceiveRequest request, String actor) {
+  ReceiptView recorded=transactions.execute(status -> recordReceipt(orderId,request,actor));
+  if(recorded==null) throw new IllegalStateException("Supplier delivery receipt could not be recorded");
+  for(ReceiptLineView line:recorded.lines()) {
+   if(!"PENDING".equals(line.inventoryPostingStatus()) && !"FAILED".equals(line.inventoryPostingStatus())) continue;
+   try {
+    inventoryPosting.postLine(line.id(),request.exchangeRateToBase(),request.exchangeRateDate(),
+     request.exchangeRateSource(),actor);
+   } catch(RuntimeException failure) {
+    try { inventoryPosting.markFailed(line.id(),failure.getMessage()); }
+    catch(RuntimeException ignored) { /* The immutable receipt remains saved; a pending status can be reconciled later. */ }
+   }
+  }
+  return transactions.execute(status -> receipt(orderId,recorded.id()));
+ }
+
+ private ReceiptView recordReceipt(UUID orderId, PurchasingController.ReceiveRequest request, String actor) {
   if(orders.acquireReceivingWriteLock(orderId)==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Purchase order not found");
   PurchaseOrder order=requireOrder(orderId);
   String hash=receiptHash(orderId,request);
   var prior=receipts.findByRequestKey(request.requestKey());
   if(prior.isPresent()) {
    if(!prior.get().getRequestHash().equals(hash)) throw new ResponseStatusException(HttpStatus.CONFLICT,"This request key was already used for a different receipt");
-   scheduleInventoryPosting(prior.get(), request, actor);
    return receiptView(prior.get());
   }
   if(!"ORDERED".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only submitted purchase orders can receive deliveries");
@@ -120,28 +136,7 @@ public class PurchasingService {
    if(item.quantity().compareTo(outstanding)>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Delivered quantity exceeds outstanding quantity for: "+line.getDescription());
    receipt.addLine(new PurchaseOrderReceiptLine(line,item.quantity()));
   }
-  PurchaseOrderReceipt saved=receipts.saveAndFlush(receipt);
-  scheduleInventoryPosting(saved, request, actor);
-  return receiptView(saved);
- }
- private void scheduleInventoryPosting(PurchaseOrderReceipt receipt, PurchasingController.ReceiveRequest request, String actor) {
-  List<UUID> pendingLineIds=receipt.getLines().stream()
-   .filter(line -> "PENDING".equals(line.getInventoryPostingStatus()) || "FAILED".equals(line.getInventoryPostingStatus()))
-   .map(PurchaseOrderReceiptLine::getId).toList();
-  if(pendingLineIds.isEmpty()) return;
-  TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-   @Override public void afterCommit() {
-    for(UUID lineId:pendingLineIds) {
-     try {
-      inventoryPosting.postLine(lineId, request.exchangeRateToBase(), request.exchangeRateDate(),
-       request.exchangeRateSource(), actor);
-     } catch(RuntimeException failure) {
-      try { inventoryPosting.markFailed(lineId, failure.getMessage()); }
-      catch(RuntimeException ignored) { /* Receipt remains durable; status can be reconciled on retry. */ }
-     }
-    }
-   }
-  });
+  return receiptView(receipts.saveAndFlush(receipt));
  }
  @Transactional(readOnly=true)
  public List<ReceiptView> receiptHistory(UUID orderId) {
