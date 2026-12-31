@@ -389,3 +389,18 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Local Windows SQLite testing remains deferred.
 - [ ] Inventory asset/COGS, Purchasing, supplier payments, expenses and cash closeouts remain separate Stage C integrations.
 
+
+
+## Accounting — Stage C2 Inventory valuation and actual COGS (in progress, 2026-12-31)
+
+- [x] Add source event types for inventory valuation and order COGS while preserving existing source-posting records and attempt history.
+- [x] Post priced receipts to Inventory Asset / Goods Received Not Invoiced (GRNI).
+- [x] Post valued waste and stock-count changes against Inventory Asset and their configured expense/gain accounts.
+- [x] Exclude transfers, opening valuation events and base-currency revaluation from automatic GL posting with explicit reasons where relevant.
+- [x] Post completed-order Ingredient COGS using only actual valued SALE_ISSUE events; estimated shortage cost is not credited to Inventory Asset or posted to the GL.
+- [x] Add Manager retry support for blocked inventory valuation and COGS events.
+- [ ] Pass backend CI on the exact PR head; fix migration/integration failures before merge.
+- [ ] Update Manager source-posting UI labels and documentation for Inventory/COGS events.
+- [ ] Local Windows SQLite testing remains deferred.
+- [ ] Purchasing invoice/AP settlement and expense postings remain later integrations.
+
