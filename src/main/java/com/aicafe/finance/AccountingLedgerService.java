@@ -27,12 +27,14 @@ public class AccountingLedgerService {
         if(accounts.findByAccountCodeIgnoreCase(code.trim()).isPresent())throw new ResponseStatusException(HttpStatus.CONFLICT,"Account code already exists");
         String c=currency==null||currency.isBlank()?null:currency.trim().toUpperCase();
         if(c!=null&&!c.matches("[A-Z]{3}"))throw bad("Currency must be a three-letter ISO code");
-        return accounts.saveAndFlush(new LedgerAccount(code,name,type,normal,c,actor));
+        try { return accounts.saveAndFlush(new LedgerAccount(code,name,type,normal,c,actor)); }
+        catch(DataIntegrityViolationException ex){throw new ResponseStatusException(HttpStatus.CONFLICT,"Account code already exists",ex);}
     }
     @Transactional
     public LedgerAccount deactivateAccount(UUID id,String actor){
         LedgerAccount account=accounts.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found"));
-        account.deactivate(actor);return accounts.saveAndFlush(account);
+        try { account.deactivate(actor);return accounts.saveAndFlush(account); }
+        catch(IllegalStateException ex){throw new ResponseStatusException(HttpStatus.CONFLICT,ex.getMessage(),ex);}
     }
     @Transactional(readOnly=true)
     public List<JournalView> journals(LocalDate from,LocalDate to){
