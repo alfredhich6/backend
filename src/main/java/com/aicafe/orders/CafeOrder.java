@@ -70,6 +70,13 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
+    public void reverseDiscount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(discountTotal) > 0) throw new IllegalArgumentException("Discount reversal exceeds the remaining order discount");
+        discountTotal = discountTotal.subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+        total = subtotal.subtract(discountTotal).setScale(2, java.math.RoundingMode.HALF_UP);
+        updatedAt = Instant.now();
+    }
+
     public void transitionTo(OrderStatus next) {
         OrderStatus current = OrderStatus.valueOf(status);
         if (!current.canTransitionTo(next)) {

@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class OrderDiscountRefundIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired CafeOrderRepository orders;
+    @Autowired OrderAdjustmentRepository adjustments;
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
@@ -191,6 +192,35 @@ class OrderDiscountRefundIntegrationTest {
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"amount\":1.00", "\"amount\":2.00")))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void managerCanReverseAnItemDiscountOnceWithAnAppendOnlyAuditRecord() throws Exception {
+        CafeOrder order = createOrder();
+        UUID itemId = order.getItems().get(0).getId();
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestId\":\"30000000-0000-4000-8000-000000000001\",\"method\":\"FIXED\",\"value\":1.00,\"itemId\":\""+itemId+"\",\"reason\":\"Courtesy\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3.50));
+        UUID discountId = adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).get(0).getId();
+        String reversePath = path + "/discounts/" + discountId + "/reversal";
+        String payload = "{\"requestId\":\"30000000-0000-4000-8000-000000000002\",\"reason\":\"Applied in error\"}";
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(reversePath).with(user("owner").roles("MANAGER")).with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(4.50))
+                .andExpect(jsonPath("$.discountTotal").value(0.00))
+                .andExpect(jsonPath("$.discounts.length()").value(2))
+                .andExpect(jsonPath("$.discounts[1].adjustmentType").value("DISCOUNT_REVERSAL"))
+                .andExpect(jsonPath("$.discounts[1].reversalOfId").value(discountId.toString()));
+        }
+        mvc.perform(post(reversePath).with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestId\":\"30000000-0000-4000-8000-000000000003\",\"reason\":\"Second reversal\"}"))
+            .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertEquals(2,
+            adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).size());
     }
 
     private CafeOrder createOrder() {

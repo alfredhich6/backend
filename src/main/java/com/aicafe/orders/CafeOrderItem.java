@@ -50,6 +50,10 @@ public class CafeOrderItem {
             throw new IllegalArgumentException("Discount must be positive and cannot exceed the remaining item amount");
         discountTotal = discountTotal.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
     }
+    public void reverseDiscount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(discountTotal) > 0) throw new IllegalArgumentException("Discount reversal exceeds the remaining item discount");
+        discountTotal = discountTotal.subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
     public BigDecimal getGrossAmount() { return unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(2, java.math.RoundingMode.HALF_UP); }
     public BigDecimal getDiscountTotal() { return discountTotal; }
     public UUID getId() { return id; }
