@@ -32,6 +32,10 @@ public class SupplierPayment {
     private Instant recordedAt;
     @Column(name = "recorded_by", nullable = false, length = 32)
     private String recordedBy;
+    @Column(name = "request_key", nullable = false, unique = true, length = 64)
+    private String requestKey;
+    @Column(name = "payload_fingerprint", nullable = false, length = 64)
+    private String payloadFingerprint;
     @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("lineNumber ASC")
     private List<SupplierPaymentAllocation> allocations = new ArrayList<>();
@@ -39,7 +43,8 @@ public class SupplierPayment {
     protected SupplierPayment() {}
 
     public SupplierPayment(Supplier supplier, LocalDate paymentDate, String currency, String method,
-            BigDecimal amount, String reference, String notes, String recordedBy) {
+            BigDecimal amount, String reference, String notes, String recordedBy,
+            String requestKey, String payloadFingerprint) {
         this.supplier = supplier;
         this.paymentDate = paymentDate;
         this.currency = currency;
@@ -48,6 +53,8 @@ public class SupplierPayment {
         this.reference = clean(reference);
         this.notes = clean(notes);
         this.recordedBy = recordedBy;
+        this.requestKey = requestKey;
+        this.payloadFingerprint = payloadFingerprint;
         this.recordedAt = Instant.now();
     }
 
@@ -75,5 +82,7 @@ public class SupplierPayment {
     public String getNotes() { return notes; }
     public Instant getRecordedAt() { return recordedAt; }
     public String getRecordedBy() { return recordedBy; }
+    public String getRequestKey() { return requestKey; }
+    public String getPayloadFingerprint() { return payloadFingerprint; }
     public List<SupplierPaymentAllocation> getAllocations() { return List.copyOf(allocations); }
 }
