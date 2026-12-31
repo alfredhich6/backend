@@ -26,6 +26,7 @@ public class CafeOrder {
     @Column(name = "refunded_amount", nullable = false, precision = 10, scale = 2) private BigDecimal refundedAmount = BigDecimal.ZERO;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
+    @Column(name = "completed_at") private Instant completedAt;
     @Column(name = "table_id") private UUID tableId;
     @Column(name = "payment_status", nullable = false, length = 20) private String paymentStatus = "UNPAID";
     @Column(name = "payment_method", length = 20) private String paymentMethod;
@@ -156,7 +157,8 @@ public class CafeOrder {
         }
 
         status = OrderStatus.COMPLETED.name();
-        updatedAt = Instant.now();
+        completedAt = Instant.now();
+        updatedAt = completedAt;
     }
 
     public void markInventoryCostingPending(String note, boolean retryable) {
@@ -208,6 +210,7 @@ public class CafeOrder {
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getCompletedAt() { return completedAt; }
     public UUID getTableId() { return tableId; }
     public String getPaymentStatus() { return paymentStatus; }
     public String getPaymentMethod() { return paymentMethod; }
