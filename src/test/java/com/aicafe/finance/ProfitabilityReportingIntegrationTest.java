@@ -1,7 +1,6 @@
 package com.aicafe.finance;
 
 import com.aicafe.DatabaseTestData;
-import com.aicafe.inventory.InventoryCostingSettingsRepository;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
 import com.aicafe.orders.OrderRefund;
