@@ -112,7 +112,8 @@ public class SupplierHistoryService {
         int matched = 0, pending = 0, discrepancy = 0;
         Map<String, SpendAccumulator> spend = new TreeMap<>();
         for (SupplierInvoice invoice : supplierInvoices) {
-            switch (invoice.getStatus()) {
+            String invoiceStatus = effectiveInvoiceStatus(invoice);
+            switch (invoiceStatus) {
                 case "MATCHED" -> matched++;
                 case "PENDING_RECEIPT" -> pending++;
                 case "DISCREPANCY" -> discrepancy++;
@@ -157,7 +158,7 @@ public class SupplierHistoryService {
                 BigDecimal paid = payments.totalPaid(invoice.getId());
                 BigDecimal net = invoice.getTotalAmount().subtract(credit);
                 return new HistoryInvoiceView(invoice.getId(), invoice.getInvoiceNumber(), invoice.getInvoiceDate(),
-                    invoice.getDueDate(), invoice.getStatus(), invoice.getCurrency(), invoice.getTotalAmount(),
+                    invoice.getDueDate(), effectiveInvoiceStatus(invoice), invoice.getCurrency(), invoice.getTotalAmount(),
                     credit, net, paid, net.subtract(paid));
             }).toList();
         BigDecimal total = order.getLines().stream().map(PurchaseOrderLine::getLineTotal)
@@ -169,6 +170,20 @@ public class SupplierHistoryService {
             order.getOrderDate(), order.getExpectedDeliveryDate(), order.getCurrency(), order.getStatus(),
             receivingStatus, total, order.getCreatedAt(), order.getCreatedBy(), order.getNotes(),
             lines, receiptViews, invoiceViews);
+    }
+
+    private String effectiveInvoiceStatus(SupplierInvoice invoice) {
+        if ("DRAFT".equals(invoice.getStatus()) || "VOID".equals(invoice.getStatus())) return invoice.getStatus();
+        boolean pending = false;
+        for (SupplierInvoiceLine line : invoice.getLines()) {
+            if ("DISCREPANCY".equals(line.getMatchStatus())) return "DISCREPANCY";
+            if ("PENDING_RECEIPT".equals(line.getMatchStatus())) {
+                BigDecimal received = receiptLines.receivedForOrderLine(line.getPurchaseOrderLine().getId());
+                BigDecimal cumulative = line.getCumulativeInvoicedQuantity();
+                if (cumulative == null || cumulative.compareTo(received) > 0) pending = true;
+            }
+        }
+        return pending ? "PENDING_RECEIPT" : "MATCHED";
     }
 
     private boolean matches(PurchaseHistoryView entry, String term) {
