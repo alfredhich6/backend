@@ -95,7 +95,7 @@ class PurchasingInventoryReceiptIntegrationTest {
     private String receiveBody(String key, String lineId, String quantity, String fx) {
         return "{\"requestKey\":\"" + key + "\",\"receivedAt\":\"" + Instant.now().minusSeconds(30)
             + "\",\"reference\":\"SUPPLIER-DN-01\",\"lines\":[{\"purchaseOrderLineId\":\""
-            + lineId + "\",\"quantity\":" + quantity + ",\"actualUnitPrice\":18.50}]" + fx + "}";
+            + lineId + "\",\"quantity\":" + quantity + ",\"actualUnitPrice\":20.00}]" + fx + "}";
     }
 
     @Test
@@ -120,14 +120,14 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(jsonPath("$[0].lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
             .andExpect(jsonPath("$[0].lines[0].inventoryPostedQuantityBase").value(1500.0))
             .andExpect(jsonPath("$[0].lines[0].inventoryBaseCurrency").value("EUR"))
-            .andExpect(jsonPath("$[0].lines[0].inventoryBaseValue").value(27.75));
+            .andExpect(jsonPath("$[0].lines[0].inventoryBaseValue").value(30.0));
 
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].inventoryValue").value(27.75))
-            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0185));
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.02));
 
         // Replaying the same delivery request must not post the same stock twice.
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
@@ -226,7 +226,7 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
             .andExpect(jsonPath("$.lines[0].inventoryBaseCurrency").value("EUR"))
-            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(24.975));
+            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(27.0));
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(24.975));
