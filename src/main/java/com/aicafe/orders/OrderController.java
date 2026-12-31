@@ -95,7 +95,7 @@ public class OrderController {
  private OrderResponse response(CafeOrder order){
   List<OrderItemResponse> lines=order.getItems().stream().map(i->new OrderItemResponse(i.getMenuItemId(),i.getItemName(),i.getQuantity(),i.getUnitPrice())).toList();
   return new OrderResponse(order.getPublicId(),order.getStatus(),order.getOrderType(),order.getCustomerName(),
-      order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
+      order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getCompletedAt(),order.getTableId(),order.getPaymentStatus(),
       order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),order.getSubtotal(),
       order.getDiscountAmount(),order.getRefundedAmount(),lines);
  }
