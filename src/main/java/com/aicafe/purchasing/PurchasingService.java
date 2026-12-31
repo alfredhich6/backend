@@ -2,6 +2,10 @@ package com.aicafe.purchasing;
 
 import com.aicafe.finance.Supplier;
 import com.aicafe.finance.SupplierRepository;
+import com.aicafe.inventory.IngredientPurchasePack;
+import com.aicafe.inventory.IngredientPurchasePackRepository;
+import com.aicafe.inventory.InventoryLocation;
+import com.aicafe.inventory.InventoryLocationRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -22,9 +26,13 @@ public class PurchasingService {
  private final SupplierRepository suppliers;
  private final PurchaseOrderReceiptRepository receipts;
  private final PurchaseOrderReceiptLineRepository receiptLines;
+ private final IngredientPurchasePackRepository purchasePacks;
+ private final InventoryLocationRepository inventoryLocations;
  public PurchasingService(PurchaseOrderRepository orders, SupplierRepository suppliers,
-   PurchaseOrderReceiptRepository receipts, PurchaseOrderReceiptLineRepository receiptLines) {
+   PurchaseOrderReceiptRepository receipts, PurchaseOrderReceiptLineRepository receiptLines,
+   IngredientPurchasePackRepository purchasePacks, InventoryLocationRepository inventoryLocations) {
   this.orders=orders; this.suppliers=suppliers; this.receipts=receipts; this.receiptLines=receiptLines;
+  this.purchasePacks=purchasePacks; this.inventoryLocations=inventoryLocations;
  }
  @Transactional(readOnly=true) public List<PurchaseOrderView> list(){return orders.findTop200ByOrderByCreatedAtDesc().stream().map(this::view).toList();}
  @Transactional(readOnly=true) public PurchaseOrderView get(UUID id){return view(requireOrder(id));}
@@ -51,6 +59,35 @@ public class PurchasingService {
    throw new ResponseStatusException(HttpStatus.CONFLICT,"A purchase order with recorded deliveries cannot be cancelled; handle returns or credits separately");
   try{o.cancel(reason);}catch(IllegalStateException|IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.CONFLICT,e.getMessage(),e);}
   return view(orders.saveAndFlush(o));
+ }
+ @Transactional
+ public PurchaseOrderView mapInventoryLine(UUID orderId, UUID lineId, UUID purchasePackId, UUID locationId) {
+  PurchaseOrder order=requireOrder(orderId);
+  if(!"DRAFT".equals(order.getStatus()) && !"ORDERED".equals(order.getStatus()))
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"Inventory mapping is available only for draft or submitted purchase orders");
+  PurchaseOrderLine line=order.getLines().stream().filter(candidate->candidate.getId().equals(lineId)).findFirst()
+   .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Purchase order line not found"));
+  if(receiptLines.receivedForOrderLine(lineId).signum()>0)
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"Inventory mapping cannot be changed after a delivery has been recorded");
+  if(purchasePackId==null && locationId==null) {
+   line.setInventoryMapping(null,null);
+   return view(orders.saveAndFlush(order));
+  }
+  if(purchasePackId==null || locationId==null)
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose both an inventory purchase pack and a stock location");
+  IngredientPurchasePack pack=purchasePacks.findById(purchasePackId)
+   .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory purchase pack not found"));
+  if(!pack.isActive() || !pack.getSupplier().isActive() || !pack.getIngredient().isActive())
+   throw new ResponseStatusException(HttpStatus.CONFLICT,"The inventory purchase pack, supplier or ingredient is inactive");
+  if(!pack.getSupplier().getId().equals(order.getSupplier().getId()))
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"The inventory purchase pack must belong to the purchase order supplier");
+  if(!line.getUnit().trim().equalsIgnoreCase(pack.getPackUnit()))
+   throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"The purchase-order line unit must exactly match the inventory pack unit before it can be linked");
+  InventoryLocation location=inventoryLocations.findById(locationId)
+   .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory stock location not found"));
+  if(!location.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT,"Inventory stock location is inactive");
+  line.setInventoryMapping(pack,location);
+  return view(orders.saveAndFlush(order));
  }
  @Transactional
  public ReceiptView receive(UUID orderId, PurchasingController.ReceiveRequest request, String actor) {
@@ -102,7 +139,10 @@ public class PurchasingService {
   List<PurchaseOrderLineView> lines=o.getLines().stream().map(l->{
    BigDecimal received=receiptLines.receivedForOrderLine(l.getId());
    BigDecimal outstanding=l.getQuantity().subtract(received).max(BigDecimal.ZERO);
-   return new PurchaseOrderLineView(l.getId(),l.getLineNumber(),l.getDescription(),l.getQuantity(),l.getUnit(),l.getUnitPrice(),l.getLineTotal(),received,outstanding);
+   IngredientPurchasePack pack=l.getInventoryPurchasePack(); InventoryLocation location=l.getInventoryLocation();
+   return new PurchaseOrderLineView(l.getId(),l.getLineNumber(),l.getDescription(),l.getQuantity(),l.getUnit(),l.getUnitPrice(),l.getLineTotal(),received,outstanding,
+    pack==null?null:pack.getId(),pack==null?null:pack.getPackLabel(),pack==null?null:pack.getIngredient().getId(),pack==null?null:pack.getIngredient().getName(),
+    pack==null?null:pack.getIngredient().getBaseUnit(),location==null?null:location.getId(),location==null?null:location.getName());
   }).toList();
   BigDecimal total=lines.stream().map(PurchaseOrderLineView::lineTotal).reduce(BigDecimal.ZERO,BigDecimal::add).setScale(2,RoundingMode.HALF_UP);
   boolean anyReceived=lines.stream().anyMatch(line->line.receivedQuantity().signum()>0);
@@ -114,7 +154,7 @@ public class PurchasingService {
   List<ReceiptLineView> lines=receipt.getLines().stream().map(l->new ReceiptLineView(l.getPurchaseOrderLine().getId(),l.getPurchaseOrderLine().getDescription(),l.getPurchaseOrderLine().getUnit(),l.getReceivedQuantity())).toList();
   return new ReceiptView(receipt.getId(),receipt.getPurchaseOrder().getId(),receipt.getReceivedAt(),receipt.getReference(),receipt.getNotes(),receipt.getCreatedAt(),receipt.getCreatedBy(),lines);
  }
- public record PurchaseOrderLineView(UUID id,int lineNumber,String description,BigDecimal quantity,String unit,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal receivedQuantity,BigDecimal outstandingQuantity){}
+ public record PurchaseOrderLineView(UUID id,int lineNumber,String description,BigDecimal quantity,String unit,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal receivedQuantity,BigDecimal outstandingQuantity,UUID inventoryPurchasePackId,String inventoryPackLabel,UUID inventoryIngredientId,String inventoryIngredientName,String inventoryBaseUnit,UUID inventoryLocationId,String inventoryLocationName){}
  public record PurchaseOrderView(UUID id,UUID supplierId,String supplierName,LocalDate orderDate,LocalDate expectedDeliveryDate,String currency,String status,String receivingStatus,String notes,Instant createdAt,Instant updatedAt,String createdBy,Instant submittedAt,Instant cancelledAt,String cancellationReason,BigDecimal totalAmount,List<PurchaseOrderLineView> lines){}
  public record ReceiptLineView(UUID purchaseOrderLineId,String description,String unit,BigDecimal receivedQuantity){}
  public record ReceiptView(UUID id,UUID purchaseOrderId,Instant receivedAt,String reference,String notes,Instant createdAt,String createdBy,List<ReceiptLineView> lines){}
