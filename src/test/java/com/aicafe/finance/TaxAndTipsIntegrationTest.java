@@ -84,7 +84,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":113.00,\"tipAmount\":5.00}}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.paidAmount").value(113.00))
             .andExpect(jsonPath("$.tipAmount").value(5.00))
@@ -128,7 +128,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
             .andExpect(status().isOk());
 
         mvc.perform(post(path + "/refunds").with(user("tax-owner").roles("MANAGER")).with(csrf())
@@ -147,7 +147,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
             .andExpect(status().isOk());
 
         String today = LocalDate.now(ZoneOffset.UTC).toString();
@@ -169,7 +169,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
             .andExpect(status().isOk());
 
         String today = LocalDate.now(ZoneOffset.UTC).toString();
