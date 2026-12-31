@@ -34,6 +34,7 @@ public class OrderRefund {
     public String getRequestFingerprint() { return requestFingerprint; }
     public UUID getOrderPublicId() { return order.getPublicId(); }
     public Instant getOrderCreatedAt() { return order.getCreatedAt(); }
+    public String getOrderSalesCurrency() { return order.getSalesCurrency(); }
     public boolean isOrderTaxConfigured() { return order.isTaxConfigured(); }
     public BigDecimal getAmount() { return amount; }
     public BigDecimal getTaxAmount() { return taxAmount; }
