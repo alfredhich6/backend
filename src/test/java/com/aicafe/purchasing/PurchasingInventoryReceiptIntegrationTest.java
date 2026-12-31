@@ -95,7 +95,7 @@ class PurchasingInventoryReceiptIntegrationTest {
     private String receiveBody(String key, String lineId, String quantity, String fx) {
         return "{\"requestKey\":\"" + key + "\",\"receivedAt\":\"" + Instant.now().minusSeconds(30)
             + "\",\"reference\":\"SUPPLIER-DN-01\",\"lines\":[{\"purchaseOrderLineId\":\""
-            + lineId + "\",\"quantity\":" + quantity + "}]" + fx + "}";
+            + lineId + "\",\"quantity\":" + quantity + ",\"actualUnitPrice\":20.00}]" + fx + "}";
     }
 
     @Test
@@ -120,14 +120,14 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(jsonPath("$[0].lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
             .andExpect(jsonPath("$[0].lines[0].inventoryPostedQuantityBase").value(1500.0))
             .andExpect(jsonPath("$[0].lines[0].inventoryBaseCurrency").value("EUR"))
-            .andExpect(jsonPath("$[0].lines[0].inventoryBaseValue").value(27.75));
+            .andExpect(jsonPath("$[0].lines[0].inventoryBaseValue").value(30.0));
 
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].inventoryValue").value(27.75))
-            .andExpect(jsonPath("$[0].averageUnitCost").value(0.0185));
+            .andExpect(jsonPath("$[0].inventoryValue").value(30.0))
+            .andExpect(jsonPath("$[0].averageUnitCost").value(0.02));
 
         // Replaying the same delivery request must not post the same stock twice.
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
@@ -226,12 +226,104 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
             .andExpect(jsonPath("$.lines[0].inventoryBaseCurrency").value("EUR"))
-            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(24.975));
+            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(27.0));
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(24.975));
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(27.0));
         // Retry only values the original movement; it must not create another stock receipt.
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+    }
+
+    @Test
+    void missingActualCostKeepsDeliveryUnvaluedAndRetryValuesWithoutAddingStockAgain() throws Exception {
+        String ingredientId = createIngredient("Unpriced delivered tea", "G");
+        testLocationId = createLocation("Tea storage");
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Tea Supplier", "Accounts", "tea@example.test",
+            "+49 30 555 0115", null, null, null));
+        testPackId = createPack(ingredientId, supplier.getId().toString());
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
+        String orderId = ids[0], lineId = ids[1];
+        String deliveryPayload = receiveBody("po-stock-receipt-0004", lineId, "1.5", "")
+            .replace(",\"actualUnitPrice\":20.00", "");
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(deliveryPayload))
+            .andExpect(status().isCreated());
+
+        JsonNode history = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String receiptId = history.get(0).get("id").asText();
+        String receiptLineId = history.get(0).get("lines").get(0).get("id").asText();
+        org.junit.jupiter.api.Assertions.assertTrue(history.get(0).get("lines").get(0).get("actualUnitPrice").isNull());
+
+        mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].lines[0].inventoryPostingStatus").value("POSTED_UNVALUED"));
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+
+        String retry = "{\"actualUnitPrice\":20.00}";
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
+                + "/lines/" + receiptLineId + "/inventory-posting/retry")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(retry))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
+            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(30.0));
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+    }
+
+    @Test
+    void failedInventoryPostingKeepsDeliveryAndCanBeRetriedAfterInventoryRecovers() throws Exception {
+        String ingredientId = createIngredient("Recovery coffee", "G");
+        testLocationId = createLocation("Recovery storage");
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Recovery Supplier", "Accounts", "recovery@example.test",
+            "+49 30 555 0116", null, null, null));
+        testPackId = createPack(ingredientId, supplier.getId().toString());
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
+        String orderId = ids[0], lineId = ids[1];
+
+        mvc.perform(patch("/api/v1/staff/inventory/ingredients/" + ingredientId + "/active")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
+            .andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(receiveBody("po-stock-receipt-0005", lineId, "1.5", "")))
+            .andExpect(status().isCreated());
+
+        JsonNode history = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String receiptId = history.get(0).get("id").asText();
+        String receiptLineId = history.get(0).get("lines").get(0).get("id").asText();
+        org.junit.jupiter.api.Assertions.assertEquals("FAILED",
+            history.get(0).get("lines").get(0).get("inventoryPostingStatus").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(history.get(0).get("lines").get(0)
+            .get("inventoryPostingNote").asText().length() > 0);
+
+        mvc.perform(patch("/api/v1/staff/inventory/ingredients/" + ingredientId + "/active")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"))
+            .andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
+                + "/lines/" + receiptLineId + "/inventory-posting/retry")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_VALUED"))
+            .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(30.0));
+
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
+        mvc.perform(get("/api/v1/staff/inventory/movements").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
 }
