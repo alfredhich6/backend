@@ -78,10 +78,11 @@ public class AccountingInventoryPostingService {
         if(currency==null)currency=order.getSalesCurrency();
         String fp=fingerprint(eventFingerprint+"|"+currency);
         String finalCurrency=currency;
+        BigDecimal finalActualCost=actualCost;
         boolean finalMixedCurrency=mixedCurrency;
         boolean finalInvalidIssueValue=invalidIssueValue;
         process("ORDER_COGS",order.getPublicId().toString(),"INVENTORY_COGS",currency,fp,actor,
-            ()->buildOrderCogs(order,date,finalCurrency,events,actualCost,finalMixedCurrency,finalInvalidIssueValue));
+            ()->buildOrderCogs(order,date,finalCurrency,events,finalActualCost,finalMixedCurrency,finalInvalidIssueValue));
     }
 
     @Transactional
