@@ -192,6 +192,7 @@ public class CafeOrder {
         this.inventoryCostingNote = null;
         this.inventoryCostingRetryable = false;
     }
+    public UUID getId() { return id; }
     public UUID getPublicId() { return publicId; }
     public String getStatus() { return status; }
     public String getOrderType() { return orderType; }
