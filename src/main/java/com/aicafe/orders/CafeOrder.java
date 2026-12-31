@@ -19,7 +19,7 @@ public class CafeOrder {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
     @Column(name = "discount_amount", nullable = false, precision = 10, scale = 2) private BigDecimal discountAmount = BigDecimal.ZERO;
     @Column(name = "discount_type", length = 20) private String discountType;
-    @Column(name = "discount_value", precision = 10, scale = 4) private BigDecimal discountValue;
+    @Column(name = "discount_value", precision = 12, scale = 4) private BigDecimal discountValue;
     @Column(name = "discount_reason", length = 500) private String discountReason;
     @Column(name = "discount_applied_at") private Instant discountAppliedAt;
     @Column(name = "discount_applied_by", length = 32) private String discountAppliedBy;
