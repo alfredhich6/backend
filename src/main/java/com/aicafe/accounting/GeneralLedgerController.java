@@ -1,6 +1,9 @@
 package com.aicafe.accounting;
 
 import jakarta.validation.Valid;
+import com.aicafe.accounting.LedgerAccountType;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.server.ResponseStatusException;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -47,18 +50,28 @@ public class GeneralLedgerController {
     @ResponseStatus(HttpStatus.CREATED)
     public GeneralLedgerService.JournalView postJournal(@Valid @RequestBody JournalRequest request,
             Authentication authentication) {
-        return service.postJournal(new GeneralLedgerService.JournalRequest(request.requestKey(), request.entryDate(),
-            request.currency(), request.description(), request.reason(), request.reference(),
-            request.lines().stream().map(line -> new GeneralLedgerService.JournalLineRequest(line.accountId(),
-                line.description(), line.debitAmount(), line.creditAmount())).toList()), authentication.getName());
+        try {
+            return service.postJournal(new GeneralLedgerService.JournalRequest(request.requestKey(), request.entryDate(),
+                request.currency(), request.description(), request.reason(), request.reference(),
+                request.lines().stream().map(line -> new GeneralLedgerService.JournalLineRequest(line.accountId(),
+                    line.description(), line.debitAmount(), line.creditAmount())).toList()), authentication.getName());
+        } catch (DataIntegrityViolationException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This journal request key has already been used; refresh and retry with the same details", failure);
+        }
     }
 
     @PostMapping("/journals/{id}/reverse")
     @ResponseStatus(HttpStatus.CREATED)
     public GeneralLedgerService.JournalView reverseJournal(@PathVariable UUID id,
             @Valid @RequestBody ReversalRequest request, Authentication authentication) {
-        return service.reverseJournal(id, new GeneralLedgerService.ReversalRequest(request.requestKey(),
-            request.reversalDate(), request.reason()), authentication.getName());
+        try {
+            return service.reverseJournal(id, new GeneralLedgerService.ReversalRequest(request.requestKey(),
+                request.reversalDate(), request.reason()), authentication.getName());
+        } catch (DataIntegrityViolationException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "This journal entry has already been reversed or the request key was reused", failure);
+        }
     }
 
     @GetMapping("/trial-balance")
@@ -68,8 +81,7 @@ public class GeneralLedgerController {
 
     public record AccountRequest(@NotBlank @Size(max=32) String accountCode,
         @NotBlank @Size(max=120) String name, @Size(max=500) String description,
-        @NotNull GeneralLedgerServiceAccountType accountType) {}
-    public enum GeneralLedgerServiceAccountType { ASSET, LIABILITY, EQUITY, REVENUE, COST_OF_SALES, EXPENSE }
+        @NotNull LedgerAccountType accountType) {}
 
     public record ActiveRequest(boolean active) {}
     public record JournalRequest(@NotBlank @Size(max=64) String requestKey, @NotNull LocalDate entryDate,
