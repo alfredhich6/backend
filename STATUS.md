@@ -627,3 +627,17 @@ This update supersedes earlier entries in this document that describe discount/r
 - Manager APIs expose source posting status, attempts and retry. Retries reuse source identity and cannot create duplicate journals.
 - Backend PR #94 merged as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed (run 53009358285). Post-merge CI passed on main commit `20e71978f68a83b1b1d7d9a3970d8ade1a14cf0e` (run 53009924235). Manager UI and local SQLite/browser testing remain outstanding.
 
+
+
+## Accounting — Stage C2a actual inventory sale issues and COGS merged (2026-12-31)
+
+- [x] On completed orders, read immutable `SALE_ISSUE` valuation events and post one balanced journal per order: debit `INGREDIENT_COGS`, credit `INVENTORY_ASSET`.
+- [x] Calculate the journal from actual valuation-event value deltas only. Never use order-level COGS totals for this journal because those totals can include estimated shortage costs without a corresponding inventory asset reduction.
+- [x] If an order has no valued physical issue, record an EXCLUDED source outcome; estimated shortage cost is not credited against Inventory.
+- [x] If either account mapping is missing/inactive/currency-incompatible, record BLOCKED with an append-only attempt and allow Manager retry after correcting mappings. Order completion and physical stock issue remain operational.
+- [x] Retry inventory costing after a recoverable PENDING result and automatically post its resulting actual valuation events.
+- [x] Add SQLite V38 and PostgreSQL V44 source-type migrations, preserving existing source-posting and attempt history while allowing inventory COGS source events.
+- [x] Backend PR #95 merged as `2b628f8f02c7b6ecdef6af91831b6f685ea116c3`; exact-head CI passed on `49e5b1a2b9ac67219c89e1a423627d85c18b5d31` (run 53011817900). Post-merge CI is pending.
+- [x] Frontend PR #121 merged as `6006c8d386792aa13e2bcf04ab20c6d6559cbaa6`; exact-head CI passed (run 53011604587) and post-merge frontend workflow passed (run 53011869349).
+- [ ] Local Windows SQLite/browser verification remains deferred.
+- [ ] Stage C2b: post other valued inventory events (receipts, waste, count adjustments and evidence-backed count gains) with explicit offset mappings. Opening valuation must be represented by the opening-balance batch; transfers must not change total inventory value; base-currency revaluation needs an explicit accounting policy before posting.
