@@ -8,6 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.aicafe.DatabaseTestData;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.OrderStatus;
+import com.aicafe.orders.PaymentMethod;
+import com.aicafe.inventory.Ingredient;
+import com.aicafe.inventory.IngredientRepository;
+import com.aicafe.inventory.InventoryLocation;
+import com.aicafe.inventory.InventoryLocationRepository;
+import com.aicafe.inventory.InventoryValuationEvent;
+import com.aicafe.inventory.InventoryValuationEventRepository;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -33,6 +41,10 @@ import org.springframework.test.web.servlet.MvcResult;
 class AccountingSalesPostingIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired CafeOrderRepository orders;
+    @Autowired IngredientRepository ingredients;
+    @Autowired InventoryLocationRepository locations;
+    @Autowired InventoryValuationEventRepository valuationEvents;
+    @Autowired AccountingSalesPostingService accountingSalesPosting;
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
@@ -52,9 +64,11 @@ class AccountingSalesPostingIntegrationTest {
         completePaidOrder(order,new BigDecimal("10.00"));
         mvc.perform(get("/api/v1/staff/orders").with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("COMPLETED"));
-        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
-            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("Tax is not assessed")));
+        MvcResult postingRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        JsonNode salePosting=sourcePosting(mapper.readTree(postingRows.getResponse().getContentAsString()),"ORDER_SALE");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",salePosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(salePosting.path("detail").asText().contains("Tax is not assessed"));
         mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
@@ -67,9 +81,11 @@ class AccountingSalesPostingIntegrationTest {
         CafeOrder order=createOrder(true);
         completePaidOrder(order,new BigDecimal("10.00"));
         MvcResult blocked=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
-            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("TENDER_CASH"))).andReturn();
-        String postingId=mapper.readTree(blocked.getResponse().getContentAsString()).get(0).get("id").asText();
+            .andExpect(status().isOk()).andReturn();
+        JsonNode salePosting=sourcePosting(mapper.readTree(blocked.getResponse().getContentAsString()),"ORDER_SALE");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",salePosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(salePosting.path("detail").asText().contains("TENDER_CASH"));
+        String postingId=salePosting.get("id").asText();
         createMapping("TENDER_CASH",cash);
         mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
             .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
@@ -106,9 +122,10 @@ class AccountingSalesPostingIntegrationTest {
         mvc.perform(post("/api/v1/staff/orders/"+order.getPublicId()+"/refunds").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(refundBody))
             .andExpect(status().isOk());
-        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
-            .andExpect(jsonPath("$[0].status").value("POSTED")).andExpect(jsonPath("$[1].status").value("POSTED"));
+        MvcResult sourceRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3)).andReturn();
+        JsonNode sourcePostingRows=mapper.readTree(sourceRows.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertEquals("EXCLUDED",sourcePosting(sourcePostingRows,"INVENTORY_COGS").path("status").asText());
         MvcResult journals=mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user("sales-ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
@@ -117,6 +134,94 @@ class AccountingSalesPostingIntegrationTest {
         rows.forEach(row->sourceTypes.add(row.get("sourceType").asText()));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_SALE"));
         org.junit.jupiter.api.Assertions.assertTrue(sourceTypes.contains("ORDER_REFUND"));
+    }
+
+
+    @Test void inventoryJournalUsesOnlyActualValuedStockIssuesAndNeverEstimatedShortageCost() throws Exception {
+        String cogs=createAccount("5100","Ingredient COGS","EXPENSE");
+        String inventory=createAccount("1200","Inventory asset","ASSET");
+        createMapping("INGREDIENT_COGS",cogs);
+        createMapping("INVENTORY_ASSET",inventory);
+        CafeOrder order=createOrder(true);
+        order.markInventoryCostingPartiallyCosted(new BigDecimal("5.75"),"EUR",
+            "Actual stock issue EUR 3.50; estimated shortage EUR 2.25 was not deducted.");
+        completeOrderEntity(order);
+        Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Accounting coffee","G",null));
+        InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Accounting bar",null));
+        valuationEvents.saveAndFlush(new InventoryValuationEvent(UUID.randomUUID(),"inventory-sale-issue-fingerprint",
+            ingredient,location,"SALE_ISSUE",new BigDecimal("-100"),new BigDecimal("-3.500000000"),
+            BigDecimal.ZERO,BigDecimal.ZERO,"EUR","Order "+order.getPublicId(),
+            "Actual valued stock issued for completed order","sales-ledger-manager"));
+
+        accountingSalesPosting.postInventoryCosting(order,"sales-ledger-manager");
+        MvcResult postings=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].sourceType").value("INVENTORY_COGS"))
+            .andExpect(jsonPath("$[0].status").value("POSTED")).andReturn();
+        String postingId=mapper.readTree(postings.getResponse().getContentAsString()).get(0).get("id").asText();
+        MvcResult journalRows=mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
+        JsonNode journal=mapper.readTree(journalRows.getResponse().getContentAsString()).get(0);
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal("3.50").compareTo(journal.get("lines").get(0).get("debit").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal("3.50").compareTo(journal.get("lines").get(1).get("credit").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertNotEquals(0,new BigDecimal("5.75").compareTo(journal.get("lines").get(0).get("debit").decimalValue()));
+
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+                .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test void inventoryCogsPostingBlocksOnMissingMappingAndCanBeRetriedWithoutDuplicateJournal() throws Exception {
+        String inventory=createAccount("1200","Inventory asset","ASSET");
+        createMapping("INVENTORY_ASSET",inventory);
+        CafeOrder order=createOrder(true);
+        completeOrderEntity(order);
+        Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Retry coffee","G",null));
+        InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Retry bar",null));
+        valuationEvents.saveAndFlush(new InventoryValuationEvent(UUID.randomUUID(),"inventory-retry-fingerprint",
+            ingredient,location,"SALE_ISSUE",new BigDecimal("-50"),new BigDecimal("-2.000000000"),
+            BigDecimal.ZERO,BigDecimal.ZERO,"EUR","Order "+order.getPublicId(),
+            "Actual valued stock issued for completed order","sales-ledger-manager"));
+
+        accountingSalesPosting.postInventoryCosting(order,"sales-ledger-manager");
+        MvcResult blocked=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
+            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("INGREDIENT_COGS"))).andReturn();
+        String postingId=mapper.readTree(blocked.getResponse().getContentAsString()).get(0).get("id").asText();
+        String cogs=createAccount("5100","Ingredient COGS","EXPENSE");
+        createMapping("INGREDIENT_COGS",cogs);
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+                .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/attempts")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    private JsonNode sourcePosting(JsonNode rows,String sourceType) {
+        for(JsonNode row:rows) if(sourceType.equals(row.path("sourceType").asText())) return row;
+        throw new AssertionError("Missing source posting type: "+sourceType);
+    }
+
+    private void completeOrderEntity(CafeOrder order) {
+        order.transitionTo(OrderStatus.ACCEPTED);
+        order.transitionTo(OrderStatus.PREPARING);
+        order.transitionTo(OrderStatus.READY);
+        order.complete(PaymentMethod.CASH,new BigDecimal("10.00"),true,BigDecimal.ZERO);
+        orders.saveAndFlush(order);
     }
 
     private CafeOrder createOrder(boolean taxAssessed) {
