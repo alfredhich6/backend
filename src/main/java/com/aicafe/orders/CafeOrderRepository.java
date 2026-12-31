@@ -21,6 +21,8 @@ public interface CafeOrderRepository extends JpaRepository<CafeOrder, UUID> {
     List<CafeOrder> findAllByOrderByCreatedAtAsc();
     List<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end);
     Page<CafeOrder> findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(String status, Instant start, Instant end, Pageable pageable);
+    List<CafeOrder> findAllByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(String status, Instant start, Instant end);
+    Page<CafeOrder> findAllByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(String status, Instant start, Instant end, Pageable pageable);
     List<CafeOrder> findTop6ByOrderByCreatedAtDesc();
     long countByStatus(String status);
     boolean existsByTableIdAndStatusIn(UUID tableId, List<String> statuses);
