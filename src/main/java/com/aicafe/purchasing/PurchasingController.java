@@ -21,6 +21,10 @@ public class PurchasingController {
  @PutMapping("/{id}") public PurchasingService.PurchaseOrderView update(@PathVariable UUID id,@Valid @RequestBody PurchaseOrderRequest r){return service.update(id,r);}
  @PostMapping("/{id}/submit") public PurchasingService.PurchaseOrderView submit(@PathVariable UUID id){return service.submit(id);}
  @PostMapping("/{id}/cancel") public PurchasingService.PurchaseOrderView cancel(@PathVariable UUID id,@Valid @RequestBody CancelRequest r){return service.cancel(id,r.reason());}
+ @PutMapping("/{id}/lines/{lineId}/inventory-mapping")
+ public PurchasingService.PurchaseOrderView mapInventoryLine(@PathVariable UUID id,@PathVariable UUID lineId,@Valid @RequestBody InventoryMappingRequest r){
+  return service.mapInventoryLine(id,lineId,r.purchasePackId(),r.locationId());
+ }
  @PostMapping("/{id}/receipts") @ResponseStatus(HttpStatus.CREATED)
  public PurchasingService.ReceiptView receive(@PathVariable UUID id,@Valid @RequestBody ReceiveRequest r,Authentication a){return service.receive(id,r,a.getName());}
  @GetMapping("/{id}/receipts") public List<PurchasingService.ReceiptView> receipts(@PathVariable UUID id){return service.receiptHistory(id);}
@@ -31,6 +35,7 @@ public class PurchasingController {
   @NotNull @DecimalMin("0.000001") @Digits(integer=12,fraction=6) BigDecimal quantity,
   @NotBlank @Size(max=30) String unit,@NotNull @DecimalMin("0.00") @Digits(integer=12,fraction=2) BigDecimal unitPrice){}
  public record CancelRequest(@NotBlank @Size(max=500) String reason){}
+ public record InventoryMappingRequest(UUID purchasePackId,UUID locationId){}
  public record ReceiveRequest(@NotBlank @Size(min=8,max=100) String requestKey,Instant receivedAt,
   @Size(max=120) String reference,@Size(max=1000) String notes,
   @NotEmpty @Size(max=100) List<@NotNull @Valid ReceiveLineRequest> lines){}
