@@ -47,7 +47,7 @@ class PurchasingReceivingIntegrationTest {
   return id;
  }
  private String receiptBody(String key,String lineId,String quantity) {
-  return "{\"requestKey\":\""+key+"\",\"receivedAt\":\"2026-12-31T12:00:00Z\",\"reference\":\"Delivery note DN-100\",\"notes\":\"Boxes checked\",\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":"+quantity+"}]}";
+  return "{\"requestKey\":\""+key+"\",\"receivedAt\":\""+Instant.now().minusSeconds(60)+"\",\"reference\":\"Delivery note DN-100\",\"notes\":\"Boxes checked\",\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":"+quantity+"}]}";
  }
  @Test void recordsPartialAndFinalDeliveryWithOutstandingQuantitiesAndHistory() throws Exception {
   String id=createSubmittedOrder();
