@@ -19,9 +19,9 @@ public class JournalEntry {
     @Column(name="source_reference",length=120) private String sourceReference;
     @Column(name="request_id",nullable=false,unique=true) private UUID requestId;
     @Column(name="request_fingerprint",nullable=false,length=64) private String requestFingerprint;
-    @Column(name="created_at",nullable=false) private Instant createdAt;
+    @Convert(converter=InstantStringConverter.class) @Column(name="created_at",nullable=false) private Instant createdAt;
     @Column(name="created_by",nullable=false,length=100) private String createdBy;
-    @Column(name="posted_at") private Instant postedAt;
+    @Convert(converter=InstantStringConverter.class) @Column(name="posted_at") private Instant postedAt;
     @Column(name="posted_by",length=100) private String postedBy;
     @Column(name="reversal_of_id",unique=true) private UUID reversalOfId;
     @Column(name="reversed_by_id",unique=true) private UUID reversedById;
