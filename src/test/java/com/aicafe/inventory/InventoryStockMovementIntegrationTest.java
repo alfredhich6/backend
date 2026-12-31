@@ -468,6 +468,54 @@ class InventoryStockMovementIntegrationTest {
             .andExpect(status().isBadRequest());
     }
 
+
+    @Test
+    void valuedManualReceiptsAndWasteAutomaticallyPostInventoryAssetMovements() throws Exception {
+        String inventory=createLedgerAccount("1200","Inventory asset","ASSET");
+        String receiptClearing=createLedgerAccount("2100","Inventory receipt clearing","LIABILITY");
+        String shrinkage=createLedgerAccount("5200","Inventory shrinkage","EXPENSE");
+        createLedgerMapping("INVENTORY_ASSET",inventory);
+        createLedgerMapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
+        createLedgerMapping("INVENTORY_SHRINKAGE",shrinkage);
+        String ingredientId=createIngredient("Ledger coffee beans","G");
+        String locationId=createLocation("Ledger bar storage");
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":2000,
+                     "totalValue":50.00,"reference":"LEDGER-RECEIPT-001","reason":"Documented stock receipt"}
+                    """.formatted(UUID.randomUUID(),ingredientId,locationId)))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/waste")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":200,
+                     "reason":"Spillage"}
+                    """.formatted(UUID.randomUUID(),ingredientId,locationId)))
+            .andExpect(status().isCreated());
+
+        MvcResult sources=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
+        JsonNode rows=mapper.readTree(sources.getResponse().getContentAsString());
+        java.util.Set<String> eventTypes=new java.util.HashSet<>();
+        for(JsonNode row:rows) {
+            assertEquals("INVENTORY_ADJUSTMENT",row.path("sourceType").asText());
+            assertEquals("POSTED",row.path("status").asText());
+            eventTypes.add(row.path("eventType").asText());
+        }
+        assertEquals(java.util.Set.of("RECEIPT_VALUATION","WASTE"),eventTypes);
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+    }
+
     @Test
     void stockMovementEndpointsRemainManagerOnly() throws Exception {
         mvc.perform(get("/api/v1/staff/inventory/balances")
@@ -481,6 +529,28 @@ class InventoryStockMovementIntegrationTest {
                     """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
             .andExpect(status().isForbidden());
     }
+
+
+    private String createLedgerAccount(String code,String name,String type) throws Exception {
+        MvcResult result=mvc.perform(post("/api/v1/staff/finance/accounting/accounts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\""+code+"\",\"name\":\""+name+"\",\"type\":\""+type+"\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void createLedgerMapping(String key,String accountId) throws Exception {
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"mappingKey":"%s","accountId":"%s","effectiveFrom":"%s","reason":"Inventory valuation accounting","requestId":"%s"}
+                    """.formatted(key,accountId,today(),UUID.randomUUID())))
+            .andExpect(status().isCreated());
+    }
+
+    private String today() { return LocalDate.now(java.time.ZoneOffset.UTC).toString(); }
 
     private JsonNode valuationForLocation(JsonNode rows, String locationId) {
         for (JsonNode row : rows) {
