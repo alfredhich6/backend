@@ -332,15 +332,16 @@ This update supersedes earlier entries in this document that describe discount/r
 - This is ingredient contribution, not net profit; operating expenses, labour, rent and overheads are not deducted. Per-item/per-category contribution remains deferred because COGS is recorded at order level.
 - Local Windows SQLite/browser verification remains deferred.
 
-**Next Finance milestone:** Expenses integration. Keep expense bills, tax, payments and outstanding balances grouped by currency; do not combine them with ingredient COGS or label a net-profit figure until accounting treatment and category overlap are controlled.
+**Next Finance milestone:** Accounting and Financial Statements. Begin with a controlled general-ledger foundation; do not publish formal statements until opening balances, source mappings, balanced journals, reversals and period controls are reliable.
 
 
-## Finance milestone — Expenses integration (in progress, 2026-12-31)
+## Finance milestone — Expenses integration merged (2026-12-31)
 
 - Add a date-range expense report to the existing Finance workspace; do not create a new sidebar item.
 - Group expense bills by incurred date, currency and category. Report net, tax and gross amounts, bill counts, current paid-to-date and outstanding balances, and overdue balances.
 - Report actual payments separately by payment-recorded date, currency and payment method. A payment made in the selected period is not confused with an expense incurred in that period.
 - Keep all totals separated by currency. Do not infer FX rates or combine currencies.
 - Keep expense records separate from ingredient contribution because categories may overlap with ingredient COGS. Do not calculate net profit or subtract expenses from COGS in this increment.
-- Backend branch `feature/finance-expense-reporting` adds date-range queries, the Manager-only `/staff/finance/expense-report` endpoint and integration tests. Frontend branch adds the currency/category/payment report above the existing supplier and expense register.
-- Exact-head CI and merge are pending. Local Windows SQLite/browser verification remains deferred.
+- Backend PR #89 merged to main as `a74ae3881a86f6f68d8d09c3d908bb687164416b`; exact-head CI run #52985263139 passed and post-merge backend CI run #52987017332 passed.
+- Frontend PR #115 merged to main as `b41d13bf5aed74516f5a0d48dd6f18d248dd3edd`; exact-head CI run #52984897661 passed and post-merge GitHub Pages build/deployment run #52987116856 passed.
+- Automated backend and frontend checks passed after merge. Local Windows SQLite/browser verification remains deferred by request.
