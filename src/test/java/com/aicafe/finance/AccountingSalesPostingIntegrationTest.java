@@ -99,7 +99,7 @@ class AccountingSalesPostingIntegrationTest {
         CafeOrder order=createOrder(true);
         completePaidOrder(order,new BigDecimal("10.00"));
         UUID refundRequest=UUID.randomUUID();
-        String refundBody="{\\"requestId\\":\\""+refundRequest+"\\",\\"amount\\":4.00,\\"method\\":\\"CASH\\",\\"reason\\":\\"Customer returned one item\\"}";
+        String refundBody="{\"requestId\":\""+refundRequest+"\",\"amount\":4.00,\"method\":\"CASH\",\"reason\":\"Customer returned one item\"}";
         mvc.perform(post("/api/v1/staff/orders/"+order.getPublicId()+"/refunds").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(refundBody))
             .andExpect(status().isOk()).andExpect(jsonPath("$.refundedAmount").value(4.0));
@@ -128,25 +128,25 @@ class AccountingSalesPostingIntegrationTest {
         transition(order,"PREPARING");
         transition(order,"READY");
         mvc.perform(patch("/api/v1/staff/orders/"+order.getPublicId()+"/status").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"COMPLETED\\",\\"payment\\":{\\"paid\\":true,\\"method\\":\\"CASH\\",\\"amount\\":"+amount+ ",\\"tipAmount\\":0}}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":"+amount+ ",\"tipAmount\":0}}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
     }
 
     private void transition(CafeOrder order,String status) throws Exception {
         mvc.perform(patch("/api/v1/staff/orders/"+order.getPublicId()+"/status").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\""+status+"\\"}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\""+status+"\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(status));
     }
 
     private String createAccount(String code,String name,String type) throws Exception {
         MvcResult result=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\""+code+"\\",\\"name\\":\\""+name+"\\",\\"type\\":\\""+type+"\\"}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\""+code+"\",\"name\":\""+name+"\",\"type\":\""+type+"\"}"))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
 
     private void createMapping(String key,String accountId) throws Exception {
-        String body="{\\"mappingKey\\":\\""+key+"\\",\\"accountId\\":\\""+accountId+"\\",\\"effectiveFrom\\":\\""+today()+"\\",\\"reason\\":\\"Accounting source setup\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\"}";
+        String body="{\"mappingKey\":\""+key+"\",\"accountId\":\""+accountId+"\",\"effectiveFrom\":\""+today()+"\",\"reason\":\"Accounting source setup\",\"requestId\":\""+UUID.randomUUID()+"\"}";
         mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
     }
