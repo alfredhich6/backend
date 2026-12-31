@@ -148,7 +148,7 @@ class PurchasingInventoryReceiptIntegrationTest {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Delayed FX Supplier", "Accounts", "fx@example.test",
             "+49 30 555 0114", null, null, null));
         testPackId = createPack(ingredientId, supplier.getId().toString());
-        String[] ids = createSubmittedOrder(supplier.getId().toString(), "USD").split("\\\\|");
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "USD").split("\\|");
         String orderId = ids[0], lineId = ids[1];
         String deliveryPayload = receiveBody("po-stock-receipt-0003", lineId, "1.5", "");
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
