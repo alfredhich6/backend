@@ -24,6 +24,9 @@ public class DailySalesCloseout {
     @Column(name = "completed_order_count") private Integer completedOrderCount;
     @Column(name = "paid_order_count") private Integer paidOrderCount;
     @Column(name = "unpaid_order_count") private Integer unpaidOrderCount;
+    @Column(name = "comped_order_count", nullable = false) private Integer compedOrderCount = 0;
+    @Column(name = "discount_total", nullable = false, precision = 12, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
+    @Column(name = "refund_total", nullable = false, precision = 12, scale = 2) private BigDecimal refundTotal = BigDecimal.ZERO;
     @Column(name = "gross_sales", precision = 12, scale = 2) private BigDecimal grossSales;
     @Column(name = "cash_collected", precision = 12, scale = 2) private BigDecimal cashCollected;
     @Column(name = "card_collected", precision = 12, scale = 2) private BigDecimal cardCollected;
@@ -49,8 +52,9 @@ public class DailySalesCloseout {
         this.status = "OPEN";
     }
 
-    public void close(int completedOrderCount, int paidOrderCount, int unpaidOrderCount,
-                      BigDecimal grossSales, BigDecimal cashCollected, BigDecimal cardCollected,
+    public void close(int completedOrderCount, int paidOrderCount, int unpaidOrderCount, int compedOrderCount,
+                      BigDecimal grossSales, BigDecimal discountTotal, BigDecimal refundTotal,
+                      BigDecimal cashCollected, BigDecimal cardCollected,
                       BigDecimal otherCollected, BigDecimal unpaidBalance, BigDecimal countedCash,
                       BigDecimal externalCardBatchTotal, String varianceReason, String notes,
                       String closedBy) {
@@ -58,6 +62,9 @@ public class DailySalesCloseout {
         this.completedOrderCount = completedOrderCount;
         this.paidOrderCount = paidOrderCount;
         this.unpaidOrderCount = unpaidOrderCount;
+        this.compedOrderCount = compedOrderCount;
+        this.discountTotal = discountTotal;
+        this.refundTotal = refundTotal;
         this.grossSales = grossSales;
         this.cashCollected = cashCollected;
         this.cardCollected = cardCollected;
@@ -91,6 +98,9 @@ public class DailySalesCloseout {
     public Integer getCompletedOrderCount() { return completedOrderCount; }
     public Integer getPaidOrderCount() { return paidOrderCount; }
     public Integer getUnpaidOrderCount() { return unpaidOrderCount; }
+    public Integer getCompedOrderCount() { return compedOrderCount; }
+    public BigDecimal getDiscountTotal() { return discountTotal; }
+    public BigDecimal getRefundTotal() { return refundTotal; }
     public BigDecimal getGrossSales() { return grossSales; }
     public BigDecimal getCashCollected() { return cashCollected; }
     public BigDecimal getCardCollected() { return cardCollected; }
