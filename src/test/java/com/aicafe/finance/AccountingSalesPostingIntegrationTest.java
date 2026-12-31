@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.aicafe.DatabaseTestData;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.OrderStatus;
+import com.aicafe.orders.PaymentMethod;
 import com.aicafe.inventory.Ingredient;
 import com.aicafe.inventory.IngredientRepository;
 import com.aicafe.inventory.InventoryLocation;
@@ -138,7 +140,7 @@ class AccountingSalesPostingIntegrationTest {
         CafeOrder order=createOrder(true);
         order.markInventoryCostingPartiallyCosted(new BigDecimal("5.75"),"EUR",
             "Actual stock issue EUR 3.50; estimated shortage EUR 2.25 was not deducted.");
-        orders.saveAndFlush(order);
+        completeOrderEntity(order);
         Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Accounting coffee","G",null));
         InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Accounting bar",null));
         valuationEvents.saveAndFlush(new InventoryValuationEvent(UUID.randomUUID(),"inventory-sale-issue-fingerprint",
@@ -174,6 +176,7 @@ class AccountingSalesPostingIntegrationTest {
         String inventory=createAccount("1200","Inventory asset","ASSET");
         createMapping("INVENTORY_ASSET",inventory);
         CafeOrder order=createOrder(true);
+        completeOrderEntity(order);
         Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Retry coffee","G",null));
         InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Retry bar",null));
         valuationEvents.saveAndFlush(new InventoryValuationEvent(UUID.randomUUID(),"inventory-retry-fingerprint",
@@ -201,6 +204,14 @@ class AccountingSalesPostingIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
             .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    private void completeOrderEntity(CafeOrder order) {
+        order.transitionTo(OrderStatus.ACCEPTED);
+        order.transitionTo(OrderStatus.PREPARING);
+        order.transitionTo(OrderStatus.READY);
+        order.complete(PaymentMethod.CASH,new BigDecimal("10.00"),true,BigDecimal.ZERO);
+        orders.saveAndFlush(order);
     }
 
     private CafeOrder createOrder(boolean taxAssessed) {
