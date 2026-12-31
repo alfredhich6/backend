@@ -53,7 +53,7 @@ public class AccountingInventoryPostingService {
         String status=order.getInventoryCostingStatus();
         // A retryable pending inventory costing operation has not yet produced its final
         // valuation event set. Wait for the inventory retry workflow before creating a GL event.
-        if("PENDING".equals(status))return;
+        if("PENDING".equals(status)||"NOT_ASSESSED".equals(status))return;
         LocalDate date=order.getUpdatedAt().atZone(ZoneOffset.UTC).toLocalDate();
         String reference="Order "+order.getPublicId();
         List<InventoryValuationEvent> events=valuationEvents.findAllByReferenceAndEventTypeOrderByRecordedAtAsc(reference,"SALE_ISSUE");
@@ -145,8 +145,6 @@ public class AccountingInventoryPostingService {
 
     private BuildResult buildOrderCogs(CafeOrder order,LocalDate date,String currency,
             List<InventoryValuationEvent> events,BigDecimal actualCost,boolean mixedCurrency) {
-        if("NOT_ASSESSED".equals(order.getInventoryCostingStatus()))
-            return BuildResult.excluded("No recipe-based stock issue was assessed for this order; no ingredient COGS or Inventory Asset journal is created.");
         if(mixedCurrency)return BuildResult.blocked("Sale issue valuation events contain mixed currencies.");
         if(currency==null||!currency.matches("[A-Z]{3}"))return BuildResult.blocked("Actual sale issue valuation has no base currency.");
         if(events.isEmpty()||actualCost.signum()<=0)
