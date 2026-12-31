@@ -34,13 +34,18 @@ public class OrderWorkflowController {
     private final CafeTableRepository tables;
     private final InventorySaleConsumptionService saleConsumption;
     private final StaffUserRepository staffUsers;
+    private final OrderAdjustmentRepository adjustments;
+    private final OrderRefundRepository refunds;
 
     public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
-            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers) {
+            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers,
+            OrderAdjustmentRepository adjustments, OrderRefundRepository refunds) {
         this.orders = orders;
         this.tables = tables;
         this.saleConsumption = saleConsumption;
         this.staffUsers = staffUsers;
+        this.adjustments = adjustments;
+        this.refunds = refunds;
     }
 
     @GetMapping
@@ -88,6 +93,78 @@ public class OrderWorkflowController {
             });
         }
         return response(order);
+    }
+
+
+    @PostMapping("/{publicId}/discounts")
+    @Transactional
+    public OrderResponse applyDiscount(@PathVariable UUID publicId,
+            @Valid @RequestBody DiscountRequest request, Authentication authentication) {
+        requireManager(authentication);
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"RECEIVED".equals(order.getStatus()) && !"ACCEPTED".equals(order.getStatus())
+                && !"PREPARING".equals(order.getStatus()) && !"READY".equals(order.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Discounts can only be applied before order completion");
+        }
+        String reason = request.reason().trim();
+        if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A discount reason is required");
+        BigDecimal eligible;
+        CafeOrderItem item = null;
+        if (request.itemId() != null) {
+            item = order.getItems().stream().filter(line -> line.getId().equals(request.itemId())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order item not found"));
+            eligible = item.getGrossAmount().subtract(item.getDiscountTotal());
+        } else {
+            eligible = order.getTotal();
+        }
+        BigDecimal applied;
+        if ("PERCENTAGE".equals(request.method())) {
+            if (request.value().compareTo(new BigDecimal("100")) > 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Percentage discount cannot exceed 100%");
+            applied = eligible.multiply(request.value()).divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+        } else {
+            applied = request.value().setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        if (applied.signum() <= 0 || applied.compareTo(eligible) > 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Discount must be positive and cannot exceed the remaining eligible amount");
+        try {
+            if (item != null) item.applyDiscount(applied);
+            order.applyDiscount(applied);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
+        adjustments.save(new OrderAdjustment(order, item, request.method(), request.value(), applied,
+            reason, authentication.getName()));
+        return response(order);
+    }
+
+    @PostMapping("/{publicId}/refunds")
+    @Transactional
+    public OrderResponse recordRefund(@PathVariable UUID publicId,
+            @Valid @RequestBody RefundRequest request, Authentication authentication) {
+        requireManager(authentication);
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!"COMPLETED".equals(order.getStatus()) || !"PAID".equals(order.getPaymentStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only completed, paid orders can be refunded");
+        }
+        String reason = request.reason().trim();
+        if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A refund reason is required");
+        BigDecimal alreadyRefunded = refunds.totalRefunded(order.getId());
+        BigDecimal remaining = order.getPaidAmount().subtract(alreadyRefunded == null ? BigDecimal.ZERO : alreadyRefunded);
+        BigDecimal amount = request.amount().setScale(2, java.math.RoundingMode.HALF_UP);
+        if (amount.signum() <= 0 || amount.compareTo(remaining) > 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund cannot exceed the amount actually collected and not previously refunded");
+        refunds.save(new OrderRefund(order, amount, request.method(), reason, authentication.getName()));
+        return response(order);
+    }
+
+    private void requireManager(Authentication authentication) {
+        boolean manager = authentication != null && staffUsers.findByUsernameIgnoreCase(authentication.getName())
+            .filter(user -> user.isActive() && user.getRole() == StaffRole.MANAGER).isPresent();
+        if (!manager) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "Only an active Manager can apply discounts or record refunds");
     }
 
     @PostMapping("/{publicId}/inventory-costing/retry")
@@ -142,8 +219,15 @@ public class OrderWorkflowController {
             .map(item -> new OrderItemResponse(item.getMenuItemId(), item.getItemName(),
                 item.getQuantity(), item.getUnitPrice()))
             .toList();
+        BigDecimal refunded = refunds.totalRefunded(order.getId());
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
+            order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
+            refunded == null ? BigDecimal.ZERO : refunded,
+            adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
+                .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
+            refunds.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
+                .map(r -> new RefundResponse(r.getId(), r.getAmount(), r.getMethod(), r.getReason(), r.getRecordedBy(), r.getRecordedAt())).toList(),
+            order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
             order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
             isManager() ? order.getInventoryCogsAmount() : null,
