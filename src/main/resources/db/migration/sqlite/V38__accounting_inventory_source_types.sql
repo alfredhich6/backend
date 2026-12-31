@@ -45,3 +45,5 @@ ALTER TABLE ledger_source_posting_attempts_new RENAME TO ledger_source_posting_a
 CREATE INDEX idx_ledger_source_posting_status ON ledger_source_postings(status, last_attempt_at DESC);
 CREATE INDEX idx_ledger_source_posting_source ON ledger_source_postings(source_type, source_reference);
 CREATE INDEX idx_ledger_source_attempts_posting ON ledger_source_posting_attempts(posting_id, attempt_number);
+
+CREATE INDEX idx_inventory_valuation_source_event ON inventory_valuation_events(reference, event_type, recorded_at);
