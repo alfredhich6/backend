@@ -24,4 +24,20 @@ public interface SupplierCreditNoteLineRepository extends JpaRepository<Supplier
           and l.creditNote.id <> :creditNoteId
         """)
     BigDecimal previouslyCreditedAmount(@Param("invoiceLineId") UUID invoiceLineId, @Param("creditNoteId") UUID creditNoteId);
+
+    @Query("""
+        select coalesce(sum(l.creditedQuantity), 0)
+        from SupplierCreditNoteLine l
+        where l.supplierInvoiceLine.id = :invoiceLineId
+          and l.creditNote.status = 'RECORDED'
+        """)
+    BigDecimal recordedCreditedQuantity(@Param("invoiceLineId") UUID invoiceLineId);
+
+    @Query("""
+        select coalesce(sum(l.creditAmount), 0)
+        from SupplierCreditNoteLine l
+        where l.supplierInvoiceLine.id = :invoiceLineId
+          and l.creditNote.status = 'RECORDED'
+        """)
+    BigDecimal recordedCreditedAmount(@Param("invoiceLineId") UUID invoiceLineId);
 }
