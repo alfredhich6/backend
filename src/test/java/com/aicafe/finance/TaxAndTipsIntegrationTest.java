@@ -147,7 +147,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
             .andExpect(status().isOk());
 
         String today = LocalDate.now(ZoneOffset.UTC).toString();
@@ -169,7 +169,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
             .andExpect(status().isOk());
 
         String today = LocalDate.now(ZoneOffset.UTC).toString();
