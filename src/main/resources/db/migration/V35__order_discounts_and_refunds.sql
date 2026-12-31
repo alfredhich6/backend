@@ -15,6 +15,8 @@ CREATE TABLE order_refunds (
  reason VARCHAR(500) NOT NULL,
  reference VARCHAR(120),
  recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
- recorded_by VARCHAR(32) NOT NULL
+ recorded_by VARCHAR(32) NOT NULL,
+ request_key VARCHAR(64) NOT NULL UNIQUE,
+ payload_fingerprint VARCHAR(64) NOT NULL
 );
 CREATE INDEX idx_order_refunds_order_date ON order_refunds(order_id, recorded_at DESC);
