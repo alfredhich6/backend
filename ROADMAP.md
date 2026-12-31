@@ -223,3 +223,13 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Show invoiced, credited, net, paid and outstanding totals grouped by currency without FX inference.
 - [ ] Pass backend CI and merge after exact-head checks.
 - [ ] Verify history filters and supplier performance metrics on local Windows SQLite.
+
+
+## Financial module 1 — Discounts and refunds
+- [ ] Add Manager-controlled order-level percentage and fixed-amount discounts with immutable audit details.
+- [ ] Support full discounts as comped orders, with no fabricated payment tender.
+- [ ] Add partial/full immutable refunds with required reason, method and reference; protect against over-refunds and duplicate retries.
+- [ ] Keep inventory restoration separate from financial refunds.
+- [ ] Update Finance overview, sales analysis semantics and daily cash/card closeouts for discounts, refunds and comped orders.
+- [ ] Use immutable order completion time so later refunds do not double-count or re-date sales.
+- [ ] Pass backend CI and merge; locally verify on Windows SQLite.
