@@ -4,5 +4,5 @@ ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_movement_operation
 ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_posted_quantity_base NUMERIC(18,9);
 ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_base_currency VARCHAR(3);
 ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_base_value NUMERIC(24,9);
-ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_posted_at TEXT;
+ALTER TABLE purchase_order_receipt_lines ADD COLUMN inventory_posted_at TIMESTAMP;
 CREATE INDEX idx_po_receipt_lines_inventory_status ON purchase_order_receipt_lines(inventory_posting_status);
