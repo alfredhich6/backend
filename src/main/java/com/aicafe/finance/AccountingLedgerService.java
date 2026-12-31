@@ -17,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccountingLedgerService {
     private final LedgerAccountRepository accounts;
     private final JournalEntryRepository journals;
-    public AccountingLedgerService(LedgerAccountRepository accounts,JournalEntryRepository journals){this.accounts=accounts;this.journals=journals;}
+    private final LedgerAccountMappingVersionRepository mappings;
+    public AccountingLedgerService(LedgerAccountRepository accounts,JournalEntryRepository journals,LedgerAccountMappingVersionRepository mappings){this.accounts=accounts;this.journals=journals;this.mappings=mappings;}
 
     @Transactional(readOnly=true)
     public List<LedgerAccount> accounts(){return accounts.findAllByOrderByAccountCodeAsc();}
@@ -33,6 +34,7 @@ public class AccountingLedgerService {
     @Transactional
     public LedgerAccount deactivateAccount(UUID id,String actor){
         LedgerAccount account=accounts.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found"));
+        if(mappings.existsCurrentMappingForAccount(id,java.time.LocalDate.now(java.time.ZoneOffset.UTC)))throw new ResponseStatusException(HttpStatus.CONFLICT,"An account used by a current source mapping cannot be deactivated; update the mapping first");
         try { account.deactivate(actor);return accounts.saveAndFlush(account); }
         catch(IllegalStateException ex){throw new ResponseStatusException(HttpStatus.CONFLICT,ex.getMessage(),ex);}
     }

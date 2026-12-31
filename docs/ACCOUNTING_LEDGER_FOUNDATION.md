@@ -1,6 +1,6 @@
 # Accounting and Financial Statements — General Ledger Foundation
 
-Status: architecture gate for the first Accounting milestone (2026-12-31).
+Status: Stage A ledger foundation is merged; Stage B opening balances and account mapping configuration is under implementation (2026-12-31).
 
 ## Purpose
 
@@ -64,6 +64,26 @@ Do not enable automatic posting until each source has a documented mapping and i
 6. Cash closeouts: reconcile cash and external card batch clearing balances. Do not post gross sales again from a closeout snapshot.
 
 Each source posting needs a unique source identity, source event timestamp, accounting effective date, currency, mapping version, and audit trail. Late corrections must use adjustment/reversal entries.
+
+
+## Stage B — opening balances and account mappings
+
+### Opening balances
+- A Manager records one opening-balance batch per currency. The batch requires an effective date and an evidence description; account balances are entered explicitly and are never inferred from sales, Purchasing, Inventory, or expense history.
+- Each account appears at most once in a batch. Amounts must be positive, have at most two decimal places, use one currency, and identify either a debit or a credit balance.
+- If entered balances do not net to zero, the Manager must explicitly select an active Equity account as the balancing offset. The API creates and immediately posts one balanced `OPENING_BALANCE` journal and stores a batch record linked to that journal.
+- The batch and journal share an idempotency request ID and payload fingerprint. Identical retries return the existing batch; changed-payload reuse conflicts. A unique currency constraint prevents a second opening batch for that currency.
+- Opening batches are immutable. Corrections use the normal reversal and adjustment journal workflow; they do not overwrite the original opening entry.
+
+### Effective-dated source mappings
+- Mapping versions are append-only and keyed by an explicit source role. Every version records the target account, effective-from date, reason, Manager actor, timestamp, request ID and payload fingerprint.
+- Mapping changes cannot be backdated. A new version must have a later effective date than the previous version; historical versions remain available for source-date resolution.
+- The API exposes mapping definitions, full version history and the effective mapping set for a supplied accounting date.
+- Known source roles enforce account type: revenue and contra-revenue discounts/refunds to REVENUE, tax/tips/payables to LIABILITY, tender/receivable/inventory assets to ASSET, COGS/operating costs to EXPENSE, and opening-balance equity to EQUITY. Custom `EXPENSE_<CATEGORY>` keys are allowed for future category-specific expense mapping.
+- A currently effective mapping prevents its target account from being deactivated. The Manager must first schedule a replacement mapping.
+- Mapping configuration does not itself post operational transactions. Automatic source posting remains Stage C and must resolve the mapping effective on the source event's accounting date.
+
+Stage B intentionally does not infer statutory tax recoverability, supplier FX, historical account assignments, or opening balances. No source event is posted merely because a mapping exists.
 
 ## Financial statement release gates
 
