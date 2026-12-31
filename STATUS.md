@@ -450,3 +450,15 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Delayed valuation is blocked after subsequent stock movements to avoid retroactively overstating remaining stock; use the existing confirmed-on-hand cost-evidence workflow for later reconciliation.
 - Added SQLite V25 and PostgreSQL V31 migrations, with integration tests for exact-once posting, moving weighted-average value, foreign-currency unvalued stock, FX retry and delayed-retry safety.
 - Backend CI run #52947077642 passed Maven integration tests and packaging. Awaiting exact-head verification after documentation updates and frontend PR #99.
+
+
+## Supplier invoices — implementation in progress
+- Backend PR #75 adds Manager-only supplier invoice draft creation/editing, recording and draft voiding.
+- Invoice currency is inherited from its submitted purchase order; no foreign exchange is inferred.
+- Invoice subtotal and total are calculated server-side from entered invoice line prices and explicit tax amount.
+- Three-way matching compares cumulative invoice quantities with ordered and received quantities and checks invoice unit prices against PO prices.
+- Match outcomes: `MATCHED`, `PENDING_RECEIPT`, and `DISCREPANCY`, with line-level explanations and recorded receipt/invoice quantity snapshots.
+- Pending-receipt matches refresh dynamically when later deliveries arrive.
+- Recorded invoices cannot be edited or voided; duplicate supplier invoice numbers are rejected case-insensitively.
+- SQLite V26 and PostgreSQL V32 migrations and integration tests added. Backend CI run #52948931976 passed.
+- Remaining Purchasing finance work: supplier credit notes, supplier payment allocation and accounts-payable aging.
