@@ -201,11 +201,11 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"requestId\\":\\"30000000-0000-4000-8000-000000000001\\",\\"method\\":\\"FIXED\\",\\"value\\":1.00,\\"itemId\\":\\""+itemId+"\\",\\"reason\\":\\"Courtesy\\\"}"))
+                .content("{\"requestId\":\"30000000-0000-4000-8000-000000000001\",\"method\":\"FIXED\",\"value\":1.00,\"itemId\":\""+itemId+"\",\"reason\":\"Courtesy\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3.50));
         UUID discountId = adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).get(0).getId();
         String reversePath = path + "/discounts/" + discountId + "/reversal";
-        String payload = "{\\"requestId\\":\\"30000000-0000-4000-8000-000000000002\\",\\"reason\\":\\"Applied in error\\\"}";
+        String payload = "{\"requestId\":\"30000000-0000-4000-8000-000000000002\",\"reason\":\"Applied in error\"}";
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(reversePath).with(user("owner").roles("MANAGER")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(payload))
@@ -217,7 +217,7 @@ class OrderDiscountRefundIntegrationTest {
         }
         mvc.perform(post(reversePath).with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"requestId\\":\\"30000000-0000-4000-8000-000000000003\\",\\"reason\\":\\"Second reversal\\\"}"))
+                .content("{\"requestId\":\"30000000-0000-4000-8000-000000000003\",\"reason\":\"Second reversal\"}"))
             .andExpect(status().isConflict());
         org.junit.jupiter.api.Assertions.assertEquals(2,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).size());
