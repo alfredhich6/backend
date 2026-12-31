@@ -113,6 +113,7 @@ public class OrderWorkflowController {
     }
 
     @PostMapping("/{publicId}/refunds")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public OrderResponse recordRefund(@PathVariable UUID publicId,
             @Valid @RequestBody RefundRequest request, Authentication authentication) {
@@ -219,7 +220,7 @@ public class OrderWorkflowController {
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
     public record DiscountRequest(@NotNull DiscountType type,
-        @NotNull @DecimalMin("0.0001") @Digits(integer = 3, fraction = 4) BigDecimal value,
+        @NotNull @DecimalMin("0.01") @Digits(integer = 3, fraction = 2) BigDecimal value,
         @NotBlank @Size(max = 500) String reason) {}
     public record RefundRequest(@NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
         @NotNull PaymentMethod method, @NotBlank @Size(max = 500) String reason,
