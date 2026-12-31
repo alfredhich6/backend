@@ -426,3 +426,15 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Adds forward-only PostgreSQL V28 and SQLite V22 migrations and integration tests for permissions, totals, draft lifecycle, immutability after submission, inactive suppliers and date validation.
 - Delivery receiving, partial receiving, supplier invoice matching and Inventory stock-ledger integration are deliberately deferred to subsequent increments.
 - CI and review are pending; do not merge until required checks pass.
+
+
+## Purchasing delivery receiving — implementation in progress
+- Backend branch: `feature/purchasing-delivery-receiving`.
+- Adds immutable receipt headers and line snapshots, with separate SQLite V23 and PostgreSQL V29 migrations.
+- Adds Manager-only partial/final receiving endpoints and receiving history.
+- Order-line responses expose cumulative received and outstanding quantities; order receiving status is derived from receipt totals.
+- Prevents over-receiving and uses an order-level lock for concurrent receipt protection.
+- Request keys are idempotent; same-key/different-payload retries are rejected.
+- This increment intentionally does not write Inventory stock movements or valuation. Purchasing remains usable without Inventory.
+- Integration tests cover partial then final delivery, outstanding quantities, history, over-receipt rejection, authorization and idempotent retry behavior.
+- CI/review pending. Do not merge until required checks pass.

@@ -148,3 +148,13 @@ All endpoints require an active Manager session. State-changing requests require
 - POST /staff/purchasing/orders/{id}/cancel — cancel a DRAFT or ORDERED order; a reason is required and retained.
 - Each line records description, quantity, unit, unit price, and line total. Line total is quantity × unit price rounded HALF_UP to two decimals; order total is the sum of stored line totals.
 - Purchase order lines do not require Inventory ingredients or purchase packs. Tax is not guessed. Delivery receiving, partial receipts, inventory movements, invoice matching and AP aging are separate follow-on increments.
+
+
+## Purchasing — delivery receiving (Manager-only)
+All endpoints require an active Manager session. State-changing requests require CSRF.
+- `GET /staff/purchasing/orders/{id}` includes each line's cumulative `receivedQuantity` and `outstandingQuantity`, plus a derived `receivingStatus` of `NOT_RECEIVED`, `PARTIALLY_RECEIVED`, or `RECEIVED`.
+- `POST /staff/purchasing/orders/{id}/receipts` records a partial or final delivery. Body: `{"requestKey":"unique-retry-key","receivedAt":"2026-12-31T12:00:00Z","reference":"DN-100","notes":"Boxes checked","lines":[{"purchaseOrderLineId":"<uuid>","quantity":1.5}]}`. Received date, reference and notes are optional; requestKey and at least one positive delivered line are required.
+- `GET /staff/purchasing/orders/{id}/receipts` returns the immutable receiving history for that order.
+- A receipt may include multiple purchase-order lines. The backend rejects quantities above each line's outstanding balance. Partial receipts remain open for further receiving; full receipt is reflected in the derived receivingStatus while the submitted order status remains ORDERED.
+- Request keys are idempotent. Retrying the same key and payload returns the original receipt; reusing a key with a different payload returns HTTP 409. Order-level locking prevents concurrent over-receiving.
+- Each receipt stores its timestamp, reference, notes, actor and delivered line quantities. This increment is independent of Inventory and creates no stock movements or valuation changes. Optional Inventory mapping and stock receipt integration will be a separate increment.
