@@ -8,7 +8,9 @@ CREATE TABLE supplier_payments (
  reference VARCHAR(120),
  notes VARCHAR(1000),
  recorded_at TIMESTAMP WITH TIME ZONE NOT NULL,
- recorded_by VARCHAR(32) NOT NULL
+ recorded_by VARCHAR(32) NOT NULL,
+ request_key VARCHAR(64) NOT NULL UNIQUE,
+ payload_fingerprint VARCHAR(64) NOT NULL
 );
 CREATE INDEX idx_supplier_payments_supplier_date ON supplier_payments(supplier_id, payment_date DESC);
 CREATE TABLE supplier_payment_allocations (
