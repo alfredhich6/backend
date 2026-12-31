@@ -114,39 +114,69 @@ public class InventorySaleConsumptionService {
             if (onHand == null) onHand = BigDecimal.ZERO;
             onHand = onHand.max(BigDecimal.ZERO).setScale(SCALE, RoundingMode.HALF_UP);
             BigDecimal issued = issue.quantity.min(onHand).setScale(SCALE, RoundingMode.HALF_UP);
-            if (issued.compareTo(issue.quantity) < 0) {
-                BigDecimal shortage = issue.quantity.subtract(issued).setScale(SCALE, RoundingMode.HALF_UP);
-                notes.add(ingredient.getName() + " at " + location.getName() + ": issued "
-                    + canonical(issued) + " of " + canonical(issue.quantity) + " " + ingredient.getBaseUnit()
-                    + "; " + canonical(shortage) + " shortage was not deducted or costed.");
-            }
-            if (issued.signum() == 0) continue;
-
+            BigDecimal shortage = issue.quantity.subtract(issued).max(BigDecimal.ZERO)
+                .setScale(SCALE, RoundingMode.HALF_UP);
             InventoryValuationBalance state = valuationBalances
                 .findByIngredient_IdAndLocation_Id(issue.ingredientId, issue.locationId).orElse(null);
             boolean valuedAndSynchronized = state != null && "VALUED".equals(state.getStatus())
                 && currency.equals(state.getCurrency()) && state.getQuantityBase().compareTo(onHand) == 0;
             BigDecimal issueValue = null;
             if (valuedAndSynchronized) {
-                issueValue = issued.compareTo(state.getQuantityBase()) == 0
-                    ? state.getInventoryValue().setScale(SCALE, RoundingMode.HALF_UP)
-                    : state.averageUnitCost().multiply(issued).setScale(SCALE, RoundingMode.HALF_UP);
-                if (issueValue.signum() < 0 || issueValue.precision() > 24) {
-                    notes.add(ingredient.getName() + " at " + location.getName()
-                        + ": stock was issued, but its cost exceeded supported precision and was not posted.");
-                    issueValue = null;
-                } else {
-                    totalCost = totalCost.add(issueValue).setScale(SCALE, RoundingMode.HALF_UP);
-                    hasValuedCost = true;
+                BigDecimal averageUnitCost = onHand.signum() > 0 ? state.averageUnitCost() : null;
+                if (issued.signum() > 0) {
+                    issueValue = issued.compareTo(state.getQuantityBase()) == 0
+                        ? state.getInventoryValue().setScale(SCALE, RoundingMode.HALF_UP)
+                        : averageUnitCost.multiply(issued).setScale(SCALE, RoundingMode.HALF_UP);
+                    if (issueValue.signum() < 0 || issueValue.precision() > 24) {
+                        notes.add(ingredient.getName() + " at " + location.getName()
+                            + ": stock was issued, but its cost exceeded supported precision and was not posted.");
+                        issueValue = null;
+                    } else {
+                        totalCost = totalCost.add(issueValue).setScale(SCALE, RoundingMode.HALF_UP);
+                        hasValuedCost = true;
+                    }
+                }
+                if (shortage.signum() > 0) {
+                    if (averageUnitCost == null) {
+                        notes.add(ingredient.getName() + " at " + location.getName() + ": "
+                            + canonical(shortage) + " " + ingredient.getBaseUnit()
+                            + " shortage has no remaining positive-stock average cost; its estimated cost was not posted.");
+                    } else {
+                        BigDecimal estimatedShortageCost = averageUnitCost.multiply(shortage)
+                            .setScale(SCALE, RoundingMode.HALF_UP);
+                        if (estimatedShortageCost.signum() >= 0 && estimatedShortageCost.precision() <= 24) {
+                            totalCost = totalCost.add(estimatedShortageCost).setScale(SCALE, RoundingMode.HALF_UP);
+                            hasValuedCost = true;
+                            notes.add(ingredient.getName() + " at " + location.getName() + ": issued "
+                                + canonical(issued) + " of " + canonical(issue.quantity) + " "
+                                + ingredient.getBaseUnit() + "; " + canonical(shortage) + " shortage was not "
+                                + "deducted from stock. Its estimated cost " + currency + " "
+                                + canonical(estimatedShortageCost) + " was included in order COGS using the "
+                                + "last known moving-average cost " + currency + " "
+                                + canonical(averageUnitCost) + " per " + ingredient.getBaseUnit() + ".");
+                        } else {
+                            notes.add(ingredient.getName() + " at " + location.getName()
+                                + ": shortage cost exceeded supported precision and was not posted.");
+                        }
+                    }
                 }
             } else {
                 String valuationStatus = state == null ? "UNVALUED" : state.getStatus();
-                notes.add(ingredient.getName() + " at " + location.getName() + ": "
-                    + canonical(issued) + " " + ingredient.getBaseUnit()
-                    + " was issued from stock, but its cost was not posted because valuation is "
-                    + valuationStatus + ".");
+                if (issued.signum() > 0) {
+                    notes.add(ingredient.getName() + " at " + location.getName() + ": "
+                        + canonical(issued) + " " + ingredient.getBaseUnit()
+                        + " was issued from stock, but its cost was not posted because valuation is "
+                        + valuationStatus + ".");
+                }
+                if (shortage.signum() > 0) {
+                    notes.add(ingredient.getName() + " at " + location.getName() + ": "
+                        + canonical(shortage) + " " + ingredient.getBaseUnit()
+                        + " shortage was not deducted from stock or costed because valuation is "
+                        + valuationStatus + ".");
+                }
             }
-            prepared.add(new PreparedIssue(issue, ingredient, location, onHand, issued, issueValue));
+            if (issued.signum() > 0)
+                prepared.add(new PreparedIssue(issue, ingredient, location, onHand, issued, issueValue));
         }
 
         String reference = "Order " + order.getPublicId();
