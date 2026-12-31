@@ -362,7 +362,7 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Stage E: Trial Balance, Profit and Loss, and Balance Sheet only after source coverage and reconciliation gates pass.
 
 
-## Accounting — Stage B opening balances and account mappings (in progress, 2026-12-31)
+## Accounting — Stage B opening balances and account mappings merged (2026-12-31)
 
 - [x] Add one evidence-backed opening balance batch per currency, linked to one immediately posted balanced journal.
 - [x] Require explicit account debit/credit balances and an Equity offset account when entered balances do not net to zero.
@@ -370,7 +370,7 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Add append-only effective-dated source-account mapping versions with Manager audit metadata and no backdating.
 - [x] Enforce mapping key/account-type compatibility and prevent deactivation of accounts used by current mappings.
 - [x] Add mapping history and effective-date resolution APIs.
-- [ ] Pass backend CI on the exact PR head; resolve any migration or integration-test failures before merge.
-- [ ] Add matching Manager UI for opening balances and mapping configuration.
+- [x] Backend PR #93 merged to main as `4f78694c8b21d4fae2eb14c237d7798693a8b79c`; exact-head CI passed on `152fc85a0951bfb238633dcc91c03885c7e8c67e` (run 53007281000) and post-merge CI passed (run 53007754522).
+- [x] Frontend Manager controls merged in frontend PR #119 as `d4aacf3b60acfe1e3eaee68f2a5769c922a527dc`; exact-head CI passed on `36b5f4e198797e999b1f5bf9eb9682c0abff0612` (run 53007914654). Post-merge frontend workflow is pending.
 - [ ] Local Windows SQLite testing remains deferred.
 
