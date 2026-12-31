@@ -23,6 +23,7 @@ public class OrderRefund {
         this.method = method; this.reason = reason; this.recordedBy = recordedBy; this.recordedAt = Instant.now();
     }
     public UUID getId() { return id; }
+    public UUID getOrderPublicId() { return order.getPublicId(); }
     public BigDecimal getAmount() { return amount; }
     public String getMethod() { return method; }
     public String getReason() { return reason; }
