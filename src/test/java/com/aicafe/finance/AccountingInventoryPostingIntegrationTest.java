@@ -118,13 +118,13 @@ class AccountingInventoryPostingIntegrationTest {
 
     private String createAccount(String code,String name,String type) throws Exception {
         MvcResult result=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("inventory-ledger-manager").roles("MANAGER")).with(csrf())
-            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\""+code+"\\",\\"name\\":\\""+name+"\\",\\"type\\":\\""+type+"\\"}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\""+code+"\",\"name\":\""+name+"\",\"type\":\""+type+"\"}"))
             .andExpect(status().isCreated()).andReturn();
         return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
 
     private void createMapping(String key,String accountId) throws Exception {
-        String body="{\\"mappingKey\\":\\""+key+"\\",\\"accountId\\":\\""+accountId+"\\",\\"effectiveFrom\\":\\""+today()+"\\",\\"reason\\":\\"Inventory accounting setup\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\"}";
+        String body="{\"mappingKey\":\""+key+"\",\"accountId\":\""+accountId+"\",\"effectiveFrom\":\""+today()+"\",\"reason\":\"Inventory accounting setup\",\"requestId\":\""+UUID.randomUUID()+"\"}";
         mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("inventory-ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
     }
