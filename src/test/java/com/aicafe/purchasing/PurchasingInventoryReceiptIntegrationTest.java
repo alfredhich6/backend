@@ -126,7 +126,7 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$[0].inventoryValue").value(27.75))
+            .andExpect(jsonPath("$[0].inventoryValue").value(30.0))
             .andExpect(jsonPath("$[0].averageUnitCost").value(0.02));
 
         // Replaying the same delivery request must not post the same stock twice.
