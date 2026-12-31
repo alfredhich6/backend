@@ -18,6 +18,8 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -28,11 +30,13 @@ public class PurchasingService {
  private final PurchaseOrderReceiptLineRepository receiptLines;
  private final IngredientPurchasePackRepository purchasePacks;
  private final InventoryLocationRepository inventoryLocations;
+ private final PurchasingInventoryPostingService inventoryPosting;
  public PurchasingService(PurchaseOrderRepository orders, SupplierRepository suppliers,
    PurchaseOrderReceiptRepository receipts, PurchaseOrderReceiptLineRepository receiptLines,
-   IngredientPurchasePackRepository purchasePacks, InventoryLocationRepository inventoryLocations) {
+   IngredientPurchasePackRepository purchasePacks, InventoryLocationRepository inventoryLocations,
+   PurchasingInventoryPostingService inventoryPosting) {
   this.orders=orders; this.suppliers=suppliers; this.receipts=receipts; this.receiptLines=receiptLines;
-  this.purchasePacks=purchasePacks; this.inventoryLocations=inventoryLocations;
+  this.purchasePacks=purchasePacks; this.inventoryLocations=inventoryLocations; this.inventoryPosting=inventoryPosting;
  }
  @Transactional(readOnly=true) public List<PurchaseOrderView> list(){return orders.findTop200ByOrderByCreatedAtDesc().stream().map(this::view).toList();}
  @Transactional(readOnly=true) public PurchaseOrderView get(UUID id){return view(requireOrder(id));}
@@ -97,6 +101,7 @@ public class PurchasingService {
   var prior=receipts.findByRequestKey(request.requestKey());
   if(prior.isPresent()) {
    if(!prior.get().getRequestHash().equals(hash)) throw new ResponseStatusException(HttpStatus.CONFLICT,"This request key was already used for a different receipt");
+   scheduleInventoryPosting(prior.get(), request, actor);
    return receiptView(prior.get());
   }
   if(!"ORDERED".equals(order.getStatus())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Only submitted purchase orders can receive deliveries");
@@ -115,7 +120,28 @@ public class PurchasingService {
    if(item.quantity().compareTo(outstanding)>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Delivered quantity exceeds outstanding quantity for: "+line.getDescription());
    receipt.addLine(new PurchaseOrderReceiptLine(line,item.quantity()));
   }
-  return receiptView(receipts.saveAndFlush(receipt));
+  PurchaseOrderReceipt saved=receipts.saveAndFlush(receipt);
+  scheduleInventoryPosting(saved, request, actor);
+  return receiptView(saved);
+ }
+ private void scheduleInventoryPosting(PurchaseOrderReceipt receipt, PurchasingController.ReceiveRequest request, String actor) {
+  List<UUID> pendingLineIds=receipt.getLines().stream()
+   .filter(line -> "PENDING".equals(line.getInventoryPostingStatus()) || "FAILED".equals(line.getInventoryPostingStatus()))
+   .map(PurchaseOrderReceiptLine::getId).toList();
+  if(pendingLineIds.isEmpty()) return;
+  TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+   @Override public void afterCommit() {
+    for(UUID lineId:pendingLineIds) {
+     try {
+      inventoryPosting.postLine(lineId, request.exchangeRateToBase(), request.exchangeRateDate(),
+       request.exchangeRateSource(), actor);
+     } catch(RuntimeException failure) {
+      try { inventoryPosting.markFailed(lineId, failure.getMessage()); }
+      catch(RuntimeException ignored) { /* Receipt remains durable; status can be reconciled on retry. */ }
+     }
+    }
+   }
+  });
  }
  @Transactional(readOnly=true)
  public List<ReceiptView> receiptHistory(UUID orderId) {
@@ -125,7 +151,8 @@ public class PurchasingService {
  private String receiptHash(UUID orderId,PurchasingController.ReceiveRequest request) {
   try {
    StringBuilder value=new StringBuilder(orderId.toString()).append('|').append(request.receivedAt()).append('|')
-    .append(request.reference()).append('|').append(request.notes());
+    .append(request.reference()).append('|').append(request.notes()).append('|')
+    .append(request.exchangeRateToBase()).append('|').append(request.exchangeRateDate()).append('|').append(request.exchangeRateSource());
    request.lines().stream().sorted(java.util.Comparator.comparing(l->l.purchaseOrderLineId().toString()))
     .forEach(l->value.append('|').append(l.purchaseOrderLineId()).append(':').append(l.quantity().stripTrailingZeros().toPlainString()));
    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.toString().getBytes(StandardCharsets.UTF_8)));
@@ -151,11 +178,14 @@ public class PurchasingService {
   return new PurchaseOrderView(o.getId(),o.getSupplier().getId(),o.getSupplier().getName(),o.getOrderDate(),o.getExpectedDeliveryDate(),o.getCurrency(),o.getStatus(),receivingStatus,o.getNotes(),o.getCreatedAt(),o.getUpdatedAt(),o.getCreatedBy(),o.getSubmittedAt(),o.getCancelledAt(),o.getCancellationReason(),total,lines);
  }
  private ReceiptView receiptView(PurchaseOrderReceipt receipt){
-  List<ReceiptLineView> lines=receipt.getLines().stream().map(l->new ReceiptLineView(l.getPurchaseOrderLine().getId(),l.getPurchaseOrderLine().getDescription(),l.getPurchaseOrderLine().getUnit(),l.getReceivedQuantity())).toList();
+  List<ReceiptLineView> lines=receipt.getLines().stream().map(l->new ReceiptLineView(l.getId(),
+   l.getPurchaseOrderLine().getId(),l.getPurchaseOrderLine().getDescription(),l.getPurchaseOrderLine().getUnit(),
+   l.getReceivedQuantity(),l.getInventoryPostingStatus(),l.getInventoryPostingNote(),
+   l.getInventoryPostedQuantityBase(),l.getInventoryBaseCurrency(),l.getInventoryBaseValue(),l.getInventoryPostedAt())).toList();
   return new ReceiptView(receipt.getId(),receipt.getPurchaseOrder().getId(),receipt.getReceivedAt(),receipt.getReference(),receipt.getNotes(),receipt.getCreatedAt(),receipt.getCreatedBy(),lines);
  }
  public record PurchaseOrderLineView(UUID id,int lineNumber,String description,BigDecimal quantity,String unit,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal receivedQuantity,BigDecimal outstandingQuantity,UUID inventoryPurchasePackId,String inventoryPackLabel,UUID inventoryIngredientId,String inventoryIngredientName,String inventoryBaseUnit,UUID inventoryLocationId,String inventoryLocationName){}
  public record PurchaseOrderView(UUID id,UUID supplierId,String supplierName,LocalDate orderDate,LocalDate expectedDeliveryDate,String currency,String status,String receivingStatus,String notes,Instant createdAt,Instant updatedAt,String createdBy,Instant submittedAt,Instant cancelledAt,String cancellationReason,BigDecimal totalAmount,List<PurchaseOrderLineView> lines){}
- public record ReceiptLineView(UUID purchaseOrderLineId,String description,String unit,BigDecimal receivedQuantity){}
+ public record ReceiptLineView(UUID id,UUID purchaseOrderLineId,String description,String unit,BigDecimal receivedQuantity,String inventoryPostingStatus,String inventoryPostingNote,BigDecimal inventoryPostedQuantityBase,String inventoryBaseCurrency,BigDecimal inventoryBaseValue,Instant inventoryPostedAt){}
  public record ReceiptView(UUID id,UUID purchaseOrderId,Instant receivedAt,String reference,String notes,Instant createdAt,String createdBy,List<ReceiptLineView> lines){}
 }
