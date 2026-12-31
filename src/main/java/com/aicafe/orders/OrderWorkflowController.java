@@ -278,6 +278,11 @@ public class OrderWorkflowController {
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
                                 BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
-                                Instant paidAt, String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
-                                String inventoryCogsCurrency, String inventoryCostingNote, boolean inventoryCostingRetryable, List<OrderItemResponse> items) {}
+                                Instant paidAt, BigDecimal subtotal, BigDecimal discountAmount,
+                                String discountType, BigDecimal discountValue, String discountReason,
+                                Instant discountAppliedAt, String discountAppliedBy, BigDecimal refundedAmount,
+                                BigDecimal remainingRefundableAmount, List<RefundView> refunds,
+                                String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
+                                String inventoryCogsCurrency, String inventoryCostingNote,
+                                boolean inventoryCostingRetryable, List<OrderItemResponse> items) {}
 }
