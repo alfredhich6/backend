@@ -23,8 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class AccountingConfigurationService {
     private static final Map<String,String> MAPPING_TYPES=Map.ofEntries(
         Map.entry("SALES_REVENUE","REVENUE"),
-        Map.entry("SALES_DISCOUNTS","EXPENSE"),
-        Map.entry("SALES_REFUNDS","EXPENSE"),
+        Map.entry("SALES_DISCOUNTS","REVENUE"),
+        Map.entry("SALES_REFUNDS","REVENUE"),
         Map.entry("SALES_TAX_PAYABLE","LIABILITY"),
         Map.entry("TIPS_PAYABLE","LIABILITY"),
         Map.entry("TENDER_CASH","ASSET"),
@@ -41,8 +41,8 @@ public class AccountingConfigurationService {
     );
     private static final Map<String,String> MAPPING_DESCRIPTIONS=Map.ofEntries(
         Map.entry("SALES_REVENUE","Revenue recognized from completed orders."),
-        Map.entry("SALES_DISCOUNTS","Discounts recorded against sales."),
-        Map.entry("SALES_REFUNDS","Sales refund adjustments, excluding tax and tips."),
+        Map.entry("SALES_DISCOUNTS","Contra-revenue account for discounts applied to sales."),
+        Map.entry("SALES_REFUNDS","Contra-revenue account for sales refunds, excluding tax and tips."),
         Map.entry("SALES_TAX_PAYABLE","Tax collected and owed to tax authorities."),
         Map.entry("TIPS_PAYABLE","Tips collected for staff or distribution."),
         Map.entry("TENDER_CASH","Cash tender received at the café."),
