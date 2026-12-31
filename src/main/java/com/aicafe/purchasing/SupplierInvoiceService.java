@@ -21,16 +21,19 @@ public class SupplierInvoiceService {
     private final PurchaseOrderReceiptLineRepository receiptLines;
     private final SupplierCreditNoteRepository creditNotes;
     private final SupplierCreditNoteLineRepository creditNoteLines;
+    private final SupplierPaymentAllocationRepository paymentAllocations;
 
     public SupplierInvoiceService(SupplierInvoiceRepository invoices, SupplierInvoiceLineRepository invoiceLines,
             PurchaseOrderRepository orders, PurchaseOrderReceiptLineRepository receiptLines,
-            SupplierCreditNoteRepository creditNotes, SupplierCreditNoteLineRepository creditNoteLines) {
+            SupplierCreditNoteRepository creditNotes, SupplierCreditNoteLineRepository creditNoteLines,
+            SupplierPaymentAllocationRepository paymentAllocations) {
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.orders = orders;
         this.receiptLines = receiptLines;
         this.creditNotes = creditNotes;
         this.creditNoteLines = creditNoteLines;
+        this.paymentAllocations = paymentAllocations;
     }
 
     @Transactional(readOnly = true)
@@ -189,13 +192,15 @@ public class SupplierInvoiceService {
         }
         BigDecimal creditedAmount = creditNotes.recordedCreditsForInvoice(invoice.getId());
         BigDecimal netPayableAmount = invoice.getTotalAmount().subtract(creditedAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal paidAmount = paymentAllocations.totalPaid(invoice.getId());
+        BigDecimal outstandingAmount = netPayableAmount.subtract(paidAmount).setScale(2, RoundingMode.HALF_UP);
         BigDecimal creditedTaxAmount = creditNotes.recordedTaxCreditsForInvoice(invoice.getId());
         BigDecimal remainingCreditableTax = invoice.getTaxAmount().subtract(creditedTaxAmount).max(BigDecimal.ZERO);
         return new InvoiceView(invoice.getId(), invoice.getSupplier().getId(), invoice.getSupplier().getName(),
             invoice.getPurchaseOrder().getId(), invoice.getPurchaseOrder().getOrderDate(),
             invoice.getInvoiceNumber(), invoice.getInvoiceDate(), invoice.getDueDate(), invoice.getCurrency(),
             effectiveStatus, invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTotalAmount(),
-            creditedAmount, netPayableAmount, creditedTaxAmount, remainingCreditableTax, invoice.getNotes(), invoice.getVoidReason(),
+            creditedAmount, netPayableAmount, paidAmount, outstandingAmount, creditedTaxAmount, remainingCreditableTax, invoice.getNotes(), invoice.getVoidReason(),
             invoice.getCreatedAt(), invoice.getUpdatedAt(), invoice.getCreatedBy(), invoice.getRecordedAt(), lines);
     }
 
@@ -209,7 +214,8 @@ public class SupplierInvoiceService {
     public record InvoiceView(UUID id, UUID supplierId, String supplierName, UUID purchaseOrderId,
             LocalDate purchaseOrderDate, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
             String currency, String status, BigDecimal subtotal, BigDecimal taxAmount, BigDecimal totalAmount,
-            BigDecimal creditedAmount, BigDecimal netPayableAmount, BigDecimal creditedTaxAmount,
+            BigDecimal creditedAmount, BigDecimal netPayableAmount, BigDecimal paidAmount, BigDecimal outstandingAmount,
+            BigDecimal creditedTaxAmount,
             BigDecimal remainingCreditableTax, String notes, String voidReason, Instant createdAt, Instant updatedAt, String createdBy,
             Instant recordedAt, List<InvoiceLineView> lines) {}
 }

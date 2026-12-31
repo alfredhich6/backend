@@ -461,4 +461,15 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Pending-receipt matches refresh dynamically when later deliveries arrive.
 - Recorded invoices cannot be edited or voided; duplicate supplier invoice numbers are rejected case-insensitively.
 - SQLite V26 and PostgreSQL V32 migrations and integration tests added. Backend CI run #52948931976 passed.
-- Remaining Purchasing finance work: supplier credit notes, supplier payment allocation and accounts-payable aging.
+- Supplier credit notes are now implemented and merged in backend PR #76 and frontend PR #101.
+- Remaining Purchasing finance work: supplier payment allocation and accounts-payable aging.
+
+
+## Supplier payments and accounts payable — implementation in progress
+- Add immutable supplier payment records with one payment allocated across one or more invoices for the same supplier and currency.
+- Allow partial settlement while preventing allocations above the invoice's remaining balance after recorded credits and prior payments.
+- Serialize credit-note and payment balance changes through the purchase-order write lock; no payment gateway is connected.
+- Require stable idempotency keys and payload fingerprints so network retries cannot create duplicate supplier payments.
+- Add an accounts-payable aging report grouped by currency, with current, 1–30, 31–60, 61–90, over-90, no-due-date and supplier-credit buckets.
+- Do not infer due dates, FX rates or cross-currency totals. Payments inherit the selected invoice currency.
+- Backend PR and exact-head CI are pending; local Windows SQLite verification remains required.

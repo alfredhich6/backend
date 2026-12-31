@@ -3,6 +3,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DatabaseTestData {
  private DatabaseTestData(){}
  public static void clear(JdbcTemplate jdbc){
+  jdbc.execute("DELETE FROM supplier_payment_allocations");
+  jdbc.execute("DELETE FROM supplier_payments");
   jdbc.execute("DELETE FROM supplier_credit_note_lines");
   jdbc.execute("DELETE FROM supplier_credit_notes");
   jdbc.execute("DELETE FROM supplier_invoice_lines");

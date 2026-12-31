@@ -197,3 +197,12 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Protect recorded invoices from editing/voiding and enforce case-insensitive supplier invoice number uniqueness.
 - [ ] Pass exact-head CI after documentation changes, merge backend PR #75 and frontend PR #100.
 - [ ] Local verification on Windows SQLite before supplier credits and payment allocation.
+
+
+## Supplier payments and accounts payable
+- [ ] Record supplier payments against recorded invoices, including partial payments and one payment allocated across multiple invoices for the same supplier/currency.
+- [ ] Enforce outstanding-balance limits after supplier credits and previous payments; protect retry safety with idempotency keys.
+- [ ] Display payment history and paid/outstanding amounts on invoice records.
+- [ ] Add accounts-payable aging by currency with due-date buckets and explicit no-due-date / supplier-credit balances.
+- [ ] Pass backend and frontend exact-head CI, then merge both PRs.
+- [ ] Locally test partial and final payments, multi-invoice allocation, duplicate request retries, overpayment prevention and aging buckets on Windows SQLite.
