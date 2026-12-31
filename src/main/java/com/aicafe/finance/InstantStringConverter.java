@@ -3,9 +3,16 @@ package com.aicafe.finance;
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 
 @Converter
 public class InstantStringConverter implements AttributeConverter<Instant, String> {
-    @Override public String convertToDatabaseColumn(Instant value) { return value == null ? null : value.toString(); }
-    @Override public Instant convertToEntityAttribute(String value) { return value == null ? null : Instant.parse(value); }
+    private static final DateTimeFormatter FORMAT = new DateTimeFormatterBuilder().appendInstant(9).toFormatter();
+    @Override public String convertToDatabaseColumn(Instant value) {
+        return value == null ? null : FORMAT.format(value);
+    }
+    @Override public Instant convertToEntityAttribute(String value) {
+        return value == null ? null : Instant.parse(value);
+    }
 }
