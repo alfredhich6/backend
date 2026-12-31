@@ -18,6 +18,7 @@ public class CafeOrder {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
     @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
+    @Column(name = "sales_currency", length = 3) private String salesCurrency;
     @Column(name = "tax_configured", nullable = false) private boolean taxConfigured;
     @Column(name = "tax_name", length = 80) private String taxName;
     @Column(name = "tax_rate", precision = 7, scale = 4) private BigDecimal taxRate;
@@ -52,6 +53,14 @@ public class CafeOrder {
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
         this.paymentStatus = "UNPAID";
+    }
+
+    public void snapshotSalesCurrency(String currency) {
+        if (currency == null || !currency.matches("[A-Z]{3}"))
+            throw new IllegalArgumentException("Sales currency must be a three-letter ISO code");
+        if (salesCurrency != null && !salesCurrency.equals(currency))
+            throw new IllegalStateException("Sales currency is immutable once recorded");
+        salesCurrency = currency;
     }
 
     public void addItem(CafeOrderItem item) {
@@ -196,6 +205,7 @@ public class CafeOrder {
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
     public BigDecimal getSubtotal() { return subtotal; }
+    public String getSalesCurrency() { return salesCurrency; }
     public BigDecimal getDiscountTotal() { return discountTotal; }
     public boolean isTaxConfigured() { return taxConfigured; }
     public String getTaxName() { return taxName; }

@@ -93,9 +93,11 @@ class OrderWorkflowIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"orderType\":\"TAKEAWAY\",\"customerName\":\"Guest\",\"items\":[{\"menuItemId\":\"" + menuItem.getId() + "\",\"quantity\":1}]}"))
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.items[0].name").value("Latte"));
+            .andExpect(jsonPath("$.items[0].name").value("Latte"))
+            .andExpect(jsonPath("$.salesCurrency").value("EUR"));
 
         CafeOrder saved = orders.findAllByOrderByCreatedAtAsc().get(0);
+        org.assertj.core.api.Assertions.assertThat(saved.getSalesCurrency()).isEqualTo("EUR");
         CafeOrderItem savedLine = saved.getItems().get(0);
         org.assertj.core.api.Assertions.assertThat(savedLine.getCategoryId()).isEqualTo(category.getId());
         org.assertj.core.api.Assertions.assertThat(savedLine.getCategoryName()).isEqualTo("Beverages");

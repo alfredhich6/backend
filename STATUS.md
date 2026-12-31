@@ -553,3 +553,21 @@ This update supersedes earlier entries in this document that describe discount/r
 - Partial refunds allocate their tax and tip components proportionally; Finance reports tax, tips, tax refunds and tip refunds separately.
 - Tax remains unconfigured by default; no statutory rate is assumed. The first release applies one café-wide rate to all menu items. Multiple tax classes and per-item/category rates remain future enhancement work.
 - Local Windows SQLite and browser verification is intentionally deferred. Do not mark those scenarios locally tested until the owner reports results.
+
+
+## Finance milestone — Tax and Tips complete (2026-12-31)
+
+- Backend PR #86 and frontend PR #112 implemented optional café-wide tax configuration, inclusive/exclusive pricing, per-order tax snapshots, paid-order tip capture and separate tax/tip refund reporting.
+- Backend PR #87 and frontend PR #113 corrected tax-assessment reporting: an unconfigured tax rate is not treated as an assessed 0% rate or described as tax-excluded net sales.
+- All four PRs are merged to main. Backend post-merge CI passed on `2f8041f3803009b5bd7fa3adf98083136faef023` (run 52981440238); frontend post-merge build/deployment passed on `e25b881fe3f65fc4d58fc28b830844d27925964a` (run 52981455989).
+- Local Windows SQLite/browser verification remains deferred.
+
+## Finance milestone — Profitability Reporting (in progress, 2026-12-31)
+
+- Backend PR #88 and frontend PR #114 add aggregate ingredient contribution reporting inside the existing Finance workspace; no new sidebar item.
+- Sales currency is captured immutably on new orders. PostgreSQL V40 and SQLite V34 backfill historical order currency from the audited base-currency change timeline and current settings.
+- Report sales after discounts, tax and refunds, recorded ingredient COGS by its actual currency, and fully costed order coverage. Refunds are attributed to the original order currency and included by refund-recorded date.
+- Ingredient contribution is calculated only when tax is assessed for all relevant sales/refunds, every completed order is fully costed, currency history is consistent, and sales and COGS currencies match. No FX is inferred.
+- The metric is ingredient contribution, not net profit; operating expenses, labour, rent and overheads are not deducted.
+- Per-item/per-category contribution is intentionally not claimed because current COGS is recorded at order level and cannot safely be allocated to individual menu lines.
+- Automated CI is in progress. Local Windows SQLite/browser verification is intentionally deferred.
