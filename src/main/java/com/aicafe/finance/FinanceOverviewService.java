@@ -50,9 +50,9 @@ public class FinanceOverviewService {
         Instant start = fromDate.atStartOfDay(zone).toInstant();
         Instant end = toDate.plusDays(1).atStartOfDay(zone).toInstant();
 
-        Page<CafeOrder> page = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
+        Page<CafeOrder> page = orders.findAllByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
             "COMPLETED", start, end,
-            PageRequest.of(0, MAX_DETAIL_ROWS + 1, Sort.by(Sort.Direction.ASC, "updatedAt")));
+            PageRequest.of(0, MAX_DETAIL_ROWS + 1, Sort.by(Sort.Direction.ASC, "completedAt")));
         if (page.getTotalElements() > MAX_DETAIL_ROWS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "This range contains more than 5,000 completed orders. Narrow the date range to keep the report complete.");
@@ -75,7 +75,8 @@ public class FinanceOverviewService {
         Map<LocalDate, Map<String, MutableCogsDay>> dailyCogs = new TreeMap<>();
         List<OrderRow> rows = new ArrayList<>();
         for (CafeOrder order : page.getContent()) {
-            LocalDate day = order.getUpdatedAt().atZone(zone).toLocalDate();
+            Instant completedAt = order.getCompletedAt() == null ? order.getUpdatedAt() : order.getCompletedAt();
+            LocalDate day = completedAt.atZone(zone).toLocalDate();
             MutableDay bucket = daily.get(day);
             if (bucket == null) continue;
             BigDecimal subtotal = amount(order.getSubtotal());
@@ -136,7 +137,7 @@ public class FinanceOverviewService {
             } else {
                 cogsNotAssessedCount++;
             }
-            rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
+            rows.add(new OrderRow(order.getPublicId(), day, completedAt, order.getOrderType(),
                 subtotal, discount, total, paymentStatus, method, collected, outstanding,
                 amount(order.getRefundedAmount()), costingStatus, cogsAmount, cogsCurrency,
                 order.getInventoryCostingNote()));
