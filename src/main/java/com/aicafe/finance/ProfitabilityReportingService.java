@@ -73,7 +73,8 @@ public class ProfitabilityReportingService {
         Map<String, MutableProfit> byCurrency = new TreeMap<>();
 
         for (CafeOrder order : page.getContent()) {
-            String salesCurrency = timeline.currencyAt(order.getCreatedAt());
+            String salesCurrency = order.getSalesCurrency() == null
+                ? timeline.currencyAt(order.getCreatedAt()) : order.getSalesCurrency();
             MutableProfit row = byCurrency.computeIfAbsent(key(salesCurrency), ignored -> new MutableProfit(salesCurrency));
             row.completedOrderCount++;
             row.grossSubtotal = row.grossSubtotal.add(amount(order.getSubtotal()));
@@ -103,7 +104,8 @@ public class ProfitabilityReportingService {
         }
 
         for (OrderRefund refund : refunds.findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(start, end)) {
-            String salesCurrency = timeline.currencyAt(refund.getOrderCreatedAt());
+            String salesCurrency = refund.getOrderSalesCurrency() == null
+                ? timeline.currencyAt(refund.getOrderCreatedAt()) : refund.getOrderSalesCurrency();
             MutableProfit row = byCurrency.computeIfAbsent(key(salesCurrency), ignored -> new MutableProfit(salesCurrency));
             row.refundCount++;
             row.currencyHistoryComplete &= timeline.complete;
