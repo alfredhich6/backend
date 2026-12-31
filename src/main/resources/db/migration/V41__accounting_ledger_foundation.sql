@@ -12,6 +12,7 @@ CREATE TABLE ledger_accounts (
     updated_at VARCHAR(40) NOT NULL,
     updated_by VARCHAR(100) NOT NULL
 );
+CREATE UNIQUE INDEX uq_ledger_accounts_code_ci ON ledger_accounts(LOWER(account_code));
 CREATE TABLE journal_entries (
     id UUID PRIMARY KEY,
     effective_date VARCHAR(10) NOT NULL,
