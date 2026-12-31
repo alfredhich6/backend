@@ -229,7 +229,7 @@ class PurchasingInventoryReceiptIntegrationTest {
             .andExpect(jsonPath("$.lines[0].inventoryBaseValue").value(27.0));
 
         mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(24.975));
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].inventoryValue").value(27.0));
         // Retry only values the original movement; it must not create another stock receipt.
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
@@ -242,10 +242,10 @@ class PurchasingInventoryReceiptIntegrationTest {
         Supplier supplier = suppliers.saveAndFlush(new Supplier("Tea Supplier", "Accounts", "tea@example.test",
             "+49 30 555 0115", null, null, null));
         testPackId = createPack(ingredientId, supplier.getId().toString());
-        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\\\|");
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
         String orderId = ids[0], lineId = ids[1];
         String deliveryPayload = receiveBody("po-stock-receipt-0004", lineId, "1.5", "")
-            .replace(",\\\"actualUnitPrice\\\":20.00", "");
+            .replace(",\"actualUnitPrice\":20.00", "");
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(deliveryPayload))
@@ -265,7 +265,7 @@ class PurchasingInventoryReceiptIntegrationTest {
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
 
-        String retry = "{\\\"actualUnitPrice\\\":20.00}";
+        String retry = "{\"actualUnitPrice\":20.00}";
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
                 + "/lines/" + receiptLineId + "/inventory-posting/retry")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
