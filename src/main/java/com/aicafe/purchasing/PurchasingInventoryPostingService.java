@@ -63,10 +63,13 @@ public class PurchasingInventoryPostingService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void retryUnvalued(UUID receiptLineId, BigDecimal exchangeRateToBase,
+    public void retryLine(UUID orderId, UUID receiptId, UUID receiptLineId, BigDecimal exchangeRateToBase,
             LocalDate exchangeRateDate, String exchangeRateSource, String actor) {
         PurchaseOrderReceiptLine line = receiptLines.findById(receiptLineId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Delivery receipt line not found"));
+        if (!line.getReceipt().getId().equals(receiptId)
+                || !line.getReceipt().getPurchaseOrder().getId().equals(orderId))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Delivery receipt line not found");
         if (!"POSTED_UNVALUED".equals(line.getInventoryPostingStatus())
                 && !"FAILED".equals(line.getInventoryPostingStatus())
                 && !"PENDING".equals(line.getInventoryPostingStatus()))
