@@ -134,7 +134,7 @@ public class PurchasingService {
    BigDecimal already=receiptLines.receivedForOrderLine(line.getId());
    BigDecimal outstanding=line.getQuantity().subtract(already);
    if(item.quantity().compareTo(outstanding)>0) throw new ResponseStatusException(HttpStatus.CONFLICT,"Delivered quantity exceeds outstanding quantity for: "+line.getDescription());
-   receipt.addLine(new PurchaseOrderReceiptLine(line,item.quantity()));
+   receipt.addLine(new PurchaseOrderReceiptLine(line,item.quantity(),item.actualUnitPrice()));
   }
   return receiptView(receipts.saveAndFlush(receipt));
  }
@@ -144,8 +144,8 @@ public class PurchasingService {
   return receipts.findByPurchaseOrderIdOrderByReceivedAtDesc(orderId).stream().map(this::receiptView).toList();
  }
  public void retryInventoryPosting(UUID orderId, UUID receiptId, UUID receiptLineId,
-   BigDecimal exchangeRateToBase, LocalDate exchangeRateDate, String exchangeRateSource, String actor) {
-  inventoryPosting.retryLine(orderId,receiptId,receiptLineId,exchangeRateToBase,exchangeRateDate,exchangeRateSource,actor);
+   BigDecimal actualUnitPrice, BigDecimal exchangeRateToBase, LocalDate exchangeRateDate, String exchangeRateSource, String actor) {
+  inventoryPosting.retryLine(orderId,receiptId,receiptLineId,actualUnitPrice,exchangeRateToBase,exchangeRateDate,exchangeRateSource,actor);
  }
  @Transactional(readOnly=true)
  public ReceiptView receipt(UUID orderId, UUID receiptId) {
@@ -161,7 +161,8 @@ public class PurchasingService {
     .append(request.reference()).append('|').append(request.notes()).append('|')
     .append(request.exchangeRateToBase()).append('|').append(request.exchangeRateDate()).append('|').append(request.exchangeRateSource());
    request.lines().stream().sorted(java.util.Comparator.comparing(l->l.purchaseOrderLineId().toString()))
-    .forEach(l->value.append('|').append(l.purchaseOrderLineId()).append(':').append(l.quantity().stripTrailingZeros().toPlainString()));
+    .forEach(l->value.append('|').append(l.purchaseOrderLineId()).append(':').append(l.quantity().stripTrailingZeros().toPlainString())
+      .append(':').append(l.actualUnitPrice()==null?"NO_ACTUAL_COST":l.actualUnitPrice().stripTrailingZeros().toPlainString()));
    return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.toString().getBytes(StandardCharsets.UTF_8)));
   } catch(Exception e) { throw new IllegalStateException("Could not fingerprint receipt request",e); }
  }
@@ -187,12 +188,12 @@ public class PurchasingService {
  private ReceiptView receiptView(PurchaseOrderReceipt receipt){
   List<ReceiptLineView> lines=receipt.getLines().stream().map(l->new ReceiptLineView(l.getId(),
    l.getPurchaseOrderLine().getId(),l.getPurchaseOrderLine().getDescription(),l.getPurchaseOrderLine().getUnit(),
-   l.getReceivedQuantity(),l.getInventoryPostingStatus(),l.getInventoryPostingNote(),
+   l.getReceivedQuantity(),l.getActualUnitPrice(),l.getInventoryPostingStatus(),l.getInventoryPostingNote(),
    l.getInventoryPostedQuantityBase(),l.getInventoryBaseCurrency(),l.getInventoryBaseValue(),l.getInventoryPostedAt())).toList();
   return new ReceiptView(receipt.getId(),receipt.getPurchaseOrder().getId(),receipt.getReceivedAt(),receipt.getReference(),receipt.getNotes(),receipt.getCreatedAt(),receipt.getCreatedBy(),lines);
  }
  public record PurchaseOrderLineView(UUID id,int lineNumber,String description,BigDecimal quantity,String unit,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal receivedQuantity,BigDecimal outstandingQuantity,UUID inventoryPurchasePackId,String inventoryPackLabel,UUID inventoryIngredientId,String inventoryIngredientName,String inventoryBaseUnit,UUID inventoryLocationId,String inventoryLocationName){}
  public record PurchaseOrderView(UUID id,UUID supplierId,String supplierName,LocalDate orderDate,LocalDate expectedDeliveryDate,String currency,String status,String receivingStatus,String notes,Instant createdAt,Instant updatedAt,String createdBy,Instant submittedAt,Instant cancelledAt,String cancellationReason,BigDecimal totalAmount,List<PurchaseOrderLineView> lines){}
- public record ReceiptLineView(UUID id,UUID purchaseOrderLineId,String description,String unit,BigDecimal receivedQuantity,String inventoryPostingStatus,String inventoryPostingNote,BigDecimal inventoryPostedQuantityBase,String inventoryBaseCurrency,BigDecimal inventoryBaseValue,Instant inventoryPostedAt){}
+ public record ReceiptLineView(UUID id,UUID purchaseOrderLineId,String description,String unit,BigDecimal receivedQuantity,BigDecimal actualUnitPrice,String inventoryPostingStatus,String inventoryPostingNote,BigDecimal inventoryPostedQuantityBase,String inventoryBaseCurrency,BigDecimal inventoryBaseValue,Instant inventoryPostedAt){}
  public record ReceiptView(UUID id,UUID purchaseOrderId,Instant receivedAt,String reference,String notes,Instant createdAt,String createdBy,List<ReceiptLineView> lines){}
 }
