@@ -480,3 +480,15 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Add supplier-level delivery reliability, on-time rate, average lead time, invoice match/discrepancy counts and spend summaries by currency.
 - Keep supplier metrics scoped to the selected date range; no currency conversion or combined cross-currency totals.
 - Backend CI and merge are pending; local Windows SQLite verification remains required.
+
+
+## Purchasing completion
+- Supplier purchase history and performance reporting is implemented and merged in backend PR #78. Local SQLite verification is still pending.
+
+## Discounts and refunds — implementation in progress
+- Add one Manager-approved order-level percentage or fixed-amount discount before payment, with reason, actor and timestamp audit fields.
+- Support 100% comped orders without inventing a tender/payment record.
+- Add immutable partial/full refund records with reason, method, reference and retry-safe idempotency keys; prevent refunds above amount paid.
+- Keep physical inventory returns separate; refunds do not automatically restore stock.
+- Include discounts, comped orders and refunds in Finance overview and daily closeout; use immutable completion timestamps so later refunds do not re-date sales.
+- Sales totals remain before tax/tips; tax and tips are a later finance module. Backend CI and merge are pending.
