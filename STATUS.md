@@ -625,5 +625,5 @@ This update supersedes earlier entries in this document that describe discount/r
 - Order completion and refund recording now call the accounting source adapter in the same transaction. Missing mappings or unassessed tax are recorded as BLOCKED rather than silently posting incorrect journals or preventing the operational workflow.
 - Paid sales post tender clearing; unpaid completions post receivables. Revenue, discounts, assessed tax and tips are separated. Refunds post separately after the original sale journal.
 - Manager APIs expose source posting status, attempts and retry. Retries reuse source identity and cannot create duplicate journals.
-- Backend PR #94 merged as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed (run 53009358285). Post-merge CI is pending. Manager UI and local SQLite/browser testing remain outstanding.
+- Backend PR #94 merged as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed (run 53009358285). Post-merge CI passed on main commit `20e71978f68a83b1b1d7d9a3970d8ade1a14cf0e` (run 53009924235). Manager UI and local SQLite/browser testing remain outstanding.
 
