@@ -108,6 +108,13 @@ public class OrderWorkflowController {
         requireManager(authentication);
         CafeOrder order = orders.findByPublicIdForUpdate(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (order.getDiscountType() != null) {
+            boolean sameRequest = order.getDiscountType().equals(request.type().name())
+                && order.getDiscountValue() != null && order.getDiscountValue().compareTo(request.value()) == 0
+                && order.getDiscountReason() != null && order.getDiscountReason().equals(request.reason().trim());
+            if (sameRequest) return response(order);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A different discount has already been applied to this order");
+        }
         try {
             order.applyDiscount(request.type(), request.value(), request.reason(), authentication.getName());
         } catch (IllegalStateException | IllegalArgumentException failure) {
