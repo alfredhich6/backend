@@ -14,7 +14,8 @@ import org.springframework.security.core.Authentication;
 public class AccountingLedgerController {
     private final AccountingLedgerService service;
     private final AccountingConfigurationService configuration;
-    public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration){this.service=service;this.configuration=configuration;}
+    private final AccountingSalesPostingService salesPosting;
+    public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration,AccountingSalesPostingService salesPosting){this.service=service;this.configuration=configuration;this.salesPosting=salesPosting;}
     @GetMapping("/accounts") public List<LedgerAccount> accounts(){return service.accounts();}
     @PostMapping("/accounts") @ResponseStatus(HttpStatus.CREATED)
     public LedgerAccount createAccount(@Valid @RequestBody AccountRequest r,Authentication a){return service.createAccount(r.code(),r.name(),r.type(),r.currency(),a.getName());}
@@ -36,6 +37,9 @@ public class AccountingLedgerController {
     @GetMapping("/opening-balances") public List<AccountingConfigurationService.OpeningBalanceView> openingBalances(){return configuration.openingBalances();}
     @PostMapping("/opening-balances") @ResponseStatus(HttpStatus.CREATED)
     public AccountingConfigurationService.OpeningBalanceView createOpeningBalance(@Valid @RequestBody AccountingConfigurationService.OpeningBalanceRequest r,Authentication a){return configuration.createOpeningBalance(r,a.getName());}
+    @GetMapping("/source-postings") public List<AccountingSalesPostingService.SourcePostingView> sourcePostings(){return salesPosting.sourcePostings();}
+    @GetMapping("/source-postings/{id}/attempts") public List<AccountingSalesPostingService.AttemptView> sourcePostingAttempts(@PathVariable UUID id){return salesPosting.attempts(id);}
+    @PostMapping("/source-postings/{id}/retry") public AccountingSalesPostingService.SourcePostingView retrySourcePosting(@PathVariable UUID id,Authentication a){return salesPosting.retry(id,a.getName());}
     public record AccountRequest(@NotBlank @Pattern(regexp="[A-Za-z0-9._-]{2,32}") String code,@NotBlank @Size(max=120) String name,
         @NotBlank @Pattern(regexp="ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE") String type,@Pattern(regexp="[A-Za-z]{3}") String currency){}
     public record ReversalRequest(@NotNull UUID requestId,@NotNull LocalDate effectiveDate,@NotBlank @Size(max=500) String reason){}
