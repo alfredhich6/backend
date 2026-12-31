@@ -1,0 +1,155 @@
+package com.aicafe.finance;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.orders.CafeOrder;
+import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AccountingSalesPostingIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired CafeOrderRepository orders;
+    @Autowired StaffUserRepository users;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+
+    @BeforeEach void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("sales-ledger-manager",encoder.encode("a-strong-password-123"),StaffRole.MANAGER));
+    }
+
+    @Test void orderCompletesWhenTaxIsNotAssessedButLedgerPostingIsExplicitlyBlocked() throws Exception {
+        String revenue=createAccount("4100","Sales revenue","REVENUE");
+        String cash=createAccount("1000","Cash on hand","ASSET");
+        createMapping("SALES_REVENUE",revenue);
+        createMapping("TENDER_CASH",cash);
+        CafeOrder order=createOrder(false);
+        completePaidOrder(order,new BigDecimal("10.00"));
+        mvc.perform(get("/api/v1/staff/orders").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("COMPLETED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
+            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("Tax is not assessed")));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test void missingMappingBlocksPostingWithoutBlockingOrderAndManagerCanRetryExactlyOnce() throws Exception {
+        String revenue=createAccount("4100","Sales revenue","REVENUE");
+        String cash=createAccount("1000","Cash on hand","ASSET");
+        createMapping("SALES_REVENUE",revenue);
+        CafeOrder order=createOrder(true);
+        completePaidOrder(order,new BigDecimal("10.00"));
+        MvcResult blocked=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED"))
+            .andExpect(jsonPath("$[0].detail").value(org.hamcrest.Matchers.containsString("TENDER_CASH"))).andReturn();
+        String postingId=mapper.readTree(blocked.getResponse().getContentAsString()).get(0).get("id").asText();
+        createMapping("TENDER_CASH",cash);
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].status").value("POSTED"))
+            .andExpect(jsonPath("$[0].lines.length()").value(2));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/attempts")
+            .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    @Test void paidSaleAndPartialRefundCreateSeparateBalancedSourceJournals() throws Exception {
+        String revenue=createAccount("4100","Sales revenue","REVENUE");
+        String refunds=createAccount("4190","Sales refunds","REVENUE");
+        String cash=createAccount("1000","Cash on hand","ASSET");
+        createMapping("SALES_REVENUE",revenue);
+        createMapping("SALES_REFUNDS",refunds);
+        createMapping("TENDER_CASH",cash);
+        CafeOrder order=createOrder(true);
+        completePaidOrder(order,new BigDecimal("10.00"));
+        UUID refundRequest=UUID.randomUUID();
+        String refundBody="{\\"requestId\\":\\""+refundRequest+"\\",\\"amount\\":4.00,\\"method\\":\\"CASH\\",\\"reason\\":\\"Customer returned one item\\"}";
+        mvc.perform(post("/api/v1/staff/orders/"+order.getPublicId()+"/refunds").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(refundBody))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.refundedAmount").value(4.0));
+        mvc.perform(post("/api/v1/staff/orders/"+order.getPublicId()+"/refunds").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(refundBody))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings").with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.status=='POSTED')].length()").value(2));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[?(@.sourceType=='ORDER_SALE')].length()").value(1))
+            .andExpect(jsonPath("$[?(@.sourceType=='ORDER_REFUND')].length()").value(1));
+    }
+
+    private CafeOrder createOrder(boolean taxAssessed) {
+        CafeOrder order=new CafeOrder("TAKEAWAY","Accounting test",new BigDecimal("10.00"));
+        order.snapshotSalesCurrency("EUR");
+        if(taxAssessed)order.configureTax(true,"VAT",BigDecimal.ZERO,"EXCLUSIVE");
+        return orders.saveAndFlush(order);
+    }
+
+    private void completePaidOrder(CafeOrder order,BigDecimal amount) throws Exception {
+        transition(order,"ACCEPTED");
+        transition(order,"PREPARING");
+        transition(order,"READY");
+        mvc.perform(patch("/api/v1/staff/orders/"+order.getPublicId()+"/status").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\"COMPLETED\\",\\"payment\\":{\\"paid\\":true,\\"method\\":\\"CASH\\",\\"amount\\":"+amount+ ",\\"tipAmount\\":0}}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    private void transition(CafeOrder order,String status) throws Exception {
+        mvc.perform(patch("/api/v1/staff/orders/"+order.getPublicId()+"/status").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"status\\":\\""+status+"\\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(status));
+    }
+
+    private String createAccount(String code,String name,String type) throws Exception {
+        MvcResult result=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\""+code+"\\",\\"name\\":\\""+name+"\\",\\"type\\":\\""+type+"\\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void createMapping(String key,String accountId) throws Exception {
+        String body="{\\"mappingKey\\":\\""+key+"\\",\\"accountId\\":\\""+accountId+"\\",\\"effectiveFrom\\":\\""+today()+"\\",\\"reason\\":\\"Accounting source setup\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\"}";
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("sales-ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
+    }
+
+    private String today() {return LocalDate.now(ZoneOffset.UTC).toString();}
+}
