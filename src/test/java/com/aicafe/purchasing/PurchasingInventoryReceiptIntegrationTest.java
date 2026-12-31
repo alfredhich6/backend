@@ -289,7 +289,7 @@ class PurchasingInventoryReceiptIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/inventory/ingredients/" + ingredientId + "/active")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"active\\":false}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))
             .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
@@ -310,7 +310,7 @@ class PurchasingInventoryReceiptIntegrationTest {
 
         mvc.perform(patch("/api/v1/staff/inventory/ingredients/" + ingredientId + "/active")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content("{\\"active\\":true}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"))
             .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
