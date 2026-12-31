@@ -290,3 +290,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - Initial implementation supports one café-wide rate for all menu items. Multiple tax classes and per-item/category rates remain a future extension.
 - Backend PR #86 contains the API, schema, order snapshots, tip recording, refund allocation and integration tests. Frontend branch adds the Manager Finance tax settings panel, tip capture and separate tax/tip reporting display.
 - Automated CI and final review are pending. Local Windows SQLite/browser testing is intentionally deferred until the owner requests the local test checklist.
+
+
+## Tax and Tips — initial implementation merged (2026-12-31)
+
+- Backend PR #86 merged to `main` as `bd57916e0121289609e7d0f79861cf5d9c4b0214`; frontend PR #112 merged to `main` as `1cd947a5b4050ef6b1b8b143eb887d35421eca4f`.
+- Exact-head pre-merge CI passed in both repositories. Frontend post-merge GitHub Pages build/deployment passed. Backend post-merge CI run #52979810884 was still in progress at the time of this update.
+- Implemented optional Manager-controlled café-wide tax configuration, inclusive/exclusive price treatment, explicit 0% support, and immutable per-order tax snapshots.
+- New orders use the tax configuration active at order creation; changing settings does not rewrite existing orders. Discounts and reversals recalculate the tax and payable total.
+- Tips are recorded separately during paid order completion. Tender amount must equal order total plus tip; unpaid completion cannot record a tip.
+- Partial refunds allocate their tax and tip components proportionally; Finance reports tax, tips, tax refunds and tip refunds separately.
+- Tax remains unconfigured by default; no statutory rate is assumed. The first release applies one café-wide rate to all menu items. Multiple tax classes and per-item/category rates remain future enhancement work.
+- Local Windows SQLite and browser verification is intentionally deferred. Do not mark those scenarios locally tested until the owner reports results.
