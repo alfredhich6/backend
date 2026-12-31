@@ -81,4 +81,70 @@ class AccountingLedgerIntegrationTest {
         mvc.perform(post("/api/v1/staff/finance/accounting/journals").with(user("ledger-manager").roles("MANAGER")).with(csrf())
             .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
     }
+
+    @Test void managerCanCreateVersionedAccountMappingsWithIdempotentRetries() throws Exception {
+        MvcResult revenue=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\"4000\\",\\"name\\":\\"Sales Revenue\\",\\"type\\":\\"REVENUE\\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        MvcResult revenueAlt=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\"4010\\",\\"name\\":\\"Other Revenue\\",\\"type\\":\\"REVENUE\\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        String accountId=mapper.readTree(revenue.getResponse().getContentAsString()).get("id").asText();
+        String secondAccountId=mapper.readTree(revenueAlt.getResponse().getContentAsString()).get("id").asText();
+        String firstDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString();
+        String secondDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(2).toString();
+        UUID requestId=UUID.randomUUID();
+        String body="{\\"mappingKey\\":\\"SALES_REVENUE\\",\\"accountId\\":\\""+accountId+"\\",\\"effectiveFrom\\":\\""+firstDate+"\\",\\"reason\\":\\"Initial revenue mapping\\",\\"requestId\\":\\""+requestId+"\\"}";
+        MvcResult created=mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.mappingKey").value("SALES_REVENUE")).andReturn();
+        String mappingId=mapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(mappingId));
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"mappingKey\\":\\"SALES_REVENUE\\",\\"accountId\\":\\""+secondAccountId+"\\",\\"effectiveFrom\\":\\""+secondDate+"\\",\\"reason\\":\\"Updated revenue mapping\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/v1/staff/finance/accounting/mapping-keys").with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.mappingKey=='SALES_REVENUE')].requiredAccountType").value(org.hamcrest.Matchers.contains("REVENUE")));
+        mvc.perform(get("/api/v1/staff/finance/accounting/mappings").with(user("ledger-staff").roles("STAFF")))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test void managerCanPostOneBalancedOpeningBalanceBatchPerCurrency() throws Exception {
+        MvcResult cash=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\"1000\\",\\"name\\":\\"Cash\\",\\"type\\":\\"ASSET\\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        MvcResult equity=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"code\\":\\"3000\\",\\"name\\":\\"Opening Balance Equity\\",\\"type\\":\\"EQUITY\\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        String cashId=mapper.readTree(cash.getResponse().getContentAsString()).get("id").asText();
+        String equityId=mapper.readTree(equity.getResponse().getContentAsString()).get("id").asText();
+        String effectiveDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        UUID requestId=UUID.randomUUID();
+        String body="{\\"effectiveDate\\":\\""+effectiveDate+"\\",\\"currency\\":\\"EUR\\",\\"evidence\\":\\"Owner verified opening cash count\\",\\"requestId\\":\\""+requestId+"\\",\\"offsetAccountId\\":\\""+equityId+"\\",\\"lines\\":[{\\"accountId\\":\\""+cashId+"\\",\\"description\\":\\"Cash on hand\\",\\"debit\\":125.50,\\"credit\\":0}]}";
+        MvcResult created=mvc.perform(post("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.currency").value("EUR")).andReturn();
+        String batchId=mapper.readTree(created.getResponse().getContentAsString()).get("id").asText();
+        String journalId=mapper.readTree(created.getResponse().getContentAsString()).get("journalEntryId").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(batchId));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",effectiveDate).param("toDate",effectiveDate)
+            .with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(journalId)).andExpect(jsonPath("$[0].status").value("POSTED"))
+            .andExpect(jsonPath("$[0].lines.length()").value(2));
+        mvc.perform(get("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(post("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body.replace(requestId.toString(),UUID.randomUUID().toString())))
+            .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/staff/finance/accounting/opening-balances").with(user("ledger-manager").roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\\"effectiveDate\\":\\""+effectiveDate+"\\",\\"currency\\":\\"GBP\\",\\"evidence\\":\\"Unbalanced trial\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\",\\"lines\\":[{\\"accountId\\":\\""+cashId+"\\",\\"debit\\":10,\\"credit\\":0}]}"))
+            .andExpect(status().isBadRequest());
+    }
 }
