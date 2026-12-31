@@ -26,15 +26,23 @@ public class GeneralLedgerController {
     @ResponseStatus(HttpStatus.CREATED)
     public GeneralLedgerService.AccountView createAccount(@Valid @RequestBody AccountRequest request,
             Authentication authentication) {
-        return service.createAccount(new GeneralLedgerService.AccountRequest(request.accountCode(), request.name(),
-            request.description(), request.accountType()), authentication.getName());
+        try {
+            return service.createAccount(new GeneralLedgerService.AccountRequest(request.accountCode(), request.name(),
+                request.description(), request.accountType()), authentication.getName());
+        } catch (DataIntegrityViolationException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That account code is already in use", failure);
+        }
     }
 
     @PutMapping("/accounts/{id}")
     public GeneralLedgerService.AccountView updateAccount(@PathVariable UUID id,
             @Valid @RequestBody AccountRequest request, Authentication authentication) {
-        return service.updateAccount(id, new GeneralLedgerService.AccountRequest(request.accountCode(), request.name(),
-            request.description(), request.accountType()), authentication.getName());
+        try {
+            return service.updateAccount(id, new GeneralLedgerService.AccountRequest(request.accountCode(), request.name(),
+                request.description(), request.accountType()), authentication.getName());
+        } catch (DataIntegrityViolationException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "That account code is already in use", failure);
+        }
     }
 
     @PatchMapping("/accounts/{id}/active")
