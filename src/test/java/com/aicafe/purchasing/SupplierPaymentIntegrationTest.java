@@ -188,6 +188,43 @@ class SupplierPaymentIntegrationTest {
     }
 
     @Test
+    void recordedCreditsReducePaymentCapacityAndCanCreateSupplierCreditAfterSettlement() throws Exception {
+        Supplier supplier = supplier("credit-balance");
+        String invoice = createRecordedInvoice(supplier, "credit-balance", "EUR", "2026-12-15");
+        JsonNode invoiceData = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoice)
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String invoiceLineId = invoiceData.get("lines").get(0).get("id").asText();
+
+        mvc.perform(post("/api/v1/staff/purchasing/payments")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":14.88}", "BANK_TRANSFER", "pay-credit-full")))
+            .andExpect(status().isCreated());
+
+        String creditId = postId("/api/v1/staff/purchasing/credit-notes",
+            "{\"supplierInvoiceId\":\"" + invoice + "\",\"creditNoteNumber\":\"CN-PAY-001\","
+                + "\"creditDate\":\"2026-12-31\",\"taxCreditAmount\":0.95,\"lines\":[{\"supplierInvoiceLineId\":\""
+                + invoiceLineId + "\",\"creditedQuantity\":2,\"creditAmount\":5.00}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/credit-notes/" + creditId + "/record")
+                .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoice)
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.netPayableAmount").value(8.93))
+            .andExpect(jsonPath("$.paidAmount").value(14.88))
+            .andExpect(jsonPath("$.outstandingAmount").value(-5.95));
+
+        mvc.perform(get("/api/v1/staff/purchasing/payables?asOf=2026-12-31")
+                .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies[0].supplierCredit").value(5.95))
+            .andExpect(jsonPath("$.currencies[0].totalPayable").value(0.00));
+    }
+
+    @Test
     void accountsPayableAgingSeparatesDueDatesAndCurrenciesWithoutFx() throws Exception {
         Supplier supplier = supplier("aging");
         String overdue = createRecordedInvoice(supplier, "aging-overdue", "EUR", "2026-11-30");
