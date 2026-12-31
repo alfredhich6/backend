@@ -168,9 +168,12 @@ public class AccountingInventoryPostingService {
         String detail=null;
         BigDecimal reported=order.getInventoryCogsAmount();
         if(reported!=null&&order.getInventoryCogsCurrency()!=null&&currency.equals(order.getInventoryCogsCurrency())) {
+            if(reported.compareTo(actualCost)<0)return BuildResult.blocked("Actual valued stock issue cost exceeds the saved order COGS snapshot; no journal was posted.");
             BigDecimal difference=reported.subtract(actualCost).setScale(2,RoundingMode.HALF_UP);
             if(difference.signum()>0)
                 detail="Only actual valued stock issues ("+amount.toPlainString()+" "+currency+") were posted. The additional estimated shortage cost ("+difference.toPlainString()+" "+currency+") was not credited to Inventory Asset or posted to the financial ledger.";
+            else if("PARTIALLY_COSTED".equals(order.getInventoryCostingStatus()))
+                detail="Only actual valued stock issues were posted. Other unvalued quantities remain outside the financial ledger.";
         } else if("PARTIALLY_COSTED".equals(order.getInventoryCostingStatus())) {
             detail="Only actual valued stock issues were posted. Unvalued quantities and estimated shortage amounts remain outside the financial ledger.";
         }
