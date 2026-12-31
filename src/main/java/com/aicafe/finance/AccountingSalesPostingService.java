@@ -55,6 +55,8 @@ public class AccountingSalesPostingService {
 
     @Transactional
     public void postInventoryCosting(CafeOrder order,String actor) {
+        if (!"COMPLETED".equals(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Inventory COGS can only be posted for a completed order");
         if ("PENDING".equals(order.getInventoryCostingStatus())) return;
         String orderReference=order.getPublicId().toString();
         String valuationReference="Order "+orderReference;
