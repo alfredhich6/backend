@@ -2,6 +2,10 @@ package com.aicafe.purchasing;
 
 import com.aicafe.finance.Supplier;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -44,6 +48,13 @@ public class SupplierPaymentService {
     public PaymentView record(SupplierPaymentController.PaymentRequest request, String actor) {
         if (request.allocations() == null || request.allocations().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Allocate the payment to at least one supplier invoice");
+        String fingerprint = fingerprint(request);
+        SupplierPayment existing = payments.findByRequestKey(request.requestKey().trim()).orElse(null);
+        if (existing != null) {
+            if (!existing.getPayloadFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment request key was already used with different payment details");
+            return view(existing);
+        }
         Set<UUID> seen = new HashSet<>();
         List<UUID> invoiceIds = request.allocations().stream().map(SupplierPaymentController.AllocationRequest::supplierInvoiceId).toList();
         if (invoiceIds.stream().anyMatch(id -> !seen.add(id)))
@@ -55,6 +66,12 @@ public class SupplierPaymentService {
                 if (orders.acquireReceivingWriteLock(id) == 0)
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase order not found");
             });
+        existing = payments.findByRequestKey(request.requestKey().trim()).orElse(null);
+        if (existing != null) {
+            if (!existing.getPayloadFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment request key was already used with different payment details");
+            return view(existing);
+        }
         List<SupplierInvoice> lockedInvoices = invoiceIds.stream().map(this::requireInvoice).toList();
 
         Supplier first = lockedInvoices.get(0).getSupplier();
@@ -84,7 +101,7 @@ public class SupplierPaymentService {
         }
         total = total.setScale(2, java.math.RoundingMode.HALF_UP);
         SupplierPayment payment = new SupplierPayment(first, request.paymentDate(), currency,
-            request.method(), total, request.reference(), request.notes(), actor);
+            request.method(), total, request.reference(), request.notes(), actor, request.requestKey().trim(), fingerprint);
         try {
             payment.addAllocations(paymentLines);
         } catch (IllegalArgumentException failure) {
@@ -137,6 +154,31 @@ public class SupplierPaymentService {
             .thenComparing(PayableInvoiceView::invoiceNumber));
         return new PayablesView(asOfDate, List.copyOf(grouped.values().stream().map(a -> a.view(
             details.stream().filter(d -> d.currency().equals(a.currency)).toList())).toList()));
+    }
+
+    private String fingerprint(SupplierPaymentController.PaymentRequest request) {
+        StringBuilder canonical = new StringBuilder();
+        appendField(canonical, request.paymentDate().toString());
+        appendField(canonical, request.method());
+        appendField(canonical, request.reference());
+        appendField(canonical, request.notes());
+        request.allocations().stream()
+            .sorted(Comparator.comparing(line -> line.supplierInvoiceId().toString()))
+            .forEach(line -> {
+                appendField(canonical, line.supplierInvoiceId().toString());
+                appendField(canonical, line.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+            });
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
+    private void appendField(StringBuilder target, String value) {
+        String safe = value == null ? "" : value;
+        target.append(safe.length()).append(':').append(safe);
     }
 
     private SupplierInvoice requireInvoice(UUID id) {
