@@ -180,7 +180,7 @@ public class OrderWorkflowController {
             .filter(line -> line.getId().equals(original.getOrderItemId())).findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The discounted order item is no longer available"));
         BigDecimal amount = original.getAppliedAmount();
-        BigDecimal before = item == null ? order.getTotal()
+        BigDecimal before = item == null ? order.getSubtotal().subtract(order.getDiscountTotal()).setScale(2, java.math.RoundingMode.HALF_UP)
             : item.getGrossAmount().subtract(item.getDiscountTotal()).setScale(2, java.math.RoundingMode.HALF_UP);
         try {
             if (item != null) item.reverseDiscount(amount);
