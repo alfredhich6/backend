@@ -130,6 +130,8 @@ public class AccountingInventoryPostingService {
             add(lines,asset.account(),"Inventory asset reduction for waste",ZERO,amount);
             return BuildResult.ready(date,currency,"Inventory waste valuation "+event.getRequestId(),lines,null);
         }
+        if("COUNT_GAIN_VALUATION".equals(type)&&delta.signum()<=0)
+            return BuildResult.blocked("A count-gain valuation must increase inventory value.");
         if("COUNT_ADJUSTMENT".equals(type)||"COUNT_GAIN_VALUATION".equals(type)) {
             Resolution asset=resolve("INVENTORY_ASSET",date,currency);
             if(!asset.ok())return BuildResult.blocked(asset.detail());
