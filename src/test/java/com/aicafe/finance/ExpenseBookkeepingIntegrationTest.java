@@ -132,11 +132,11 @@ class ExpenseBookkeepingIntegrationTest {
         mvc.perform(post("/api/v1/staff/finance/expenses/" + eurBillId + "/payments")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"amount\\":40.00,\\"method\\":\\"BANK_TRANSFER\\"}"))
+                .content("{\"amount\":40.00,\"method\":\"BANK_TRANSFER\"}"))
             .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/staff/finance/expenses/" + eurBillId + "/payments")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
-                .content("{\\"amount\\":67.00,\\"method\\":\\"BANK_TRANSFER\\"}"))
+                .content("{\"amount\":67.00,\"method\":\"BANK_TRANSFER\"}"))
             .andExpect(status().isCreated());
 
         mvc.perform(post("/api/v1/staff/finance/expenses")
