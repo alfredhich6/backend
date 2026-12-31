@@ -266,8 +266,9 @@ class InventoryRecipeCostingIntegrationTest {
             .andExpect(jsonPath("$.status").value("COMPLETED"))
             .andExpect(jsonPath("$.inventoryCostingStatus").value("PARTIALLY_COSTED"))
             .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("shortage was not deducted")))
+            .andExpect(jsonPath("$.inventoryCostingNote").value(org.hamcrest.Matchers.containsString("estimated cost")))
             .andExpect(jsonPath("$.inventoryCostingRetryable").value(false));
-        assertManagerOrderCogs(orderId, "7.0", "EUR");
+        assertManagerOrderCogs(orderId, "10.0", "EUR");
 
         org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal("0")
             .compareTo(movements.balance(UUID.fromString(flourId), UUID.fromString(locationId))));

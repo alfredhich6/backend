@@ -129,7 +129,7 @@
 ## Partial recipe costing and shortages
 - [x] Issue each sold item's recipe independently when another item has no recipe snapshot.
 - [x] Issue only available stock when a recipe requirement exceeds on-hand quantity; never create negative stock.
-- [x] Record shortage quantities without inventing inventory or COGS for unavailable ingredients.
+- [x] Record shortage quantities without creating negative stock; when a positive synchronized valued balance exists, include the shortage's estimated cost in partial order COGS using the pre-issue moving weighted-average cost, with an explicit estimate note. If no reliable positive-stock average exists, leave the shortage unvalued.
 - [x] Keep physical stock movements accurate when available stock is unvalued; exclude unknown cost from COGS and expose valuation reconciliation.
 - [x] Distinguish PARTIALLY_COSTED orders from fully POSTED, PENDING and NOT_ASSESSED in the API and Finance overview.
 - [x] Pass backend CI and frontend CI (backend PR #68, run #52764259054; frontend PR #86, run #52764174217).
