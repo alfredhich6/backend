@@ -268,7 +268,7 @@ public class OrderWorkflowController {
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
     public record DiscountRequest(@NotNull DiscountType type,
-        @NotNull @DecimalMin("0.01") @Digits(integer = 3, fraction = 2) BigDecimal value,
+        @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal value,
         @NotBlank @Size(max = 500) String reason) {}
     public record RefundRequest(@NotBlank @Size(max = 64) String requestKey,
         @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
