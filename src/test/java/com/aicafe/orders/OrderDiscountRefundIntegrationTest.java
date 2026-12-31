@@ -135,7 +135,7 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId() + "/refunds";
 
         managerPost(path,
-            "{\"amount\":1.50,\"method\":\"CARD\",\"reason\":\"Customer returned one drink\",\"reference\":\"REF-001\"}")
+            "{\"requestKey\":\"refund-partial-1\",\"amount\":1.50,\"method\":\"CARD\",\"reason\":\"Customer returned one drink\",\"reference\":\"REF-001\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.paymentStatus").value("PARTIALLY_REFUNDED"))
             .andExpect(jsonPath("$.refundedAmount").value(1.50))
@@ -144,7 +144,7 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(jsonPath("$.refunds[0].reason").value("Customer returned one drink"));
 
         managerPost(path,
-            "{\"amount\":3.00,\"method\":\"CASH\",\"reason\":\"Refund remaining balance\"}")
+            "{\"requestKey\":\"refund-partial-2\",\"amount\":3.00,\"method\":\"CASH\",\"reason\":\"Refund remaining balance\"}")
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.paymentStatus").value("REFUNDED"))
             .andExpect(jsonPath("$.refundedAmount").value(4.50))
@@ -152,7 +152,7 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(jsonPath("$.refunds.length()").value(2));
 
         managerPost(path,
-            "{\"amount\":0.01,\"method\":\"CASH\",\"reason\":\"Over refund attempt\"}")
+            "{\"requestKey\":\"refund-over-1\",\"amount\":0.01,\"method\":\"CASH\",\"reason\":\"Over refund attempt\"}")
             .andExpect(status().isConflict());
     }
 
@@ -169,7 +169,7 @@ class OrderDiscountRefundIntegrationTest {
         update(base + "/status", "{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}")
             .andExpect(status().isOk());
         managerPost(base + "/refunds",
-            "{\"amount\":1.00,\"method\":\"CASH\",\"reason\":\"No payment was collected\"}")
+            "{\"requestKey\":\"refund-unpaid-1\",\"amount\":1.00,\"method\":\"CASH\",\"reason\":\"No payment was collected\"}")
             .andExpect(status().isConflict());
     }
 
