@@ -79,7 +79,7 @@ Each source posting needs a unique source identity, source event timestamp, acco
 - Mapping versions are append-only and keyed by an explicit source role. Every version records the target account, effective-from date, reason, Manager actor, timestamp, request ID and payload fingerprint.
 - Mapping changes cannot be backdated. A new version must have a later effective date than the previous version; historical versions remain available for source-date resolution.
 - The API exposes mapping definitions, full version history and the effective mapping set for a supplied accounting date.
-- Known source roles enforce account type: revenue to REVENUE, tax/tips/payables to LIABILITY, tender/receivable/inventory assets to ASSET, discounts/refunds/COGS/operating costs to EXPENSE, and opening-balance equity to EQUITY. Custom `EXPENSE_<CATEGORY>` keys are allowed for future category-specific expense mapping.
+- Known source roles enforce account type: revenue and contra-revenue discounts/refunds to REVENUE, tax/tips/payables to LIABILITY, tender/receivable/inventory assets to ASSET, COGS/operating costs to EXPENSE, and opening-balance equity to EQUITY. Custom `EXPENSE_<CATEGORY>` keys are allowed for future category-specific expense mapping.
 - A currently effective mapping prevents its target account from being deactivated. The Manager must first schedule a replacement mapping.
 - Mapping configuration does not itself post operational transactions. Automatic source posting remains Stage C and must resolve the mapping effective on the source event's accounting date.
 
