@@ -119,6 +119,26 @@ class ExpenseBookkeepingIntegrationTest {
 
     @Test
     void expenseReportSeparatesIncurredBillsAndPaymentsByCurrency() throws Exception {
+        MvcResult eurBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"description":"Coffee beans","category":"INGREDIENTS","incurredDate":"2026-12-01","dueDate":"2026-12-31","currency":"EUR","netAmount":100.00,"taxAmount":7.00,"grossAmount":107.00,"recurring":false}
+                    """))
+            .andExpect(status().isCreated())
+            .andReturn();
+        String eurBillId = mapper.readTree(eurBillResult.getResponse().getContentAsString()).get("id").asText();
+
+        mvc.perform(post("/api/v1/staff/finance/expenses/" + eurBillId + "/payments")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\\"amount\\":40.00,\\"method\\":\\"BANK_TRANSFER\\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/finance/expenses/" + eurBillId + "/payments")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .content("{\\"amount\\":67.00,\\"method\\":\\"BANK_TRANSFER\\"}"))
+            .andExpect(status().isCreated());
+
         mvc.perform(post("/api/v1/staff/finance/expenses")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
