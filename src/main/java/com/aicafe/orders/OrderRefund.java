@@ -11,6 +11,8 @@ public class OrderRefund {
     @Id private UUID id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id", nullable = false) private CafeOrder order;
+    @Column(name = "request_id", nullable = false, unique = true) private UUID requestId;
+    @Column(name = "request_fingerprint", nullable = false, length = 64) private String requestFingerprint;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal amount;
     @Column(nullable = false, length = 20) private String method;
     @Column(nullable = false, length = 500) private String reason;
@@ -18,11 +20,14 @@ public class OrderRefund {
     @Column(name = "recorded_at", nullable = false) private Instant recordedAt;
 
     protected OrderRefund() {}
-    public OrderRefund(CafeOrder order, BigDecimal amount, String method, String reason, String recordedBy) {
-        this.id = UUID.randomUUID(); this.order = order; this.amount = amount;
+    public OrderRefund(CafeOrder order, UUID requestId, String requestFingerprint,
+            BigDecimal amount, String method, String reason, String recordedBy) {
+        this.id = UUID.randomUUID(); this.order = order; this.requestId = requestId;
+        this.requestFingerprint = requestFingerprint; this.amount = amount;
         this.method = method; this.reason = reason; this.recordedBy = recordedBy; this.recordedAt = Instant.now();
     }
     public UUID getId() { return id; }
+    public String getRequestFingerprint() { return requestFingerprint; }
     public UUID getOrderPublicId() { return order.getPublicId(); }
     public BigDecimal getAmount() { return amount; }
     public String getMethod() { return method; }
