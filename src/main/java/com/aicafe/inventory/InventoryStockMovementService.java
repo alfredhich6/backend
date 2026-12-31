@@ -130,6 +130,82 @@ public class InventoryStockMovementService {
     }
 
     @Transactional
+    public PurchaseOrderReceiptResult receiveFromPurchaseOrder(UUID requestId, UUID purchasePackId,
+            UUID locationId, BigDecimal receivedQuantity, String receivedUnit, String sourceCurrency,
+            BigDecimal sourceAmount, BigDecimal exchangeRateToBase, LocalDate exchangeRateDate,
+            String exchangeRateSource, String reference, String actor) {
+        String fingerprint = fingerprint("PURCHASE_ORDER_RECEIPT|" + purchasePackId + "|" + locationId
+            + "|" + canonical(receivedQuantity) + "|" + clean(receivedUnit) + "|" + clean(reference));
+        List<InventoryStockMovement> existing = replay(requestId, fingerprint);
+        IngredientPurchasePack pack = packs.findById(purchasePackId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase pack not found"));
+        Ingredient ingredient = requireActiveIngredient(pack.getIngredient().getId());
+        List<InventoryStockMovement> afterLock = replay(requestId, fingerprint);
+        InventoryLocation location = requireActiveLocation(locationId);
+        if (!pack.isActive() || !pack.getSupplier().isActive())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Purchase pack or supplier is inactive");
+        if (!pack.getPackUnit().equalsIgnoreCase(clean(receivedUnit)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Received purchase-order unit no longer matches the linked purchase pack");
+        if (sourceCurrency == null || !sourceCurrency.matches("[A-Z]{3}") || sourceAmount == null || sourceAmount.signum() < 0
+                || sourceAmount.scale() > 9 || sourceAmount.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Purchase receipt cost evidence is invalid");
+        BigDecimal basePerUnit = pack.getBaseQuantity().divide(pack.getPackQuantity(), SCALE, RoundingMode.HALF_UP);
+        BigDecimal quantityBase = receivedQuantity.multiply(basePerUnit).setScale(SCALE, RoundingMode.HALF_UP);
+        if (receivedQuantity.signum() <= 0 || receivedQuantity.scale() > 6 || quantityBase.signum() <= 0
+                || quantityBase.precision() > 18)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Received quantity exceeds supported inventory precision");
+        validateEach(quantityBase, ingredient);
+
+        InventoryStockMovement movement;
+        if (afterLock == null) {
+            movement = movements.saveAndFlush(new InventoryStockMovement(requestId, fingerprint, ingredient,
+                location, "RECEIPT", quantityBase, null, pack, null, reference,
+                "Supplier delivery posted from purchase order", actor));
+        } else {
+            movement = afterLock.stream().filter(m -> "RECEIPT".equals(m.getMovementType())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Stock operation ID is already used by another movement"));
+        }
+
+        String baseCurrency = valuation.settings().baseCurrency();
+        boolean valued = valuation.hasReceiptValuation(requestId);
+        String note = null;
+        BigDecimal baseAmount = null;
+        if (!valued && sourceAmount.signum() <= 0) {
+            note = "Physical stock was received, but the purchase-order line has no positive recorded unit cost. Inventory value remains unvalued.";
+        } else if (!valued && sourceCurrency.equals(baseCurrency)) {
+            if (exchangeRateToBase != null || exchangeRateDate != null || (exchangeRateSource != null && !exchangeRateSource.isBlank())) {
+                note = "Physical stock was received, but unnecessary FX fields were supplied for a base-currency purchase. Inventory value remains unvalued.";
+            } else {
+                baseAmount = sourceAmount.setScale(9, RoundingMode.HALF_UP);
+                valued = valuation.applyPricedReceipt(requestId, ingredient, location, quantityBase, sourceAmount,
+                    sourceCurrency, BigDecimal.ONE, LocalDate.now(), "BASE_CURRENCY_IDENTITY", baseAmount, reference, actor);
+                if (!valued) note = "Physical stock was received, but moving-average valuation was not changed because the existing stock valuation is missing or out of sync. Review Inventory valuation before valuing this receipt.";
+            }
+        } else if (!valued) {
+            boolean completeFx = exchangeRateToBase != null && exchangeRateToBase.signum() > 0
+                && exchangeRateToBase.scale() <= 12 && exchangeRateDate != null
+                && !exchangeRateDate.isAfter(LocalDate.now()) && exchangeRateSource != null
+                && !exchangeRateSource.isBlank() && exchangeRateSource.trim().length() <= 200;
+            boolean noFx = exchangeRateToBase == null && exchangeRateDate == null
+                && (exchangeRateSource == null || exchangeRateSource.isBlank());
+            if (completeFx) {
+                baseAmount = sourceAmount.multiply(exchangeRateToBase).setScale(9, RoundingMode.HALF_UP);
+                valued = valuation.applyPricedReceipt(requestId, ingredient, location, quantityBase, sourceAmount,
+                    sourceCurrency, exchangeRateToBase, exchangeRateDate, exchangeRateSource.trim(),
+                    baseAmount, reference, actor);
+                if (!valued) note = "Physical stock was received, but moving-average valuation was not changed because the existing stock valuation is missing or out of sync. Review Inventory valuation before valuing this receipt.";
+            } else if (noFx) {
+                note = "Physical stock was received. Inventory value remains unvalued until a documented exchange rate, rate date and source are supplied.";
+            } else {
+                note = "Physical stock was received, but the supplied FX evidence is incomplete or invalid. Inventory value remains unvalued; correct the evidence and retry valuation.";
+            }
+        }
+        if (valued) note = "Physical stock and moving weighted-average inventory value were posted.";
+        return new PurchaseOrderReceiptResult(requestId, quantityBase, baseCurrency, valued,
+            valued ? baseAmount : null, note);
+    }
+
+    @Transactional
     public List<MovementView> manualReceive(ManualReceiptCommand command, String actor) {
         String fingerprint = fingerprint("MANUAL_RECEIPT|" + command.ingredientId() + "|" + command.locationId()
             + "|" + canonical(command.quantityBase()) + "|" + canonical(command.totalValue())
@@ -301,6 +377,8 @@ public class InventoryStockMovementService {
             throw new IllegalStateException(impossible);
         }
     }
+
+    public record PurchaseOrderReceiptResult(UUID operationId, BigDecimal quantityBase, String baseCurrency, boolean valued, BigDecimal baseValue, String note) {}
 
     public record ReceiptCommand(UUID requestId, UUID purchasePackId, UUID purchasePriceId, UUID locationId,
             BigDecimal packCount, String reference, BigDecimal exchangeRateToBase,
