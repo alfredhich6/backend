@@ -19,13 +19,16 @@ public class SupplierInvoiceService {
     private final SupplierInvoiceLineRepository invoiceLines;
     private final PurchaseOrderRepository orders;
     private final PurchaseOrderReceiptLineRepository receiptLines;
+    private final SupplierCreditNoteRepository creditNotes;
 
     public SupplierInvoiceService(SupplierInvoiceRepository invoices, SupplierInvoiceLineRepository invoiceLines,
-            PurchaseOrderRepository orders, PurchaseOrderReceiptLineRepository receiptLines) {
+            PurchaseOrderRepository orders, PurchaseOrderReceiptLineRepository receiptLines,
+            SupplierCreditNoteRepository creditNotes) {
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.orders = orders;
         this.receiptLines = receiptLines;
+        this.creditNotes = creditNotes;
     }
 
     @Transactional(readOnly = true)
@@ -177,12 +180,14 @@ public class SupplierInvoiceService {
             else if (lines.stream().anyMatch(line -> "PENDING_RECEIPT".equals(line.matchStatus()))) effectiveStatus = "PENDING_RECEIPT";
             else effectiveStatus = "MATCHED";
         }
+        BigDecimal creditedAmount = creditNotes.recordedCreditsForInvoice(invoice.getId());
+        BigDecimal netPayableAmount = invoice.getTotalAmount().subtract(creditedAmount).setScale(2, RoundingMode.HALF_UP);
         return new InvoiceView(invoice.getId(), invoice.getSupplier().getId(), invoice.getSupplier().getName(),
             invoice.getPurchaseOrder().getId(), invoice.getPurchaseOrder().getOrderDate(),
             invoice.getInvoiceNumber(), invoice.getInvoiceDate(), invoice.getDueDate(), invoice.getCurrency(),
             effectiveStatus, invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTotalAmount(),
-            invoice.getNotes(), invoice.getVoidReason(), invoice.getCreatedAt(), invoice.getUpdatedAt(),
-            invoice.getCreatedBy(), invoice.getRecordedAt(), lines);
+            creditedAmount, netPayableAmount, invoice.getNotes(), invoice.getVoidReason(),
+            invoice.getCreatedAt(), invoice.getUpdatedAt(), invoice.getCreatedBy(), invoice.getRecordedAt(), lines);
     }
 
     public record InvoiceLineView(UUID id, UUID purchaseOrderLineId, int lineNumber, String description,
@@ -194,6 +199,6 @@ public class SupplierInvoiceService {
     public record InvoiceView(UUID id, UUID supplierId, String supplierName, UUID purchaseOrderId,
             LocalDate purchaseOrderDate, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
             String currency, String status, BigDecimal subtotal, BigDecimal taxAmount, BigDecimal totalAmount,
-            String notes, String voidReason, Instant createdAt, Instant updatedAt, String createdBy,
+            BigDecimal creditedAmount, BigDecimal netPayableAmount, String notes, String voidReason, Instant createdAt, Instant updatedAt, String createdBy,
             Instant recordedAt, List<InvoiceLineView> lines) {}
 }
