@@ -40,5 +40,6 @@ public class Supplier {
     public String getTaxIdentifier() { return taxIdentifier; }
     public String getNotes() { return notes; }
     public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
     public Instant getCreatedAt() { return createdAt; }
 }
