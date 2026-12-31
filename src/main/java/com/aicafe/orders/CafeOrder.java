@@ -24,6 +24,7 @@ public class CafeOrder {
     @Column(name = "discount_applied_at") private Instant discountAppliedAt;
     @Column(name = "discount_applied_by", length = 32) private String discountAppliedBy;
     @Column(name = "refunded_amount", nullable = false, precision = 10, scale = 2) private BigDecimal refundedAmount = BigDecimal.ZERO;
+    @Column(name = "refund_status", nullable = false, length = 20) private String refundStatus = "NONE";
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "completed_at") private Instant completedAt;
@@ -113,13 +114,13 @@ public class CafeOrder {
     public void recordRefund(BigDecimal amount, BigDecimal cumulativeRefunded) {
         if (!OrderStatus.COMPLETED.name().equals(status))
             throw new IllegalStateException("Only completed orders can be refunded");
-        if (!"PAID".equals(paymentStatus) && !"PARTIALLY_REFUNDED".equals(paymentStatus))
+        if (!"PAID".equals(paymentStatus) || "REFUNDED".equals(refundStatus))
             throw new IllegalStateException("Only orders with recorded payment can be refunded");
         if (amount == null || amount.signum() <= 0 || paidAmount == null
                 || cumulativeRefunded.compareTo(paidAmount) > 0)
             throw new IllegalArgumentException("Refund amount exceeds the remaining amount paid for this order");
         this.refundedAmount = cumulativeRefunded.setScale(2, java.math.RoundingMode.HALF_UP);
-        this.paymentStatus = this.refundedAmount.compareTo(paidAmount) == 0 ? "REFUNDED" : "PARTIALLY_REFUNDED";
+        this.refundStatus = this.refundedAmount.compareTo(paidAmount) == 0 ? "REFUNDED" : "PARTIALLY_REFUNDED";
         this.updatedAt = Instant.now();
     }
 
@@ -206,6 +207,7 @@ public class CafeOrder {
     public Instant getDiscountAppliedAt() { return discountAppliedAt; }
     public String getDiscountAppliedBy() { return discountAppliedBy; }
     public BigDecimal getRefundedAmount() { return refundedAmount; }
+    public String getRefundStatus() { return refundStatus; }
     public BigDecimal getRemainingRefundableAmount() {
         return paidAmount == null ? BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP)
             : paidAmount.subtract(refundedAmount == null ? BigDecimal.ZERO : refundedAmount).max(BigDecimal.ZERO);
