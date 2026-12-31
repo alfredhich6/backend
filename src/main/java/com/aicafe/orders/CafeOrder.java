@@ -17,7 +17,8 @@ public class CafeOrder {
     @Column(name = "customer_name", length = 100) private String customerName;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
-    @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;\n    @Column(name = "sales_currency", length = 3) private String salesCurrency;
+    @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
+    @Column(name = "sales_currency", length = 3) private String salesCurrency;
     @Column(name = "tax_configured", nullable = false) private boolean taxConfigured;
     @Column(name = "tax_name", length = 80) private String taxName;
     @Column(name = "tax_rate", precision = 7, scale = 4) private BigDecimal taxRate;
@@ -203,7 +204,8 @@ public class CafeOrder {
     public String getOrderType() { return orderType; }
     public String getCustomerName() { return customerName; }
     public BigDecimal getTotal() { return total; }
-    public BigDecimal getSubtotal() { return subtotal; }\n    public String getSalesCurrency() { return salesCurrency; }
+    public BigDecimal getSubtotal() { return subtotal; }
+    public String getSalesCurrency() { return salesCurrency; }
     public BigDecimal getDiscountTotal() { return discountTotal; }
     public boolean isTaxConfigured() { return taxConfigured; }
     public String getTaxName() { return taxName; }
