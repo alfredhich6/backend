@@ -157,9 +157,16 @@ public class SupplierHistoryService {
                 BigDecimal credit = credits.recordedCreditsForInvoice(invoice.getId());
                 BigDecimal paid = payments.totalPaid(invoice.getId());
                 BigDecimal net = invoice.getTotalAmount().subtract(credit);
+                List<HistoryCreditView> creditHistory = credits.findAllBySupplierInvoice_IdOrderByCreditDateDesc(invoice.getId())
+                    .stream().map(note -> new HistoryCreditView(note.getCreditNoteNumber(), note.getCreditDate(),
+                        note.getCurrency(), note.getStatus(), note.getTotalCreditAmount(), note.getNotes())).toList();
+                List<HistoryPaymentView> paymentHistory = payments.findAllBySupplierInvoice_IdOrderByPayment_PaymentDateDesc(invoice.getId())
+                    .stream().map(allocation -> new HistoryPaymentView(allocation.getPayment().getPaymentDate(),
+                        allocation.getPayment().getMethod(), allocation.getAmount(), allocation.getPayment().getReference(),
+                        allocation.getPayment().getNotes())).toList();
                 return new HistoryInvoiceView(invoice.getId(), invoice.getInvoiceNumber(), invoice.getInvoiceDate(),
                     invoice.getDueDate(), effectiveInvoiceStatus(invoice), invoice.getCurrency(), invoice.getTotalAmount(),
-                    credit, net, paid, net.subtract(paid));
+                    credit, net, paid, net.subtract(paid), creditHistory, paymentHistory);
             }).toList();
         BigDecimal total = order.getLines().stream().map(PurchaseOrderLine::getLineTotal)
             .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
@@ -229,9 +236,14 @@ public class SupplierHistoryService {
         String inventoryPostingStatus, BigDecimal inventoryBaseValue, String inventoryBaseCurrency) {}
     public record HistoryReceiptView(UUID id, java.time.Instant receivedAt, String reference, String notes,
         String createdBy, List<HistoryReceiptLineView> lines) {}
+    public record HistoryCreditView(String creditNoteNumber, LocalDate creditDate, String currency,
+        String status, BigDecimal amount, String notes) {}
+    public record HistoryPaymentView(LocalDate paymentDate, String method, BigDecimal amount,
+        String reference, String notes) {}
     public record HistoryInvoiceView(UUID id, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
         String status, String currency, BigDecimal invoiceTotal, BigDecimal creditedAmount,
-        BigDecimal netPayableAmount, BigDecimal paidAmount, BigDecimal outstandingAmount) {}
+        BigDecimal netPayableAmount, BigDecimal paidAmount, BigDecimal outstandingAmount,
+        List<HistoryCreditView> credits, List<HistoryPaymentView> payments) {}
     public record PurchaseHistoryView(UUID id, UUID supplierId, String supplierName, LocalDate orderDate,
         LocalDate expectedDeliveryDate, String currency, String status, String receivingStatus,
         BigDecimal totalAmount, java.time.Instant createdAt, String createdBy, String notes,
