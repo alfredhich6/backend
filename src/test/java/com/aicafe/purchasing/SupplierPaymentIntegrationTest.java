@@ -124,6 +124,35 @@ class SupplierPaymentIntegrationTest {
     }
 
     @Test
+    void retryWithTheSameRequestKeyDoesNotRecordOrAllocatePaymentTwice() throws Exception {
+        Supplier supplier = supplier("retry");
+        String invoice = createRecordedInvoice(supplier, "retry", "EUR", "2026-12-15");
+        String body = payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":5.00}", "BANK_TRANSFER", "pay-retry-stable");
+        MvcResult first = mvc.perform(post("/api/v1/staff/purchasing/payments")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn();
+        MvcResult retry = mvc.perform(post("/api/v1/staff/purchasing/payments")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn();
+        String firstId = mapper.readTree(first.getResponse().getContentAsString()).get("id").asText();
+        String retryId = mapper.readTree(retry.getResponse().getContentAsString()).get("id").asText();
+        org.junit.jupiter.api.Assertions.assertEquals(firstId, retryId);
+
+        mvc.perform(get("/api/v1/staff/purchasing/payments").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoice).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.paidAmount").value(5.00));
+
+        String changed = payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":6.00}", "BANK_TRANSFER", "pay-retry-stable");
+        mvc.perform(post("/api/v1/staff/purchasing/payments")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(changed))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void oneSupplierPaymentCanBeAllocatedAcrossMultipleInvoices() throws Exception {
         Supplier supplier = supplier("multi");
         String first = createRecordedInvoice(supplier, "multi-a", "EUR", "2026-12-15");
