@@ -81,7 +81,7 @@
 ## Remaining inventory costing work
 - [x] Complete controlled, effective-dated base-currency revaluation (backend PR #50).
 - [x] Add evidenced valuation adjustments for previously unvalued stock/count gains where required (backend PR #56).
-- [ ] Only after recipe usage and stock valuation are complete, design cost allocation and COGS. Do not infer profit or margin.
+- [x] Implement recipe-based order stock issues and actual ingredient COGS with explicit partial coverage and estimated shortage cost where a reliable positive moving average exists (backend PRs #63, #68 and #69). Contribution margin/net profit remains deferred until revenue, discount/refund/tax/tip and currency semantics are complete.
 
 
 ## Evidence-backed count-gain valuation
@@ -103,11 +103,11 @@
 
 ## Actual sale consumption and COGS
 - [x] At order completion, calculate required ingredient quantities from the immutable recipe snapshot and assigned source locations.
-- [x] Preflight every ingredient/location and only post sale issues if all quantities and moving-average valuations are synchronized and sufficient.
-- [x] Keep order completion independent from inventory readiness; mark incomplete costing as PENDING without partial stock deduction.
-- [x] Persist order-level actual COGS amount/currency only after every sale issue and valuation event commits atomically.
+- [x] Process each recipe-tracked ingredient/location independently; issue available physical stock without going negative, even when other sold items lack recipes or a stock line is short.
+- [x] Keep order completion independent from inventory readiness; use PARTIALLY_COSTED for missing recipes, shortages or unknown valuation, and reserve PENDING for recoverable processing failures.
+- [x] Persist order-level COGS for valued issued quantities and explicitly estimated shortages when a reliable pre-issue average exists; do not fabricate stock movements or asset value.
 - [x] Add Manager-only retry for recoverable pending costing after stock/valuation correction.
-- [x] Add a Manager-only actual ingredient COGS report by date/currency with coverage and order-level drill-down.
+- [x] Add a Manager-only actual ingredient COGS report by date/currency with coverage and order-level drill-down, including PARTIALLY_COSTED orders.
 - [ ] Add contribution margin only after revenue allocation, discounts/refunds/tax treatment and complete cost attribution are supported.
 
 
