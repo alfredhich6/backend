@@ -107,10 +107,6 @@ public class OrderWorkflowController {
         requireManager(authentication);
         CafeOrder order = orders.findByPublicIdForUpdate(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        if (!"RECEIVED".equals(order.getStatus()) && !"ACCEPTED".equals(order.getStatus())
-                && !"PREPARING".equals(order.getStatus()) && !"READY".equals(order.getStatus())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Discounts can only be applied before order completion");
-        }
         String reason = request.reason().trim();
         if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A discount reason is required");
         String fingerprint = fingerprint("DISCOUNT", publicId.toString(), request.method(),
@@ -120,6 +116,10 @@ public class OrderWorkflowController {
             if (!priorAdjustment.getOrderPublicId().equals(publicId) || !priorAdjustment.getRequestFingerprint().equals(fingerprint))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID was already used with different discount details");
             return response(order);
+        }
+        if (!"RECEIVED".equals(order.getStatus()) && !"ACCEPTED".equals(order.getStatus())
+                && !"PREPARING".equals(order.getStatus()) && !"READY".equals(order.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Discounts can only be applied before order completion");
         }
         BigDecimal eligible;
         CafeOrderItem item = null;
