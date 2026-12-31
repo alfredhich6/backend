@@ -45,6 +45,7 @@ class AccountingSalesPostingIntegrationTest {
     @Autowired InventoryLocationRepository locations;
     @Autowired InventoryValuationEventRepository valuationEvents;
     @Autowired AccountingSalesPostingService accountingSalesPosting;
+    @Autowired AccountingInventoryAdjustmentPostingService inventoryAdjustments;
     @Autowired StaffUserRepository users;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
@@ -209,6 +210,101 @@ class AccountingSalesPostingIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
             .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+
+    @Test void receiptWasteCountReductionAndEvidenceBackedGainPostTheirValuedInventoryChanges() throws Exception {
+        String inventory=createAccount("1200","Inventory asset","ASSET");
+        String receiptClearing=createAccount("2100","Inventory receipt clearing","LIABILITY");
+        String shrinkage=createAccount("5200","Inventory shrinkage","EXPENSE");
+        String gain=createAccount("4900","Inventory adjustment gain","REVENUE");
+        createMapping("INVENTORY_ASSET",inventory);
+        createMapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
+        createMapping("INVENTORY_SHRINKAGE",shrinkage);
+        createMapping("INVENTORY_ADJUSTMENT_GAIN",gain);
+        Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Valuation beans","G",null));
+        InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Valuation store",null));
+
+        UUID receiptId=UUID.randomUUID(),wasteId=UUID.randomUUID(),countId=UUID.randomUUID(),gainId=UUID.randomUUID();
+        InventoryValuationEvent receipt=valuationEvents.saveAndFlush(new InventoryValuationEvent(receiptId,"receipt-fp",
+            ingredient,location,"RECEIPT_VALUATION",new BigDecimal("1000"),new BigDecimal("25.00"),
+            new BigDecimal("1000"),new BigDecimal("25.00"),"EUR","DELIVERY-VAL-01","Priced stock receipt","sales-ledger-manager"));
+        InventoryValuationEvent waste=valuationEvents.saveAndFlush(new InventoryValuationEvent(wasteId,"waste-fp",
+            ingredient,location,"WASTE",new BigDecimal("-100"),new BigDecimal("-2.50"),
+            new BigDecimal("900"),new BigDecimal("22.50"),"EUR","WASTE-VAL-01","Spillage","sales-ledger-manager"));
+        InventoryValuationEvent count=valuationEvents.saveAndFlush(new InventoryValuationEvent(countId,"count-fp",
+            ingredient,location,"COUNT_ADJUSTMENT",new BigDecimal("-50"),new BigDecimal("-1.00"),
+            new BigDecimal("850"),new BigDecimal("21.50"),"EUR","COUNT-VAL-01","Physical count reduction","sales-ledger-manager"));
+        InventoryValuationEvent countGain=valuationEvents.saveAndFlush(new InventoryValuationEvent(gainId,"gain-fp",
+            ingredient,location,"COUNT_GAIN_VALUATION",new BigDecimal("50"),new BigDecimal("3.00"),
+            new BigDecimal("900"),new BigDecimal("24.50"),"EUR","COUNT-GAIN-VAL-01","Evidence-backed found stock","sales-ledger-manager"));
+
+        inventoryAdjustments.postValuationEvent(receipt,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(waste,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(count,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(countGain,"sales-ledger-manager");
+
+        MvcResult sourceRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4)).andReturn();
+        JsonNode sourcePostings=mapper.readTree(sourceRows.getResponse().getContentAsString());
+        for(JsonNode row:sourcePostings) {
+            org.junit.jupiter.api.Assertions.assertEquals("INVENTORY_ADJUSTMENT",row.path("sourceType").asText());
+            org.junit.jupiter.api.Assertions.assertEquals("POSTED",row.path("status").asText());
+        }
+
+        MvcResult journalRows=mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(4)).andReturn();
+        JsonNode journals=mapper.readTree(journalRows.getResponse().getContentAsString());
+        assertJournal(journals,receiptId.toString(),"1200","2100","25.00");
+        assertJournal(journals,wasteId.toString(),"5200","1200","2.50");
+        assertJournal(journals,countId.toString(),"5200","1200","1.00");
+        assertJournal(journals,gainId.toString(),"1200","4900","3.00");
+    }
+
+    @Test void inventoryAdjustmentPostingCanBeRetriedAfterItsOffsetMappingIsConfigured() throws Exception {
+        String inventory=createAccount("1200","Inventory asset","ASSET");
+        createMapping("INVENTORY_ASSET",inventory);
+        Ingredient ingredient=ingredients.saveAndFlush(new Ingredient("Retry waste beans","G",null));
+        InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Retry waste store",null));
+        UUID eventId=UUID.randomUUID();
+        InventoryValuationEvent waste=valuationEvents.saveAndFlush(new InventoryValuationEvent(eventId,"retry-waste-fp",
+            ingredient,location,"WASTE",new BigDecimal("-25"),new BigDecimal("-1.25"),
+            new BigDecimal("975"),new BigDecimal("48.75"),"EUR","WASTE-RETRY-01","Spillage","sales-ledger-manager"));
+        inventoryAdjustments.postValuationEvent(waste,"sales-ledger-manager");
+
+        MvcResult blocked=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("BLOCKED")).andReturn();
+        String postingId=mapper.readTree(blocked.getResponse().getContentAsString()).get(0).get("id").asText();
+        String shrinkage=createAccount("5200","Inventory shrinkage","EXPENSE");
+        createMapping("INVENTORY_SHRINKAGE",shrinkage);
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+                .with(user("sales-ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate",today()).param("toDate",today())
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/attempts")
+                .with(user("sales-ledger-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    private void assertJournal(JsonNode rows,String sourceReference,String debitCode,String creditCode,String amount) {
+        JsonNode journal=null;
+        for(JsonNode row:rows) if(sourceReference.equals(row.path("sourceReference").asText())) journal=row;
+        org.junit.jupiter.api.Assertions.assertNotNull(journal,"Missing journal for inventory valuation event "+sourceReference);
+        org.junit.jupiter.api.Assertions.assertEquals("INVENTORY_ADJUSTMENT",journal.path("sourceType").asText());
+        JsonNode debit=journal.path("lines").get(0),credit=journal.path("lines").get(1);
+        org.junit.jupiter.api.Assertions.assertEquals(debitCode,debit.path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(creditCode,credit.path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal(amount).compareTo(debit.path("debit").decimalValue()));
+        org.junit.jupiter.api.Assertions.assertEquals(0,new BigDecimal(amount).compareTo(credit.path("credit").decimalValue()));
     }
 
     private JsonNode sourcePosting(JsonNode rows,String sourceType) {
