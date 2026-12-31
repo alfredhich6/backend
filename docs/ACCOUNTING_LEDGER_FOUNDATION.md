@@ -1,6 +1,6 @@
 # Accounting and Financial Statements — General Ledger Foundation
 
-Status: Stage A ledger foundation and Stage B opening balances/account mappings are merged (2026-12-31).
+Status: Stage A ledger foundation, Stage B opening balances/account mappings, and Stage C1 sales/tender/refund posting backend are merged (2026-12-31).
 
 ## Purpose
 
