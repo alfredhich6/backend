@@ -10,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 public interface OrderRefundRepository extends JpaRepository<OrderRefund, UUID> {
     List<OrderRefund> findByOrder_IdOrderByRecordedAtDesc(UUID orderId);
     java.util.Optional<OrderRefund> findByRequestKey(String requestKey);
+    List<OrderRefund> findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(
+        java.time.Instant start, java.time.Instant end);
 
     @Query("""
         select coalesce(sum(r.amount), 0)
