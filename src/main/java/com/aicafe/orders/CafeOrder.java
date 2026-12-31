@@ -18,6 +18,12 @@ public class CafeOrder {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal total;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
     @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
+    @Column(name = "tax_configured", nullable = false) private boolean taxConfigured;
+    @Column(name = "tax_name", length = 80) private String taxName;
+    @Column(name = "tax_rate", precision = 7, scale = 4) private BigDecimal taxRate;
+    @Column(name = "tax_pricing_mode", length = 20) private String taxPricingMode;
+    @Column(name = "tax_amount", nullable = false, precision = 10, scale = 2) private BigDecimal taxAmount = BigDecimal.ZERO;
+    @Column(name = "tip_amount", nullable = false, precision = 10, scale = 2) private BigDecimal tipAmount = BigDecimal.ZERO;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "table_id") private UUID tableId;
@@ -62,18 +68,18 @@ public class CafeOrder {
     }
 
     public void applyDiscount(BigDecimal amount) {
-        if (amount == null || amount.signum() <= 0 || amount.compareTo(total) > 0) {
+        if (amount == null || amount.signum() <= 0 || amount.compareTo(subtotal.subtract(discountTotal)) > 0) {
             throw new IllegalArgumentException("Discount must be positive and cannot exceed the remaining order amount");
         }
         discountTotal = discountTotal.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
-        total = subtotal.subtract(discountTotal).setScale(2, java.math.RoundingMode.HALF_UP);
+        recalculateFinancialTotals();
         updatedAt = Instant.now();
     }
 
     public void reverseDiscount(BigDecimal amount) {
         if (amount == null || amount.signum() <= 0 || amount.compareTo(discountTotal) > 0) throw new IllegalArgumentException("Discount reversal exceeds the remaining order discount");
         discountTotal = discountTotal.subtract(amount).setScale(2, java.math.RoundingMode.HALF_UP);
-        total = subtotal.subtract(discountTotal).setScale(2, java.math.RoundingMode.HALF_UP);
+        recalculateFinancialTotals();
         updatedAt = Instant.now();
     }
 
@@ -86,32 +92,67 @@ public class CafeOrder {
         updatedAt = Instant.now();
     }
 
+    public void configureTax(boolean configured, String name, BigDecimal rate, String pricingMode) {
+        this.taxConfigured = configured;
+        this.taxName = configured ? name : null;
+        this.taxRate = configured ? rate.setScale(4, java.math.RoundingMode.HALF_UP) : null;
+        this.taxPricingMode = configured ? pricingMode : null;
+        recalculateFinancialTotals();
+    }
+
+    private void recalculateFinancialTotals() {
+        BigDecimal discountedAmount = subtotal.subtract(discountTotal)
+            .setScale(2, java.math.RoundingMode.HALF_UP);
+        if (!taxConfigured || taxRate == null) {
+            taxAmount = BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP);
+            total = discountedAmount;
+            return;
+        }
+        BigDecimal rate = taxRate;
+        if ("INCLUSIVE".equals(taxPricingMode)) {
+            taxAmount = discountedAmount.multiply(rate)
+                .divide(new BigDecimal("100").add(rate), 2, java.math.RoundingMode.HALF_UP);
+            total = discountedAmount;
+        } else {
+            taxAmount = discountedAmount.multiply(rate)
+                .divide(new BigDecimal("100"), 2, java.math.RoundingMode.HALF_UP);
+            total = discountedAmount.add(taxAmount).setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+    }
+
     public void complete(PaymentMethod method, BigDecimal amount, boolean paid) {
+        complete(method, amount, paid, BigDecimal.ZERO);
+    }
+
+    public void complete(PaymentMethod method, BigDecimal amount, boolean paid, BigDecimal tip) {
         OrderStatus current = OrderStatus.valueOf(status);
         if (!current.canTransitionTo(OrderStatus.COMPLETED)) {
             throw new IllegalStateException("Order cannot move from " + current + " to COMPLETED");
         }
+        BigDecimal normalizedTip = tip == null ? BigDecimal.ZERO.setScale(2, java.math.RoundingMode.HALF_UP)
+            : tip.setScale(2, java.math.RoundingMode.HALF_UP);
+        if (normalizedTip.signum() < 0) throw new IllegalArgumentException("Tip cannot be negative");
 
         if ("PAID".equals(paymentStatus)) {
-            if (!paid) {
-                throw new IllegalStateException("A recorded payment cannot be changed to unpaid");
-            }
-            if (method != null || amount != null) {
+            if (!paid) throw new IllegalStateException("A recorded payment cannot be changed to unpaid");
+            if (method != null || amount != null || normalizedTip.signum() != 0) {
                 throw new IllegalStateException("Payment has already been recorded for this order");
             }
         } else if (paid) {
             if (method == null || amount == null) {
                 throw new IllegalArgumentException("Payment method and amount received are required");
             }
-            if (amount.signum() <= 0 || amount.compareTo(total) != 0) {
-                throw new IllegalArgumentException("The amount received must equal the full order total");
+            BigDecimal expected = total.add(normalizedTip).setScale(2, java.math.RoundingMode.HALF_UP);
+            if (amount.signum() <= 0 || amount.setScale(2, java.math.RoundingMode.HALF_UP).compareTo(expected) != 0) {
+                throw new IllegalArgumentException("The amount received must equal the order total plus tip");
             }
             paymentStatus = "PAID";
             paymentMethod = method.name();
-            paidAmount = amount;
+            paidAmount = amount.setScale(2, java.math.RoundingMode.HALF_UP);
+            tipAmount = normalizedTip;
             paidAt = Instant.now();
-        } else if (method != null || amount != null) {
-            throw new IllegalArgumentException("An unpaid completion cannot include a tender method or amount");
+        } else if (method != null || amount != null || normalizedTip.signum() != 0) {
+            throw new IllegalArgumentException("An unpaid completion cannot include a tender method, amount or tip");
         }
 
         status = OrderStatus.COMPLETED.name();
@@ -156,6 +197,12 @@ public class CafeOrder {
     public BigDecimal getTotal() { return total; }
     public BigDecimal getSubtotal() { return subtotal; }
     public BigDecimal getDiscountTotal() { return discountTotal; }
+    public boolean isTaxConfigured() { return taxConfigured; }
+    public String getTaxName() { return taxName; }
+    public BigDecimal getTaxRate() { return taxRate; }
+    public String getTaxPricingMode() { return taxPricingMode; }
+    public BigDecimal getTaxAmount() { return taxAmount; }
+    public BigDecimal getTipAmount() { return tipAmount; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public UUID getTableId() { return tableId; }

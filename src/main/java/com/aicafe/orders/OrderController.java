@@ -2,6 +2,7 @@ package com.aicafe.orders;
 
 import com.aicafe.inventory.InventoryRecipe;
 import com.aicafe.inventory.InventoryRecipeRepository;
+import com.aicafe.finance.TaxSettingsService;
 import com.aicafe.menu.MenuItem;
 import com.aicafe.menu.MenuItemRepository;
 import com.aicafe.staff.StaffRole;
@@ -31,12 +32,13 @@ public class OrderController {
  private final CafeProfileService profile;
  private final StaffUserRepository staffUsers;
  private final InventoryRecipeRepository recipes;
+ private final TaxSettingsService taxSettings;
 
  public OrderController(CafeOrderRepository orders, MenuItemRepository menuItems,
         CafeTableRepository tables, CafeProfileService profile, StaffUserRepository staffUsers,
-        InventoryRecipeRepository recipes) {
+        InventoryRecipeRepository recipes, TaxSettingsService taxSettings) {
   this.orders=orders; this.menuItems=menuItems; this.tables=tables;
-  this.profile=profile; this.staffUsers=staffUsers; this.recipes=recipes;
+  this.profile=profile; this.staffUsers=staffUsers; this.recipes=recipes; this.taxSettings=taxSettings;
  }
 
  @PostMapping @ResponseStatus(HttpStatus.CREATED) @Transactional
@@ -70,6 +72,8 @@ public class OrderController {
    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"A table can only be selected for dine-in orders");
   }
   CafeOrder order=new CafeOrder(request.orderType(),request.customerName(),total);
+  var tax = taxSettings.current();
+  order.configureTax(tax.configured(), tax.name(), tax.rate(), tax.pricingMode());
   for(ResolvedLine line:resolved) order.addItem(new CafeOrderItem(line.item().getId(),line.item().getName(),line.item().getCategory().getId(),line.item().getCategory().getName(),line.quantity(),line.item().getPrice(),line.recipe()));
   if (selectedTable != null) {
    order.assignToTable(selectedTable.getId());
@@ -95,7 +99,7 @@ public class OrderController {
  private OrderResponse response(CafeOrder order){
   List<OrderItemResponse> lines=order.getItems().stream().map(i->new OrderItemResponse(i.getMenuItemId(),i.getItemName(),i.getQuantity(),i.getUnitPrice())).toList();
   return new OrderResponse(order.getPublicId(),order.getStatus(),order.getOrderType(),order.getCustomerName(),
-      order.getSubtotal(),order.getDiscountTotal(),order.getTotal(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
+      order.getSubtotal(),order.getDiscountTotal(),order.getTotal(),order.isTaxConfigured(),order.getTaxName(),order.getTaxRate(),order.getTaxPricingMode(),order.getTaxAmount(),order.getTipAmount(),order.getCreatedAt(),order.getUpdatedAt(),order.getTableId(),order.getPaymentStatus(),
       order.getPaymentMethod(),order.getPaidAmount(),order.getPaidAt(),lines);
  }
  private record ResolvedLine(MenuItem item,int quantity,InventoryRecipe recipe){}
@@ -105,6 +109,7 @@ public class OrderController {
  public record OrderLineRequest(@NotNull UUID menuItemId,@Min(1) @Max(50) int quantity){}
  public record OrderItemResponse(UUID menuItemId,String name,int quantity,BigDecimal unitPrice){}
  public record OrderResponse(UUID id,String status,String orderType,String customerName,BigDecimal subtotal,BigDecimal discountTotal,BigDecimal total,
+     boolean taxConfigured,String taxName,BigDecimal taxRate,String taxPricingMode,BigDecimal taxAmount,BigDecimal tipAmount,
      Instant createdAt,Instant updatedAt,UUID tableId,String paymentStatus,String paymentMethod,
      BigDecimal paidAmount,Instant paidAt,List<OrderItemResponse> items){}
 }

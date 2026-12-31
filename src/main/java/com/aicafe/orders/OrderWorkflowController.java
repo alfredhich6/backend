@@ -74,7 +74,7 @@ public class OrderWorkflowController {
                 if (request.payment() == null) {
                     throw new IllegalArgumentException("Confirm whether payment was received before completing the order");
                 }
-                order.complete(request.payment().method(), request.payment().amount(), request.payment().paid());
+                order.complete(request.payment().method(), request.payment().amount(), request.payment().paid(), request.payment().tipAmount());
                 saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
@@ -128,7 +128,7 @@ public class OrderWorkflowController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order item not found"));
             eligible = item.getGrossAmount().subtract(item.getDiscountTotal());
         } else {
-            eligible = order.getTotal();
+            eligible = order.getSubtotal().subtract(order.getDiscountTotal());
         }
         BigDecimal beforeAmount = eligible.setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal applied;
@@ -180,7 +180,7 @@ public class OrderWorkflowController {
             .filter(line -> line.getId().equals(original.getOrderItemId())).findFirst()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The discounted order item is no longer available"));
         BigDecimal amount = original.getAppliedAmount();
-        BigDecimal before = item == null ? order.getTotal()
+        BigDecimal before = item == null ? order.getSubtotal().subtract(order.getDiscountTotal()).setScale(2, java.math.RoundingMode.HALF_UP)
             : item.getGrossAmount().subtract(item.getDiscountTotal()).setScale(2, java.math.RoundingMode.HALF_UP);
         try {
             if (item != null) item.reverseDiscount(amount);
@@ -214,13 +214,32 @@ public class OrderWorkflowController {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID was already used with different refund details");
             return response(order);
         }
-        BigDecimal alreadyRefunded = refunds.totalRefunded(order.getId());
-        BigDecimal remaining = order.getPaidAmount().subtract(alreadyRefunded == null ? BigDecimal.ZERO : alreadyRefunded);
+        List<OrderRefund> priorRefunds = refunds.findAllByOrder_IdOrderByRecordedAtAsc(order.getId());
+        BigDecimal alreadyRefunded = priorRefunds.stream().map(OrderRefund::getAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal priorTaxRefunded = priorRefunds.stream().map(OrderRefund::getTaxAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal priorTipRefunded = priorRefunds.stream().map(OrderRefund::getTipAmount)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal remaining = order.getPaidAmount().subtract(alreadyRefunded);
         BigDecimal amount = request.amount().setScale(2, java.math.RoundingMode.HALF_UP);
         if (amount.signum() <= 0 || amount.compareTo(remaining) > 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund cannot exceed the amount actually collected and not previously refunded");
-        refunds.save(new OrderRefund(order, request.requestId(), fingerprint, amount, request.method(), reason, authentication.getName()));
+        BigDecimal cumulativeRefund = alreadyRefunded.add(amount);
+        BigDecimal targetTaxRefund = proportionalRefund(order.getTaxAmount(), cumulativeRefund, order.getPaidAmount());
+        BigDecimal targetTipRefund = proportionalRefund(order.getTipAmount(), cumulativeRefund, order.getPaidAmount());
+        BigDecimal taxRefund = targetTaxRefund.subtract(priorTaxRefunded).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal tipRefund = targetTipRefund.subtract(priorTipRefunded).setScale(2, java.math.RoundingMode.HALF_UP);
+        refunds.save(new OrderRefund(order, request.requestId(), fingerprint, amount, taxRefund, tipRefund,
+            request.method(), reason, authentication.getName()));
         return response(order);
+    }
+
+    private BigDecimal proportionalRefund(BigDecimal component, BigDecimal cumulativeRefund, BigDecimal collected) {
+        if (component == null || component.signum() == 0 || cumulativeRefund.signum() == 0) return BigDecimal.ZERO.setScale(2);
+        if (cumulativeRefund.compareTo(collected) >= 0) return component.setScale(2, java.math.RoundingMode.HALF_UP);
+        return component.multiply(cumulativeRefund)
+            .divide(collected, 2, java.math.RoundingMode.HALF_UP);
     }
 
     private String fingerprint(String... parts) {
@@ -302,11 +321,12 @@ public class OrderWorkflowController {
         BigDecimal refunded = refunds.totalRefunded(order.getId());
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
             order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
+            order.isTaxConfigured(), order.getTaxName(), order.getTaxRate(), order.getTaxPricingMode(), order.getTaxAmount(), order.getTipAmount(),
             refunded == null ? BigDecimal.ZERO : refunded,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
                 .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getAdjustmentType(), a.getReversalOfId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getAmountBefore(), a.getAmountAfter(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
             refunds.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
-                .map(r -> new RefundResponse(r.getId(), r.getAmount(), r.getMethod(), r.getReason(), r.getRecordedBy(), r.getRecordedAt())).toList(),
+                .map(r -> new RefundResponse(r.getId(), r.getAmount(), r.getTaxAmount(), r.getTipAmount(), r.getMethod(), r.getReason(), r.getRecordedBy(), r.getRecordedAt())).toList(),
             order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
             order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
@@ -324,7 +344,10 @@ public class OrderWorkflowController {
     public record PaymentConfirmation(@NotNull Boolean paid, PaymentMethod method,
                                       @jakarta.validation.constraints.DecimalMin("0.01")
                                       @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
-                                      BigDecimal amount) {}
+                                      BigDecimal amount,
+                                      @jakarta.validation.constraints.DecimalMin("0.00")
+                                      @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
+                                      BigDecimal tipAmount) {}
     public record AssignTableRequest(UUID tableId) {}
     public record DiscountRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
             @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal value,
@@ -335,9 +358,11 @@ public class OrderWorkflowController {
             @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
     public record OrderItemResponse(UUID id, UUID menuItemId, String name, int quantity, BigDecimal unitPrice, BigDecimal discountTotal) {}
     public record AdjustmentResponse(UUID id, UUID itemId, String adjustmentType, UUID reversalOfId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
-    public record RefundResponse(UUID id, BigDecimal amount, String method, String reason, String recordedBy, Instant recordedAt) {}
+    public record RefundResponse(UUID id, BigDecimal amount, BigDecimal taxAmount, BigDecimal tipAmount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal refundedAmount,
+                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total,
+                                boolean taxConfigured, String taxName, BigDecimal taxRate, String taxPricingMode,
+                                BigDecimal taxAmount, BigDecimal tipAmount, BigDecimal refundedAmount,
                                 List<AdjustmentResponse> discounts, List<RefundResponse> refunds,
                                 Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,

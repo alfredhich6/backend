@@ -277,3 +277,16 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Local Windows SQLite and browser workflow verification is intentionally deferred to the owner's later test session. Do not mark local verification complete until the owner reports the results.
 
 **Next Finance development milestone:** Tax and Tips. Keep tax configuration optional and distinguish not configured/not assessed from a genuine zero rate. Preserve explicit tax/tip amounts and currency; do not infer statutory rates or rewrite historical transactions.
+
+
+## Tax and Tips — implementation in progress (2026-12-31)
+
+- Add Manager-controlled optional café-wide tax configuration with a named rate, explicit 0% support, and inclusive/exclusive menu-price treatment. No statutory rate is assumed.
+- Snapshot tax configuration on each new order. Later configuration changes must not rewrite existing orders.
+- Recalculate order tax and payable total after discounts and auditable discount reversals, using decimal-safe arithmetic.
+- Record tips separately during the existing paid order-completion interaction; tender amount must equal the payable order total plus the tip. Unpaid completions cannot record tips.
+- Allocate partial refunds proportionally across sales, tax and tips, and report tax/tip refunds separately.
+- Keep orders operational when tax is not configured; expose NOT CONFIGURED separately from an assessed 0% rate.
+- Initial implementation supports one café-wide rate for all menu items. Multiple tax classes and per-item/category rates remain a future extension.
+- Backend PR #86 contains the API, schema, order snapshots, tip recording, refund allocation and integration tests. Frontend branch adds the Manager Finance tax settings panel, tip capture and separate tax/tip reporting display.
+- Automated CI and final review are pending. Local Windows SQLite/browser testing is intentionally deferred until the owner requests the local test checklist.
