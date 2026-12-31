@@ -142,6 +142,50 @@ class PurchasingInventoryReceiptIntegrationTest {
     }
 
     @Test
+    void delayedFxRetryDoesNotBackdateCostAfterLaterStockMovements() throws Exception {
+        String ingredientId = createIngredient("Unvalued imported coffee", "G");
+        testLocationId = createLocation("Quarantine store");
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Delayed FX Supplier", "Accounts", "fx@example.test",
+            "+49 30 555 0114", null, null, null));
+        testPackId = createPack(ingredientId, supplier.getId().toString());
+        String[] ids = createSubmittedOrder(supplier.getId().toString(), "USD").split("\\\\|");
+        String orderId = ids[0], lineId = ids[1];
+        String deliveryPayload = receiveBody("po-stock-receipt-0003", lineId, "1.5", "");
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(deliveryPayload))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/inventory/manual-receipts")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestId\":\"" + UUID.randomUUID() + "\",\"ingredientId\":\"" + ingredientId
+                    + "\",\"locationId\":\"" + testLocationId + "\",\"quantityBase\":500,\"reason\":\"Later physical delivery\"}"))
+            .andExpect(status().isCreated());
+
+        JsonNode history = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
+                .with(user(manager()).roles("MANAGER")))
+            .andReturn().getResponse().getContentAsString());
+        String receiptId = history.get(0).get("id").asText();
+        String receiptLineId = history.get(0).get("lines").get(0).get("id").asText();
+        String retry = "{\"exchangeRateToBase\":0.9,\"exchangeRateDate\":\"" + LocalDate.now()
+            + "\",\"exchangeRateSource\":\"Documented supplier invoice FX rate\"}";
+
+        mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts/" + receiptId
+                + "/lines/" + receiptLineId + "/inventory-posting/retry")
+                .with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(retry))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.lines[0].inventoryPostingStatus").value("POSTED_UNVALUED"))
+            .andExpect(jsonPath("$.lines[0].inventoryPostingNote").value(org.hamcrest.Matchers.containsString("later stock movements")));
+
+        mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(2000.0));
+        mvc.perform(get("/api/v1/staff/inventory/valuation/balances").with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].valuationStatus").value("UNVALUED"));
+    }
+
+    @Test
     void foreignCurrencyDeliveryPostsQuantityUnvaluedUntilDocumentedFxEvidenceIsProvided() throws Exception {
         String ingredientId = createIngredient("Imported cocoa", "G");
         testLocationId = createLocation("Dry store");
