@@ -7,6 +7,10 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -118,8 +122,25 @@ public class OrderWorkflowController {
     public OrderResponse recordRefund(@PathVariable UUID publicId,
             @Valid @RequestBody RefundRequest request, Authentication authentication) {
         requireManager(authentication);
+        String fingerprint = refundFingerprint(publicId, request);
+        OrderRefund existing = refunds.findByRequestKey(request.requestKey().trim()).orElse(null);
+        if (existing != null) {
+            if (!existing.getOrder().getPublicId().equals(publicId)
+                    || !existing.getPayloadFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This refund request key was already used with different refund details");
+            return response(existing.getOrder());
+        }
         CafeOrder order = orders.findByPublicIdForUpdate(publicId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        existing = refunds.findByRequestKey(request.requestKey().trim()).orElse(null);
+        if (existing != null) {
+            if (!existing.getOrder().getPublicId().equals(publicId)
+                    || !existing.getPayloadFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This refund request key was already used with different refund details");
+            return response(order);
+        }
         BigDecimal alreadyRefunded = refunds.totalRefunded(order.getId());
         BigDecimal remaining = order.getPaidAmount() == null
             ? BigDecimal.ZERO : order.getPaidAmount().subtract(alreadyRefunded);
@@ -127,7 +148,7 @@ public class OrderWorkflowController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Refund exceeds the remaining amount paid for this order");
         OrderRefund refund = new OrderRefund(order, request.amount(), request.method(),
-            request.reason(), request.reference(), authentication.getName());
+            request.reason(), request.reference(), authentication.getName(), request.requestKey().trim(), fingerprint);
         try {
             order.recordRefund(request.amount(), alreadyRefunded.add(request.amount()));
         } catch (IllegalStateException | IllegalArgumentException failure) {
@@ -136,6 +157,26 @@ public class OrderWorkflowController {
         refunds.saveAndFlush(refund);
         orders.saveAndFlush(order);
         return response(order);
+    }
+
+    private String refundFingerprint(UUID publicId, RefundRequest request) {
+        StringBuilder canonical = new StringBuilder();
+        appendFingerprintField(canonical, publicId.toString());
+        appendFingerprintField(canonical, request.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+        appendFingerprintField(canonical, request.method().name());
+        appendFingerprintField(canonical, request.reason().trim());
+        appendFingerprintField(canonical, request.reference());
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
+    private void appendFingerprintField(StringBuilder target, String value) {
+        String safe = value == null ? "" : value;
+        target.append(safe.length()).append(':').append(safe);
     }
 
     private void requireManager(Authentication authentication) {
@@ -222,7 +263,8 @@ public class OrderWorkflowController {
     public record DiscountRequest(@NotNull DiscountType type,
         @NotNull @DecimalMin("0.01") @Digits(integer = 3, fraction = 2) BigDecimal value,
         @NotBlank @Size(max = 500) String reason) {}
-    public record RefundRequest(@NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
+    public record RefundRequest(@NotBlank @Size(max = 64) String requestKey,
+        @NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
         @NotNull PaymentMethod method, @NotBlank @Size(max = 500) String reason,
         @Size(max = 120) String reference) {}
     public record RefundView(UUID id, BigDecimal amount, String method, String reason,
