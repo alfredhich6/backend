@@ -54,7 +54,8 @@ class PurchasingIntegrationTest {
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/submit").with(user("purchasing-owner").roles("MANAGER")).with(csrf())).andExpect(status().isConflict());
  }
  @Test void rejectsInactiveSupplierAndInvalidDeliveryDates()throws Exception{
-  String sid=supplierId();jdbc.update("UPDATE suppliers SET active=0");
+  String sid=supplierId();suppliers.findById(java.util.UUID.fromString(sid)).orElseThrow().setActive(false);
+  suppliers.flush();
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request(sid))).andExpect(status().isBadRequest());
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
    .content("{\"supplierId\":\"%s\",\"orderDate\":\"2026-12-31\",\"expectedDeliveryDate\":\"2026-12-01\",\"currency\":\"EUR\",\"lines\":[{\"description\":\"Milk\",\"quantity\":2,\"unit\":\"L\",\"unitPrice\":1.20}]}".formatted(sid))).andExpect(status().isBadRequest());
