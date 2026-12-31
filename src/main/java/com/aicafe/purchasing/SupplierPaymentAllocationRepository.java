@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface SupplierPaymentAllocationRepository extends JpaRepository<SupplierPaymentAllocation, UUID> {
+    java.util.List<SupplierPaymentAllocation> findAllBySupplierInvoice_IdOrderByPayment_PaymentDateDesc(UUID invoiceId);
     @Query("""
         select coalesce(sum(a.amount), 0)
         from SupplierPaymentAllocation a

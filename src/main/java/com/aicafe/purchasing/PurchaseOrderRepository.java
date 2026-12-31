@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder,UUID> {
  List<PurchaseOrder> findTop200ByOrderByCreatedAtDesc();
+ List<PurchaseOrder> findTop500ByOrderByOrderDateDescCreatedAtDesc();
+ List<PurchaseOrder> findAllBySupplier_IdOrderByOrderDateDesc(UUID supplierId);
  // An atomic write obtains the database row/write lock on both SQLite and PostgreSQL.
  @Modifying(flushAutomatically = true)
  @Query(value = "UPDATE purchase_orders SET updated_at = CURRENT_TIMESTAMP WHERE id = :id", nativeQuery = true)

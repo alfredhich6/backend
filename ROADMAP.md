@@ -206,3 +206,20 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Add accounts-payable aging by currency with due-date buckets and explicit no-due-date / supplier-credit balances.
 - [ ] Pass backend and frontend exact-head CI, then merge both PRs.
 - [ ] Locally test partial and final payments, multi-invoice allocation, duplicate request retries, overpayment prevention and aging buckets on Windows SQLite.
+
+
+## Supplier payments and accounts payable
+- [x] Record immutable supplier payments allocated to one or more recorded invoices for one supplier and currency.
+- [x] Support partial payments and prevent allocations above the remaining invoice balance after credits and prior payments.
+- [x] Protect payment retries with idempotency keys and payload fingerprints.
+- [x] Expose paid and outstanding amounts on supplier invoice APIs.
+- [x] Add currency-separated accounts-payable aging, including no-due-date invoices and supplier credit balances.
+- [x] Pass backend exact-head CI and merge backend PR #77 (merge commit `30af8b4`).
+- [ ] Verify on local Windows SQLite: partial/final payments, multi-invoice allocation, retry safety, overpayment protection and aging buckets.
+
+## Supplier purchase history and performance
+- [ ] Add searchable purchase history across orders, delivery receipts, supplier invoices, credits and payments.
+- [ ] Add supplier performance metrics for delivery completion, on-time rate, average lead time and invoice matching.
+- [ ] Show invoiced, credited, net, paid and outstanding totals grouped by currency without FX inference.
+- [ ] Pass backend CI and merge after exact-head checks.
+- [ ] Verify history filters and supplier performance metrics on local Windows SQLite.

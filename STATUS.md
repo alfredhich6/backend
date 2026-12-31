@@ -465,11 +465,18 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Remaining Purchasing finance work: supplier payment allocation and accounts-payable aging.
 
 
-## Supplier payments and accounts payable — implementation in progress
+## Supplier payments and accounts payable — implemented; local verification pending
 - Add immutable supplier payment records with one payment allocated across one or more invoices for the same supplier and currency.
 - Allow partial settlement while preventing allocations above the invoice's remaining balance after recorded credits and prior payments.
 - Serialize credit-note and payment balance changes through the purchase-order write lock; no payment gateway is connected.
 - Require stable idempotency keys and payload fingerprints so network retries cannot create duplicate supplier payments.
 - Add an accounts-payable aging report grouped by currency, with current, 1–30, 31–60, 61–90, over-90, no-due-date and supplier-credit buckets.
 - Do not infer due dates, FX rates or cross-currency totals. Payments inherit the selected invoice currency.
-- Backend PR and exact-head CI are pending; local Windows SQLite verification remains required.
+- Backend PR #77 passed exact-head CI and merged. Local Windows SQLite verification remains required.
+
+
+## Supplier purchase history and performance — implementation in progress
+- Add searchable purchase history across orders, delivery receipts, supplier invoices, credits and allocated payments.
+- Add supplier-level delivery reliability, on-time rate, average lead time, invoice match/discrepancy counts and spend summaries by currency.
+- Keep supplier metrics scoped to the selected date range; no currency conversion or combined cross-currency totals.
+- Backend CI and merge are pending; local Windows SQLite verification remains required.
