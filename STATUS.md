@@ -444,7 +444,7 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Backend branch: `feature/purchasing-post-receipts-to-inventory` (PR #74).
 - Mapped delivery receipt lines now post physical quantities to the selected Inventory location after the immutable Purchasing receipt has committed.
 - Received order-line quantities are converted to ingredient base units using the linked supplier purchase-pack conversion.
-- Actual purchase-order line price and received quantity provide source-cost evidence; same-currency receipts use identity conversion, while foreign-currency valuation requires a documented rate, date and source.
+- Actual delivered-line unit cost and received quantity provide source-cost evidence; planned PO prices are not treated as actual cost. Same-currency receipts use identity conversion, while foreign-currency valuation requires a documented rate, date and source. If actual cost is missing, physical stock is still posted and valuation remains unvalued until safe retry.
 - Missing/invalid FX evidence or an out-of-sync valuation does not block physical stock posting; the receipt line remains visibly `POSTED_UNVALUED` with an explanation and can be retried with evidence when safe.
 - Each receipt line has a deterministic stock operation ID, posted quantity, valuation status, base currency/value and audit note. Delivery receipt commit is isolated from Inventory posting failures.
 - Delayed valuation is blocked after subsequent stock movements to avoid retroactively overstating remaining stock; use the existing confirmed-on-hand cost-evidence workflow for later reconciliation.
