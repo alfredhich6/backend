@@ -57,7 +57,7 @@ class SupplierPaymentIntegrationTest {
 
     private String createRecordedInvoice(Supplier supplier, String suffix, String currency, String dueDate) throws Exception {
         String orderId = postId("/api/v1/staff/purchasing/orders",
-            "{\"supplierId\":\"" + supplier.getId() + "\",\"orderDate\":\"2026-12-01\","
+            "{\"supplierId\":\"" + supplier.getId() + "\",\"orderDate\":\"2026-10-01\","
                 + "\"currency\":\"" + currency + "\",\"lines\":[{\"description\":\"Coffee beans\","
                 + "\"quantity\":10,\"unit\":\"KG\",\"unitPrice\":2.50}]}");
         JsonNode order = mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId)
@@ -77,7 +77,7 @@ class SupplierPaymentIntegrationTest {
         String due = dueDate == null ? "" : ",\"dueDate\":\"" + dueDate + "\"";
         String invoiceId = postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"INV-PAY-" + suffix
-                + "\",\"invoiceDate\":\"2026-12-03\"" + due + ",\"taxAmount\":2.38,"
+                + "\",\"invoiceDate\":\"2026-10-03\"" + due + ",\"taxAmount\":2.38,"
                 + "\"lines\":[{\"purchaseOrderLineId\":\"" + orderLineId + "\",\"quantity\":5,\"unitPrice\":2.50}]}");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/" + invoiceId + "/record")
                 .with(user(manager()).roles("MANAGER")).with(csrf()))
