@@ -74,7 +74,7 @@ public class OrderWorkflowController {
                 if (request.payment() == null) {
                     throw new IllegalArgumentException("Confirm whether payment was received before completing the order");
                 }
-                order.complete(request.payment().method(), request.payment().amount(), request.payment().paid());
+                order.complete(request.payment().method(), request.payment().amount(), request.payment().paid(), request.payment().tipAmount());
                 saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
@@ -302,6 +302,7 @@ public class OrderWorkflowController {
         BigDecimal refunded = refunds.totalRefunded(order.getId());
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
             order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
+            order.isTaxConfigured(), order.getTaxName(), order.getTaxRate(), order.getTaxPricingMode(), order.getTaxAmount(), order.getTipAmount(),
             refunded == null ? BigDecimal.ZERO : refunded,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
                 .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getAdjustmentType(), a.getReversalOfId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getAmountBefore(), a.getAmountAfter(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
@@ -324,7 +325,10 @@ public class OrderWorkflowController {
     public record PaymentConfirmation(@NotNull Boolean paid, PaymentMethod method,
                                       @jakarta.validation.constraints.DecimalMin("0.01")
                                       @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
-                                      BigDecimal amount) {}
+                                      BigDecimal amount,
+                                      @jakarta.validation.constraints.DecimalMin("0.00")
+                                      @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
+                                      BigDecimal tipAmount) {}
     public record AssignTableRequest(UUID tableId) {}
     public record DiscountRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
             @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal value,
@@ -337,7 +341,9 @@ public class OrderWorkflowController {
     public record AdjustmentResponse(UUID id, UUID itemId, String adjustmentType, UUID reversalOfId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
     public record RefundResponse(UUID id, BigDecimal amount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal refundedAmount,
+                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total,
+                                boolean taxConfigured, String taxName, BigDecimal taxRate, String taxPricingMode,
+                                BigDecimal taxAmount, BigDecimal tipAmount, BigDecimal refundedAmount,
                                 List<AdjustmentResponse> discounts, List<RefundResponse> refunds,
                                 Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
