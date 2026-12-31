@@ -46,6 +46,7 @@ class ProfitabilityReportingIntegrationTest {
     @Test
     void reportsNetSalesAfterRefundsAndIngredientContributionOnlyWithCompleteMatchingCosts() throws Exception {
         CafeOrder order = new CafeOrder("TAKEAWAY", "Profit order", new BigDecimal("100.00"));
+        order.snapshotSalesCurrency("EUR");
         order.configureTax(true, "VAT", new BigDecimal("10.0000"), "EXCLUSIVE");
         order.transitionTo(OrderStatus.ACCEPTED);
         order.transitionTo(OrderStatus.PREPARING);
