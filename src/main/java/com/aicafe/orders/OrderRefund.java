@@ -31,6 +31,7 @@ public class OrderRefund {
         this.method = method; this.reason = reason; this.recordedBy = recordedBy; this.recordedAt = Instant.now();
     }
     public UUID getId() { return id; }
+    public CafeOrder getOrder() { return order; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public UUID getOrderPublicId() { return order.getPublicId(); }
     public Instant getOrderCreatedAt() { return order.getCreatedAt(); }
