@@ -14,6 +14,8 @@ public class OrderRefund {
     @Column(name = "request_id", nullable = false, unique = true) private UUID requestId;
     @Column(name = "request_fingerprint", nullable = false, length = 64) private String requestFingerprint;
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal amount;
+    @Column(name = "tax_amount", nullable = false, precision = 10, scale = 2) private BigDecimal taxAmount = BigDecimal.ZERO;
+    @Column(name = "tip_amount", nullable = false, precision = 10, scale = 2) private BigDecimal tipAmount = BigDecimal.ZERO;
     @Column(nullable = false, length = 20) private String method;
     @Column(nullable = false, length = 500) private String reason;
     @Column(name = "recorded_by", nullable = false, length = 100) private String recordedBy;
@@ -21,15 +23,19 @@ public class OrderRefund {
 
     protected OrderRefund() {}
     public OrderRefund(CafeOrder order, UUID requestId, String requestFingerprint,
-            BigDecimal amount, String method, String reason, String recordedBy) {
+            BigDecimal amount, BigDecimal taxAmount, BigDecimal tipAmount,
+            String method, String reason, String recordedBy) {
         this.id = UUID.randomUUID(); this.order = order; this.requestId = requestId;
         this.requestFingerprint = requestFingerprint; this.amount = amount;
+        this.taxAmount = taxAmount; this.tipAmount = tipAmount;
         this.method = method; this.reason = reason; this.recordedBy = recordedBy; this.recordedAt = Instant.now();
     }
     public UUID getId() { return id; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public UUID getOrderPublicId() { return order.getPublicId(); }
     public BigDecimal getAmount() { return amount; }
+    public BigDecimal getTaxAmount() { return taxAmount; }
+    public BigDecimal getTipAmount() { return tipAmount; }
     public String getMethod() { return method; }
     public String getReason() { return reason; }
     public String getRecordedBy() { return recordedBy; }
