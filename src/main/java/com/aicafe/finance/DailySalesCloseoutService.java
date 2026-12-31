@@ -2,6 +2,8 @@ package com.aicafe.finance;
 
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.OrderRefund;
+import com.aicafe.orders.OrderRefundRepository;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -19,10 +21,13 @@ public class DailySalesCloseoutService {
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private final DailySalesCloseoutRepository closeouts;
     private final CafeOrderRepository orders;
+    private final OrderRefundRepository refunds;
 
-    public DailySalesCloseoutService(DailySalesCloseoutRepository closeouts, CafeOrderRepository orders) {
+    public DailySalesCloseoutService(DailySalesCloseoutRepository closeouts, CafeOrderRepository orders,
+            OrderRefundRepository refunds) {
         this.closeouts = closeouts;
         this.orders = orders;
+        this.refunds = refunds;
     }
 
     @Transactional
@@ -43,7 +48,10 @@ public class DailySalesCloseoutService {
             DailySummary snapshot = DailySummary.from(closeout);
             DailySummary live = calculateLive(businessDate, zone, null);
             boolean changed = snapshot.completedOrderCount() != live.completedOrderCount()
+                || snapshot.compedOrderCount() != live.compedOrderCount()
                 || different(snapshot.grossSales(), live.grossSales())
+                || different(snapshot.discountTotal(), live.discountTotal())
+                || different(snapshot.refundTotal(), live.refundTotal())
                 || different(snapshot.cashCollected(), live.cashCollected())
                 || different(snapshot.cardCollected(), live.cardCollected())
                 || different(snapshot.otherCollected(), live.otherCollected())
@@ -58,11 +66,15 @@ public class DailySalesCloseoutService {
         Instant end = businessDate.plusDays(1).atStartOfDay(zone).toInstant();
         List<CafeOrder> completed = orders.findAllByStatusAndUpdatedAtGreaterThanEqualAndUpdatedAtLessThan(
             "COMPLETED", start, end);
-        BigDecimal gross = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
-        int paidCount = 0, unpaidCount = 0;
+        BigDecimal gross = ZERO, discounts = ZERO, refundTotal = ZERO;
+        BigDecimal cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
+        BigDecimal cashRefunds = ZERO, cardRefunds = ZERO, otherRefunds = ZERO;
+        int paidCount = 0, unpaidCount = 0, compedCount = 0;
         for (CafeOrder order : completed) {
-            gross = gross.add(order.getTotal());
-            if ("PAID".equals(order.getPaymentStatus())) {
+            gross = gross.add(order.getSubtotal());
+            discounts = discounts.add(order.getDiscountAmount());
+            if ("PAID".equals(order.getPaymentStatus()) || "PARTIALLY_REFUNDED".equals(order.getPaymentStatus())
+                    || "REFUNDED".equals(order.getPaymentStatus())) {
                 paidCount++;
                 BigDecimal amount = order.getPaidAmount() == null ? ZERO : order.getPaidAmount();
                 switch (order.getPaymentMethod() == null ? "" : order.getPaymentMethod()) {
@@ -71,17 +83,31 @@ public class DailySalesCloseoutService {
                     case "OTHER" -> other = other.add(amount);
                     default -> { }
                 }
+            } else if ("COMPED".equals(order.getPaymentStatus())) {
+                compedCount++;
             } else {
                 unpaidCount++;
                 unpaid = unpaid.add(order.getTotal());
             }
         }
+        for (OrderRefund refund : refunds.findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(start, end)) {
+            refundTotal = refundTotal.add(refund.getAmount());
+            switch (refund.getMethod().name()) {
+                case "CASH" -> cashRefunds = cashRefunds.add(refund.getAmount());
+                case "CARD" -> cardRefunds = cardRefunds.add(refund.getAmount());
+                case "OTHER" -> otherRefunds = otherRefunds.add(refund.getAmount());
+                default -> { }
+            }
+        }
+        cash = cash.subtract(cashRefunds);
+        card = card.subtract(cardRefunds);
+        other = other.subtract(otherRefunds);
         BigDecimal opening = closeout == null ? null : closeout.getOpeningCash();
         BigDecimal expectedCash = opening == null ? null : opening.add(cash);
         return new DailySummary(businessDate, zone.getId(), start, end,
             closeout == null ? null : closeout.getId(),
             closeout == null ? "NOT_OPEN" : "OPEN",
-            completed.size(), paidCount, unpaidCount, gross, cash, card, other, unpaid,
+            completed.size(), paidCount, unpaidCount, compedCount, gross, discounts, refundTotal, cash, card, other, unpaid,
             opening, expectedCash, null, null, null, null,
             closeout == null ? null : closeout.getOpenedAt(),
             closeout == null ? null : closeout.getOpenedBy(), null, null, null, null, false);
@@ -104,7 +130,8 @@ public class DailySalesCloseoutService {
                 "A reason is required when the cash or card-terminal total does not reconcile");
         }
         closeout.close(current.completedOrderCount(), current.paidOrderCount(), current.unpaidOrderCount(),
-            current.grossSales(), current.cashCollected(), current.cardCollected(), current.otherCollected(),
+            current.compedOrderCount(), current.grossSales(), current.discountTotal(), current.refundTotal(),
+            current.cashCollected(), current.cardCollected(), current.otherCollected(),
             current.unpaidBalance(), countedCash, externalCardBatchTotal, varianceReason, notes, closedBy);
         return closeouts.saveAndFlush(closeout);
     }
@@ -133,7 +160,7 @@ public class DailySalesCloseoutService {
     public record DailySummary(LocalDate businessDate, String timeZone, Instant periodStart, Instant periodEnd,
         UUID closeoutId, String closeoutStatus, int completedOrderCount, int paidOrderCount, int unpaidOrderCount,
         BigDecimal grossSales, BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected,
-        BigDecimal unpaidBalance, BigDecimal openingCash, BigDecimal expectedCash, BigDecimal countedCash,
+        BigDecimal discountTotal, BigDecimal refundTotal, BigDecimal unpaidBalance, BigDecimal openingCash, BigDecimal expectedCash, BigDecimal countedCash,
         BigDecimal cashVariance, BigDecimal externalCardBatchTotal, BigDecimal cardVariance,
         Instant openedAt, String openedBy, Instant closedAt, String closedBy, String varianceReason, String notes,
         boolean activityAfterCloseout) {
@@ -141,8 +168,8 @@ public class DailySalesCloseoutService {
             Instant start = c.getBusinessDate().atStartOfDay(ZoneId.of(c.getTimeZone())).toInstant();
             Instant end = c.getBusinessDate().plusDays(1).atStartOfDay(ZoneId.of(c.getTimeZone())).toInstant();
             return new DailySummary(c.getBusinessDate(), c.getTimeZone(), start, end, c.getId(), c.getStatus(),
-                c.getCompletedOrderCount(), c.getPaidOrderCount(), c.getUnpaidOrderCount(), c.getGrossSales(),
-                c.getCashCollected(), c.getCardCollected(), c.getOtherCollected(), c.getUnpaidBalance(),
+                c.getCompletedOrderCount(), c.getPaidOrderCount(), c.getUnpaidOrderCount(), c.getCompedOrderCount(),
+                c.getGrossSales(), c.getDiscountTotal(), c.getRefundTotal(), c.getCashCollected(), c.getCardCollected(), c.getOtherCollected(), c.getUnpaidBalance(),
                 c.getOpeningCash(), c.getExpectedCash(), c.getCountedCash(), c.getCashVariance(),
                 c.getExternalCardBatchTotal(), c.getCardVariance(), c.getOpenedAt(), c.getOpenedBy(),
                 c.getClosedAt(), c.getClosedBy(), c.getVarianceReason(), c.getNotes(), false);
@@ -150,8 +177,8 @@ public class DailySalesCloseoutService {
 
         DailySummary withActivityAfterCloseout(boolean changed) {
             return new DailySummary(businessDate, timeZone, periodStart, periodEnd, closeoutId, closeoutStatus,
-                completedOrderCount, paidOrderCount, unpaidOrderCount, grossSales, cashCollected, cardCollected,
-                otherCollected, unpaidBalance, openingCash, expectedCash, countedCash, cashVariance,
+                completedOrderCount, paidOrderCount, unpaidOrderCount, compedOrderCount, grossSales,
+                discountTotal, refundTotal, cashCollected, cardCollected, otherCollected, unpaidBalance, openingCash, expectedCash, countedCash, cashVariance,
                 externalCardBatchTotal, cardVariance, openedAt, openedBy, closedAt, closedBy, varianceReason,
                 notes, changed);
         }
