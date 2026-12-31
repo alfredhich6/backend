@@ -106,7 +106,7 @@ public class OrderController {
  public record OrderLineRequest(@NotNull UUID menuItemId,@Min(1) @Max(50) int quantity){}
  public record OrderItemResponse(UUID menuItemId,String name,int quantity,BigDecimal unitPrice){}
  public record OrderResponse(UUID id,String status,String orderType,String customerName,BigDecimal total,
-     Instant createdAt,Instant updatedAt,UUID tableId,String paymentStatus,String paymentMethod,
+     Instant createdAt,Instant updatedAt,Instant completedAt,UUID tableId,String paymentStatus,String paymentMethod,
      BigDecimal paidAmount,Instant paidAt,BigDecimal subtotal,BigDecimal discountAmount,
      BigDecimal refundedAmount,List<OrderItemResponse> items){}
 }
