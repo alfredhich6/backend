@@ -17,7 +17,10 @@ import org.springframework.security.core.Authentication;
 @RequestMapping("/api/v1/staff/finance")
 public class ExpenseBookkeepingController {
     private final ExpenseBookkeepingService service;
-    public ExpenseBookkeepingController(ExpenseBookkeepingService service) { this.service = service; }
+    private final ExpenseReportingService reporting;
+    public ExpenseBookkeepingController(ExpenseBookkeepingService service, ExpenseReportingService reporting) {
+        this.service = service; this.reporting = reporting;
+    }
 
     @GetMapping("/suppliers")
     public List<ExpenseBookkeepingService.SupplierView> suppliers() { return service.suppliers(); }
@@ -33,6 +36,12 @@ public class ExpenseBookkeepingController {
 
     @GetMapping("/expenses")
     public List<ExpenseBookkeepingService.ExpenseView> expenses() { return service.expenses(); }
+
+    @GetMapping("/expense-report")
+    public ExpenseReportingService.ExpenseReport expenseReport(@RequestParam LocalDate fromDate,
+            @RequestParam LocalDate toDate, @RequestParam String timeZone) {
+        return reporting.report(fromDate, toDate, timeZone);
+    }
 
     @PostMapping("/expenses")
     @ResponseStatus(HttpStatus.CREATED)

@@ -24,6 +24,9 @@ public class ExpensePayment {
     }
     private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     public UUID getId() { return id; }
+    public UUID getExpenseId() { return expense.getId(); }
+    public String getExpenseCurrency() { return expense.getCurrency(); }
+    public String getExpenseCategory() { return expense.getCategory(); }
     public BigDecimal getAmount() { return amount; }
     public Instant getPaidAt() { return paidAt; }
     public String getMethod() { return method; }
