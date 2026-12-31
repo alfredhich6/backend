@@ -63,7 +63,7 @@ public class FinanceOverviewService {
             daily.put(day, new MutableDay(day));
         }
 
-        BigDecimal gross = ZERO, grossSubtotal = ZERO, discountTotal = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
+        BigDecimal gross = ZERO, grossSubtotal = ZERO, discountTotal = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO, taxCollected = ZERO, tipsCollected = ZERO;
         int paidCount = 0, unpaidCount = 0;
         int cogsPostedCount = 0, cogsPartiallyCostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
         Map<String, BigDecimal> cogsTotals = new TreeMap<>();
@@ -77,12 +77,18 @@ public class FinanceOverviewService {
             BigDecimal total = amount(order.getTotal());
             BigDecimal subtotal = amount(order.getSubtotal());
             BigDecimal orderDiscount = amount(order.getDiscountTotal());
+            BigDecimal orderTax = amount(order.getTaxAmount());
+            BigDecimal orderTip = amount(order.getTipAmount());
+            taxCollected = taxCollected.add(orderTax);
+            tipsCollected = tipsCollected.add(orderTip);
+            bucket.taxCollected = bucket.taxCollected.add(orderTax);
+            bucket.tipsCollected = bucket.tipsCollected.add(orderTip);
             gross = gross.add(total);
             grossSubtotal = grossSubtotal.add(subtotal);
             discountTotal = discountTotal.add(orderDiscount);
             bucket.grossSubtotal = bucket.grossSubtotal.add(subtotal);
             bucket.discountTotal = bucket.discountTotal.add(orderDiscount);
-            bucket.netSales = bucket.netSales.add(total);
+            bucket.netSales = bucket.netSales.add(total.subtract(orderTax));
             bucket.completedOrderCount++;
             BigDecimal collected = ZERO;
             BigDecimal outstanding = ZERO;
@@ -130,19 +136,27 @@ public class FinanceOverviewService {
                 cogsNotAssessedCount++;
             }
             rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
-                subtotal, orderDiscount, total, paymentStatus, method, collected, outstanding, costingStatus,
+                subtotal, orderDiscount, total, orderTax, orderTip, paymentStatus, method, collected, outstanding, costingStatus,
                 cogsAmount, cogsCurrency, order.getInventoryCostingNote()));
         }
 
         List<RefundRow> refundRows = new ArrayList<>();
-        BigDecimal refundTotal = ZERO;
+        BigDecimal refundTotal = ZERO, taxRefundTotal = ZERO, tipRefundTotal = ZERO;
         for (OrderRefund refund : refunds.findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(start, end)) {
             LocalDate refundDay = refund.getRecordedAt().atZone(zone).toLocalDate();
             BigDecimal refundAmount = amount(refund.getAmount());
             refundTotal = refundTotal.add(refundAmount);
+            BigDecimal refundTax = amount(refund.getTaxAmount());
+            BigDecimal refundTip = amount(refund.getTipAmount());
+            taxRefundTotal = taxRefundTotal.add(refundTax);
+            tipRefundTotal = tipRefundTotal.add(refundTip);
             MutableDay bucket = daily.get(refundDay);
-            if (bucket != null) bucket.refundTotal = bucket.refundTotal.add(refundAmount);
-            refundRows.add(new RefundRow(refund.getOrderPublicId(), refundDay, refund.getAmount(), refund.getMethod(),
+            if (bucket != null) {
+                bucket.refundTotal = bucket.refundTotal.add(refundAmount);
+                bucket.taxRefundTotal = bucket.taxRefundTotal.add(refundTax);
+                bucket.tipRefundTotal = bucket.tipRefundTotal.add(refundTip);
+            }
+            refundRows.add(new RefundRow(refund.getOrderPublicId(), refundDay, refund.getAmount(), refundTax, refundTip, refund.getMethod(),
                 refund.getReason(), refund.getRecordedBy(), refund.getRecordedAt()));
         }
         List<DailyRow> dailyRows = daily.values().stream().map(MutableDay::toRecord).toList();
@@ -155,7 +169,8 @@ public class FinanceOverviewService {
         return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
             paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows,
             cogsPostedCount, cogsPartiallyCostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows,
-            grossSubtotal, discountTotal, gross, refundTotal, refundRows);
+            grossSubtotal, discountTotal, gross.subtract(taxCollected), refundTotal, refundRows,
+            taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal);
     }
 
     private BigDecimal amount(BigDecimal value) {
@@ -199,6 +214,10 @@ public class FinanceOverviewService {
         private BigDecimal discountTotal = ZERO;
         private BigDecimal netSales = ZERO;
         private BigDecimal refundTotal = ZERO;
+        private BigDecimal taxCollected = ZERO;
+        private BigDecimal tipsCollected = ZERO;
+        private BigDecimal taxRefundTotal = ZERO;
+        private BigDecimal tipRefundTotal = ZERO;
         private BigDecimal cashCollected = ZERO;
         private BigDecimal cardCollected = ZERO;
         private BigDecimal otherCollected = ZERO;
@@ -209,7 +228,7 @@ public class FinanceOverviewService {
         private DailyRow toRecord() {
             return new DailyRow(businessDate, completedOrderCount, paidOrderCount, unpaidOrderCount,
                 grossSales, cashCollected, cardCollected, otherCollected, unpaidBalance,
-                grossSubtotal, discountTotal, netSales, refundTotal);
+                grossSubtotal, discountTotal, netSales, refundTotal, taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal);
         }
     }
 
@@ -220,18 +239,21 @@ public class FinanceOverviewService {
         List<DailyRow> daily, List<OrderRow> orders, int cogsPostedOrderCount, int cogsPartiallyCostedOrderCount,
         int cogsPendingOrderCount, int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
         List<DailyCogsRow> dailyCogs, BigDecimal grossSubtotal, BigDecimal discountTotal,
-        BigDecimal netSales, BigDecimal refundTotal, List<RefundRow> refunds) {}
+        BigDecimal netSales, BigDecimal refundTotal, List<RefundRow> refunds,
+        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal) {}
 
     public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
-        BigDecimal grossSubtotal, BigDecimal discountTotal, BigDecimal netSales, BigDecimal refundTotal) {}
+        BigDecimal grossSubtotal, BigDecimal discountTotal, BigDecimal netSales, BigDecimal refundTotal,
+        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal) {}
 
     public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType,
-        BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance,
+        BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal taxAmount, BigDecimal tipAmount,
+        String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance,
         String inventoryCostingStatus, BigDecimal ingredientCogsAmount, String ingredientCogsCurrency,
         String inventoryCostingNote) {}
-    public record RefundRow(UUID orderPublicId, LocalDate businessDate, BigDecimal amount, String method,
+    public record RefundRow(UUID orderPublicId, LocalDate businessDate, BigDecimal amount, BigDecimal taxAmount, BigDecimal tipAmount, String method,
         String reason, String recordedBy, Instant recordedAt) {}
     public record CogsCurrencyTotal(String currency, BigDecimal amount, int orderCount) {}
     public record DailyCogsRow(LocalDate businessDate, String currency, BigDecimal amount, int orderCount) {}
