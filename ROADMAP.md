@@ -233,3 +233,16 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Add forward-only PostgreSQL V35 and SQLite V29 migrations and integration tests for differing PO/actual prices and missing-cost recovery.
 - [ ] Verify Inventory posting exception recovery with an integration test and confirm retry safety after failure.
 - [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
+
+## Finance milestone: Discounts and refunds (next development)
+- [ ] Keep navigation unchanged: implement discount controls within Orders and financial summaries within the existing Finance workspace.
+- [ ] Support order-level and item-level fixed-amount and percentage discounts, with decimal-safe rounding and server-side validation against the applicable line/order amount.
+- [ ] Require active Manager authorization for applying, changing or reversing discounts in the initial release; record actor, timestamp, reason and before/after amounts.
+- [ ] Preserve the original pre-discount subtotal and expose discount totals separately from the payable order total.
+- [ ] Apply discounts before completion only; do not silently rewrite completed sales or recorded tenders.
+- [ ] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
+- [ ] Prevent cumulative refunds from exceeding the amount actually collected; use reversals/compensating records rather than deleting refund history.
+- [ ] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
+- [ ] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies and tax/tip treatment explicit.
+- [ ] Add SQLite and PostgreSQL forward migrations, authorization and financial-invariant integration tests, then merge only after exact-head CI passes.
+- [ ] Keep discounts/refunds independent of optional Inventory and Purchasing services.
