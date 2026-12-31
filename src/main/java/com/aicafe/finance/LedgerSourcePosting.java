@@ -31,8 +31,9 @@ public class LedgerSourcePosting {
         this.status=outcome;this.detail=detail==null?null:detail.substring(0,Math.min(500,detail.length()));
         this.attemptCount++;this.lastAttemptAt=Instant.now();this.lastAttemptBy=actor;
     }
-    public void markPosted(UUID journalId,String actor) {
-        this.journalEntryId=journalId;recordAttempt("POSTED",null,actor);
+    public void markPosted(UUID journalId,String actor) { markPosted(journalId,actor,null); }
+    public void markPosted(UUID journalId,String actor,String detail) {
+        this.journalEntryId=journalId;recordAttempt("POSTED",detail,actor);
     }
     public UUID getId(){return id;} public String getSourceType(){return sourceType;} public String getSourceReference(){return sourceReference;}
     public String getEventType(){return eventType;} public String getCurrency(){return currency;} public String getStatus(){return status;}
