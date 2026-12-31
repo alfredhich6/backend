@@ -619,11 +619,11 @@ This update supersedes earlier entries in this document that describe discount/r
 
 
 
-## Accounting — Stage C1 sales/tender posting in progress (2026-12-31)
+## Accounting — Stage C1 sales/tender backend merged (2026-12-31)
 
 - Added SQLite V37 and PostgreSQL V43 migrations for source posting identity/status and append-only attempt history.
 - Order completion and refund recording now call the accounting source adapter in the same transaction. Missing mappings or unassessed tax are recorded as BLOCKED rather than silently posting incorrect journals or preventing the operational workflow.
 - Paid sales post tender clearing; unpaid completions post receivables. Revenue, discounts, assessed tax and tips are separated. Refunds post separately after the original sale journal.
 - Manager APIs expose source posting status, attempts and retry. Retries reuse source identity and cannot create duplicate journals.
-- Exact-head CI is pending. Manager UI and local SQLite/browser testing remain outstanding.
+- Backend PR #94 merged as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed (run 53009358285). Post-merge CI is pending. Manager UI and local SQLite/browser testing remain outstanding.
 
