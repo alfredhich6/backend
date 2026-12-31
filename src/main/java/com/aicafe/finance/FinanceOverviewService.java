@@ -64,6 +64,7 @@ public class FinanceOverviewService {
         }
 
         BigDecimal gross = ZERO, grossSubtotal = ZERO, discountTotal = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO, taxCollected = ZERO, tipsCollected = ZERO;
+        int taxAssessedOrderCount = 0, taxNotAssessedOrderCount = 0;
         int paidCount = 0, unpaidCount = 0;
         int cogsPostedCount = 0, cogsPartiallyCostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
         Map<String, BigDecimal> cogsTotals = new TreeMap<>();
@@ -79,7 +80,14 @@ public class FinanceOverviewService {
             BigDecimal orderDiscount = amount(order.getDiscountTotal());
             BigDecimal orderTax = amount(order.getTaxAmount());
             BigDecimal orderTip = amount(order.getTipAmount());
-            taxCollected = taxCollected.add(orderTax);
+            if (order.isTaxConfigured()) {
+                taxAssessedOrderCount++;
+                bucket.taxAssessedOrderCount++;
+                taxCollected = taxCollected.add(orderTax);
+            } else {
+                taxNotAssessedOrderCount++;
+                bucket.taxNotAssessedOrderCount++;
+            }
             tipsCollected = tipsCollected.add(orderTip);
             bucket.taxCollected = bucket.taxCollected.add(orderTax);
             bucket.tipsCollected = bucket.tipsCollected.add(orderTip);
@@ -136,7 +144,7 @@ public class FinanceOverviewService {
                 cogsNotAssessedCount++;
             }
             rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
-                subtotal, orderDiscount, total, orderTax, orderTip, paymentStatus, method, collected, outstanding, costingStatus,
+                subtotal, orderDiscount, total, order.isTaxConfigured(), orderTax, orderTip, paymentStatus, method, collected, outstanding, costingStatus,
                 cogsAmount, cogsCurrency, order.getInventoryCostingNote()));
         }
 
@@ -169,8 +177,12 @@ public class FinanceOverviewService {
         return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
             paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows,
             cogsPostedCount, cogsPartiallyCostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows,
-            grossSubtotal, discountTotal, gross.subtract(taxCollected), refundTotal, refundRows,
-            taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal);
+            grossSubtotal, discountTotal,
+            taxNotAssessedOrderCount == 0 ? gross.subtract(taxCollected) : null,
+            refundTotal, refundRows, taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal,
+            taxAssessedOrderCount, taxNotAssessedOrderCount,
+            rows.isEmpty() ? "NO_ACTIVITY" : taxNotAssessedOrderCount == 0 ? "ASSESSED"
+                : taxAssessedOrderCount == 0 ? "NOT_CONFIGURED" : "PARTIAL");
     }
 
     private BigDecimal amount(BigDecimal value) {
@@ -214,6 +226,8 @@ public class FinanceOverviewService {
         private BigDecimal discountTotal = ZERO;
         private BigDecimal netSales = ZERO;
         private BigDecimal refundTotal = ZERO;
+        private int taxAssessedOrderCount;
+        private int taxNotAssessedOrderCount;
         private BigDecimal taxCollected = ZERO;
         private BigDecimal tipsCollected = ZERO;
         private BigDecimal taxRefundTotal = ZERO;
@@ -228,7 +242,8 @@ public class FinanceOverviewService {
         private DailyRow toRecord() {
             return new DailyRow(businessDate, completedOrderCount, paidOrderCount, unpaidOrderCount,
                 grossSales, cashCollected, cardCollected, otherCollected, unpaidBalance,
-                grossSubtotal, discountTotal, netSales, refundTotal, taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal);
+                grossSubtotal, discountTotal, taxNotAssessedOrderCount == 0 ? netSales : null, refundTotal,
+                taxCollected, tipsCollected, taxRefundTotal, tipRefundTotal, taxAssessedOrderCount, taxNotAssessedOrderCount);
         }
     }
 
@@ -240,16 +255,18 @@ public class FinanceOverviewService {
         int cogsPendingOrderCount, int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
         List<DailyCogsRow> dailyCogs, BigDecimal grossSubtotal, BigDecimal discountTotal,
         BigDecimal netSales, BigDecimal refundTotal, List<RefundRow> refunds,
-        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal) {}
+        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal,
+        int taxAssessedOrderCount, int taxNotAssessedOrderCount, String taxAssessmentStatus) {}
 
     public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
         int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
         BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
         BigDecimal grossSubtotal, BigDecimal discountTotal, BigDecimal netSales, BigDecimal refundTotal,
-        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal) {}
+        BigDecimal taxCollected, BigDecimal tipsCollected, BigDecimal taxRefundTotal, BigDecimal tipRefundTotal,
+        int taxAssessedOrderCount, int taxNotAssessedOrderCount) {}
 
     public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType,
-        BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal taxAmount, BigDecimal tipAmount,
+        BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, boolean taxConfigured, BigDecimal taxAmount, BigDecimal tipAmount,
         String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance,
         String inventoryCostingStatus, BigDecimal ingredientCogsAmount, String ingredientCogsCurrency,
         String inventoryCostingNote) {}

@@ -128,7 +128,7 @@ class TaxAndTipsIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CARD\",\"amount\":125.00,\"tipAmount\":5.00}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CASH\",\"amount\":125.00,\"tipAmount\":5.00}}"))
             .andExpect(status().isOk());
 
         mvc.perform(post(path + "/refunds").with(user("tax-owner").roles("MANAGER")).with(csrf())
@@ -137,6 +137,50 @@ class TaxAndTipsIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.refunds[0].taxAmount").value(4.00))
             .andExpect(jsonPath("$.refunds[0].tipAmount").value(1.00));
+    }
+
+
+    @Test
+    void financeDoesNotTreatUnconfiguredTaxAsZeroWhenCalculatingNetSales() throws Exception {
+        CafeOrder order = createOrder(new BigDecimal("50.00"));
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        advanceToReady(path);
+        mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+            .andExpect(status().isOk());
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(get("/api/v1/staff/finance/overview").param("fromDate", today)
+                .param("toDate", today).param("timeZone", "UTC")
+                .with(user("tax-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.taxAssessmentStatus").value("NOT_CONFIGURED"))
+            .andExpect(jsonPath("$.taxNotAssessedOrderCount").value(1))
+            .andExpect(jsonPath("$.netSales").value(org.hamcrest.Matchers.nullValue()))
+            .andExpect(jsonPath("$.grossSales").value(50.00));
+    }
+
+    @Test
+    void configuredZeroPercentTaxIsAssessedAndAllowsNetSalesReporting() throws Exception {
+        taxSettings.update(true, "VAT", BigDecimal.ZERO, "EXCLUSIVE", "tax-owner");
+        CafeOrder order = createOrder(new BigDecimal("50.00"));
+        String path = "/api/v1/staff/orders/" + order.getPublicId();
+        advanceToReady(path);
+        mvc.perform(patch(path + "/status").with(user("tax-staff").roles("STAFF")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":false}}"))
+            .andExpect(status().isOk());
+
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        mvc.perform(get("/api/v1/staff/finance/overview").param("fromDate", today)
+                .param("toDate", today).param("timeZone", "UTC")
+                .with(user("tax-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.taxAssessmentStatus").value("ASSESSED"))
+            .andExpect(jsonPath("$.taxAssessedOrderCount").value(1))
+            .andExpect(jsonPath("$.taxNotAssessedOrderCount").value(0))
+            .andExpect(jsonPath("$.netSales").value(50.00));
     }
 
     private CafeOrder createOrder(BigDecimal subtotal) {
