@@ -11,7 +11,7 @@ import java.util.UUID;
 @Table(name="journal_entries")
 public class JournalEntry {
     @Id private UUID id;
-    @Convert(converter=LocalDateStringConverter.class) @Column(name="effective_date",nullable=false,length=10) private LocalDate effectiveDate;
+    @Column(name="effective_date",nullable=false,length=10) private String effectiveDate;
     @Column(nullable=false,length=3) private String currency;
     @Column(nullable=false,length=500) private String description;
     @Column(nullable=false,length=8) private String status;
@@ -30,7 +30,7 @@ public class JournalEntry {
     protected JournalEntry() {}
     public JournalEntry(LocalDate date,String currency,String description,String sourceType,String sourceReference,
         UUID requestId,String fingerprint,String actor,List<JournalLine> lines) {
-        this.id=UUID.randomUUID(); this.effectiveDate=date; this.currency=currency; this.description=description.trim();
+        this.id=UUID.randomUUID(); this.effectiveDate=date.toString(); this.currency=currency; this.description=description.trim();
         this.status="DRAFT"; this.sourceType=sourceType; this.sourceReference=sourceReference;
         this.requestId=requestId; this.requestFingerprint=fingerprint; this.createdAt=Instant.now(); this.createdBy=actor;
         int n=1; for(JournalLine line:lines){line.attach(this,n++);this.lines.add(line);}
@@ -38,7 +38,7 @@ public class JournalEntry {
     public void post(String actor){if(!"DRAFT".equals(status)) throw new IllegalStateException("Only drafts can be posted");this.status="POSTED";this.postedAt=Instant.now();this.postedBy=actor;}
     public void markReversedBy(UUID id){if(!"POSTED".equals(status)||reversedById!=null)throw new IllegalStateException("Journal is not reversible");this.reversedById=id;}
     public void setReversalOfId(UUID id){this.reversalOfId=id;}
-    public UUID getId(){return id;} public LocalDate getEffectiveDate(){return effectiveDate;} public String getCurrency(){return currency;}
+    public UUID getId(){return id;} public LocalDate getEffectiveDate(){return LocalDate.parse(effectiveDate);} public String getCurrency(){return currency;}
     public String getDescription(){return description;} public String getStatus(){return status;} public String getSourceType(){return sourceType;}
     public String getSourceReference(){return sourceReference;} public UUID getRequestId(){return requestId;}
     public String getRequestFingerprint(){return requestFingerprint;} public Instant getCreatedAt(){return createdAt;}
