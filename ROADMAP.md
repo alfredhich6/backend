@@ -151,3 +151,13 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Local Windows SQLite scenario and migration checks. This is intentionally a user-run verification step.
 - [ ] After optional Purchasing is delivered, verify both Purchasing-to-Inventory integration and Purchasing independently.
 - Contribution margin and net profit are explicitly outside Inventory completion: sales currency and transaction-level discounts/refunds/tax/tips are not yet sufficiently defined for a safe combined metric.
+
+
+## Purchasing module — staged delivery
+- [x] Reuse the existing Finance supplier directory rather than create a duplicate supplier master.
+- [ ] Purchase orders: draft creation/editing, supplier selection, free-description lines, currency and totals, submit and reasoned cancellation. Initial backend implementation is on feature/purchasing-purchase-orders; CI/review pending.
+- [ ] Delivery receiving: full and partial receipts, outstanding quantities, duplicate/retry protection and auditable receiving history.
+- [ ] Optional Inventory linkage: map received lines to purchase packs/ingredients and locations; only then create receipt movements and update moving weighted-average valuation.
+- [ ] Supplier invoices: invoice references, invoice totals, due dates, matching to ordered/received quantities and discrepancy handling.
+- [ ] Purchase history, supplier performance and accounts-payable views.
+- [ ] Verify Purchasing independently with Inventory unconfigured, then verify supplier-linked receiving into Inventory without duplicate stock movements or valuation updates.
