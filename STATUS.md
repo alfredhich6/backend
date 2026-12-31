@@ -496,4 +496,4 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - Order subtotal, cumulative discount total and payable total are stored separately. Each applied discount records its reason, actor, timestamp, input, applied amount and before/after eligible amounts.
 - Added append-only full/partial refund records for completed paid orders. Cumulative refunds cannot exceed the amount actually collected; refund recording does not automatically restore Inventory or reverse ingredient COGS.
 - Added PostgreSQL V36 and SQLite V30 migrations, staff order API response fields, Orders UI controls and initial integration tests.
-- Finance reporting integration, discount reversal/amendment workflow, exact-head CI and merge remain outstanding. No new sidebar item was added.
+- Finance reporting now separates gross subtotal, discounts, net sales after discounts and refunds by refund-recorded date, with refund audit rows. Discount reversal/amendment workflow, exact-head CI and merge remain outstanding. No new sidebar item was added.
