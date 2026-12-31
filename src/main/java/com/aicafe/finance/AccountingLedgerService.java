@@ -51,6 +51,7 @@ public class AccountingLedgerService {
         if(prior!=null){if(!prior.getRequestFingerprint().equals(fp))throw new ResponseStatusException(HttpStatus.CONFLICT,"Request ID was reused with different journal details");return view(prior);}
         List<JournalLine> lines=request.lines().stream().map(line->{
             if(line==null||line.accountId()==null)throw bad("Every journal line requires an account");
+            if(line.description()!=null&&line.description().length()>300)throw bad("Journal line descriptions cannot exceed 300 characters");
             LedgerAccount account=accounts.findById(line.accountId()).orElseThrow(()->bad("Journal account not found"));
             if(!account.isActive())throw bad("Inactive accounts cannot receive new postings");
             if(account.getCurrency()!=null&&!account.getCurrency().equals(currency))throw bad("Journal currency does not match the account currency restriction");
@@ -93,10 +94,14 @@ public class AccountingLedgerService {
         List<JournalLine> lines=original.getLines().stream().map(line->new JournalLine(line.getAccount(), "Reversal: "+(line.getDescription()==null?reason:line.getDescription()),line.getCreditAmount(),line.getDebitAmount())).toList();
         JournalEntry reversal=new JournalEntry(effectiveDate,original.getCurrency(),"Reversal of "+original.getId()+": "+reason.trim(),"REVERSAL",original.getId().toString(),requestId,fp,actor,lines);
         reversal.setReversalOfId(original.getId());reversal.post(actor);
-        JournalEntry savedReversal=journals.saveAndFlush(reversal);
-        original.markReversedBy(savedReversal.getId());
-        journals.saveAndFlush(original);
-        return view(savedReversal);
+        try {
+            JournalEntry savedReversal=journals.saveAndFlush(reversal);
+            original.markReversedBy(savedReversal.getId());
+            journals.saveAndFlush(original);
+            return view(savedReversal);
+        } catch(DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This journal entry has already been reversed or the request ID was reused",ex);
+        }
     }
     private BigDecimal money(BigDecimal value){if(value==null)throw bad("Journal amounts are required");try{return value.setScale(2,java.math.RoundingMode.UNNECESSARY);}catch(ArithmeticException ex){throw bad("Journal amounts support two decimal places");}}
     private String fingerprint(String value){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}catch(Exception ex){throw new IllegalStateException(ex);}}
