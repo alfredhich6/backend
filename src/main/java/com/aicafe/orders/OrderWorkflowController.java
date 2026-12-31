@@ -152,6 +152,48 @@ public class OrderWorkflowController {
         return response(order);
     }
 
+    @PostMapping("/{publicId}/discounts/{adjustmentId}/reversal")
+    @Transactional
+    public OrderResponse reverseDiscount(@PathVariable UUID publicId, @PathVariable UUID adjustmentId,
+            @Valid @RequestBody DiscountReversalRequest request, Authentication authentication) {
+        requireManager(authentication);
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        String reason = request.reason().trim();
+        if (reason.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reversal reason is required");
+        String fingerprint = fingerprint("DISCOUNT_REVERSAL", publicId.toString(), adjustmentId.toString(), reason);
+        var priorRequest = adjustments.findByRequestId(request.requestId()).orElse(null);
+        if (priorRequest != null) {
+            if (!priorRequest.getOrderPublicId().equals(publicId) || !priorRequest.getRequestFingerprint().equals(fingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This request ID was already used with different reversal details");
+            return response(order);
+        }
+        if (!List.of("RECEIVED", "ACCEPTED", "PREPARING", "READY").contains(order.getStatus()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Discounts can only be reversed before order completion");
+        OrderAdjustment original = adjustments.findById(adjustmentId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Discount record not found"));
+        if (!original.getOrderPublicId().equals(publicId) || !"DISCOUNT".equals(original.getAdjustmentType()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an original discount on this order can be reversed");
+        if (adjustments.existsByReversalOfId(adjustmentId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This discount has already been reversed");
+        CafeOrderItem item = original.getOrderItemId() == null ? null : order.getItems().stream()
+            .filter(line -> line.getId().equals(original.getOrderItemId())).findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The discounted order item is no longer available"));
+        BigDecimal amount = original.getAppliedAmount();
+        BigDecimal before = item == null ? order.getTotal()
+            : item.getGrossAmount().subtract(item.getDiscountTotal()).setScale(2, java.math.RoundingMode.HALF_UP);
+        try {
+            if (item != null) item.reverseDiscount(amount);
+            order.reverseDiscount(amount);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
+        }
+        BigDecimal after = before.add(amount).setScale(2, java.math.RoundingMode.HALF_UP);
+        adjustments.save(new OrderAdjustment(order, item, request.requestId(), fingerprint,
+            "DISCOUNT_REVERSAL", adjustmentId, "REVERSAL", amount, amount, before, after, reason, authentication.getName()));
+        return response(order);
+    }
+
     @PostMapping("/{publicId}/refunds")
     @Transactional
     public OrderResponse recordRefund(@PathVariable UUID publicId,
@@ -262,7 +304,7 @@ public class OrderWorkflowController {
             order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
             refunded == null ? BigDecimal.ZERO : refunded,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
-                .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getAmountBefore(), a.getAmountAfter(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
+                .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getAdjustmentType(), a.getReversalOfId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getAmountBefore(), a.getAmountAfter(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
             refunds.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
                 .map(r -> new RefundResponse(r.getId(), r.getAmount(), r.getMethod(), r.getReason(), r.getRecordedBy(), r.getRecordedAt())).toList(),
             order.getCreatedAt(), order.getUpdatedAt(),
@@ -287,11 +329,12 @@ public class OrderWorkflowController {
     public record DiscountRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
             @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal value,
             UUID itemId, @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
+    public record DiscountReversalRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
     public record RefundRequest(@NotNull UUID requestId, @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal amount,
             @NotNull @jakarta.validation.constraints.Pattern(regexp = "CASH|CARD|OTHER") String method,
             @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
     public record OrderItemResponse(UUID id, UUID menuItemId, String name, int quantity, BigDecimal unitPrice, BigDecimal discountTotal) {}
-    public record AdjustmentResponse(UUID id, UUID itemId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
+    public record AdjustmentResponse(UUID id, UUID itemId, String adjustmentType, UUID reversalOfId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
     public record RefundResponse(UUID id, BigDecimal amount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
                                 BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal refundedAmount,
