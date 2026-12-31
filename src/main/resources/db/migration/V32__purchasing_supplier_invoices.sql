@@ -18,6 +18,7 @@ CREATE TABLE supplier_invoices (
  recorded_at TIMESTAMP WITH TIME ZONE,
  CONSTRAINT uq_supplier_invoice_number UNIQUE (supplier_id, invoice_number)
 );
+CREATE UNIQUE INDEX uq_supplier_invoice_number_ci ON supplier_invoices(supplier_id, lower(invoice_number));
 CREATE INDEX idx_supplier_invoices_order ON supplier_invoices(purchase_order_id, created_at DESC);
 CREATE INDEX idx_supplier_invoices_status_due ON supplier_invoices(status, due_date);
 CREATE TABLE supplier_invoice_lines (
