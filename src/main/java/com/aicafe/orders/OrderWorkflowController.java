@@ -128,7 +128,7 @@ public class OrderWorkflowController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order item not found"));
             eligible = item.getGrossAmount().subtract(item.getDiscountTotal());
         } else {
-            eligible = order.getTotal();
+            eligible = order.getSubtotal().subtract(order.getDiscountTotal());
         }
         BigDecimal beforeAmount = eligible.setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal applied;
