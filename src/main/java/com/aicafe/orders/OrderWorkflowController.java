@@ -216,8 +216,8 @@ public class OrderWorkflowController {
 
     private OrderResponse response(CafeOrder order) {
         List<OrderItemResponse> items = order.getItems().stream()
-            .map(item -> new OrderItemResponse(item.getMenuItemId(), item.getItemName(),
-                item.getQuantity(), item.getUnitPrice()))
+            .map(item -> new OrderItemResponse(item.getId(), item.getMenuItemId(), item.getItemName(),
+                item.getQuantity(), item.getUnitPrice(), item.getDiscountTotal()))
             .toList();
         BigDecimal refunded = refunds.totalRefunded(order.getId());
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
@@ -246,9 +246,19 @@ public class OrderWorkflowController {
                                       @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
                                       BigDecimal amount) {}
     public record AssignTableRequest(UUID tableId) {}
-    public record OrderItemResponse(UUID menuItemId, String name, int quantity, BigDecimal unitPrice) {}
+    public record DiscountRequest(@NotNull @jakarta.validation.constraints.Pattern(regexp = "FIXED|PERCENTAGE") String method,
+            @NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal value,
+            UUID itemId, @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
+    public record RefundRequest(@NotNull @jakarta.validation.constraints.DecimalMin("0.01") @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal amount,
+            @NotNull @jakarta.validation.constraints.Pattern(regexp = "CASH|CARD|OTHER") String method,
+            @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
+    public record OrderItemResponse(UUID id, UUID menuItemId, String name, int quantity, BigDecimal unitPrice, BigDecimal discountTotal) {}
+    public record AdjustmentResponse(UUID id, UUID itemId, String method, BigDecimal inputValue, BigDecimal appliedAmount, String reason, String recordedBy, Instant recordedAt) {}
+    public record RefundResponse(UUID id, BigDecimal amount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal total, Instant createdAt, Instant updatedAt, UUID tableId,
+                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal refundedAmount,
+                                List<AdjustmentResponse> discounts, List<RefundResponse> refunds,
+                                Instant createdAt, Instant updatedAt, UUID tableId,
                                 String paymentStatus, String paymentMethod, BigDecimal paidAmount,
                                 Instant paidAt, String inventoryCostingStatus, BigDecimal inventoryCogsAmount,
                                 String inventoryCogsCurrency, String inventoryCostingNote, boolean inventoryCostingRetryable, List<OrderItemResponse> items) {}
