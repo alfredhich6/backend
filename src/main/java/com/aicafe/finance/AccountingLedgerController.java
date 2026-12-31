@@ -30,6 +30,7 @@ public class AccountingLedgerController {
     public AccountingLedgerService.JournalView reverse(@PathVariable UUID id,@Valid @RequestBody ReversalRequest r,Authentication a){return service.reverse(id,r.requestId(),r.effectiveDate(),r.reason(),a.getName());}
     @GetMapping("/mapping-keys") public List<AccountingConfigurationService.MappingKeyView> mappingKeys(){return configuration.mappingKeys();}
     @GetMapping("/mappings") public List<AccountingConfigurationService.MappingView> mappings(){return configuration.mappingHistory();}
+    @GetMapping("/mappings/current") public List<AccountingConfigurationService.MappingView> currentMappings(@RequestParam(required=false) LocalDate asOf){return configuration.currentMappings(asOf);}
     @PostMapping("/mappings") @ResponseStatus(HttpStatus.CREATED)
     public AccountingConfigurationService.MappingView createMapping(@Valid @RequestBody AccountingConfigurationService.MappingRequest r,Authentication a){return configuration.createMapping(r,a.getName());}
     @GetMapping("/opening-balances") public List<AccountingConfigurationService.OpeningBalanceView> openingBalances(){return configuration.openingBalances();}
