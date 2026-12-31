@@ -75,10 +75,14 @@ class SupplierPaymentIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON).content(receipt))
             .andExpect(status().isCreated());
         String due = dueDate == null ? "" : ",\"dueDate\":\"" + dueDate + "\"";
-        return postId("/api/v1/staff/purchasing/invoices",
+        String invoiceId = postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"INV-PAY-" + suffix
                 + "\",\"invoiceDate\":\"2026-12-03\"" + due + ",\"taxAmount\":2.38,"
                 + "\"lines\":[{\"purchaseOrderLineId\":\"" + orderLineId + "\",\"quantity\":5,\"unitPrice\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/invoices/" + invoiceId + "/record")
+                .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+        return invoiceId;
     }
 
     private String payment(String allocations, String method) {
