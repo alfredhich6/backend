@@ -1,0 +1,1 @@
+ALTER TABLE purchase_order_receipt_lines ADD COLUMN actual_unit_price NUMERIC(18,6);
