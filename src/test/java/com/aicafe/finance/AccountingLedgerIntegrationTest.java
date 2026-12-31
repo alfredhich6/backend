@@ -91,8 +91,8 @@ class AccountingLedgerIntegrationTest {
             .andExpect(status().isCreated()).andReturn();
         String accountId=mapper.readTree(revenue.getResponse().getContentAsString()).get("id").asText();
         String secondAccountId=mapper.readTree(revenueAlt.getResponse().getContentAsString()).get("id").asText();
-        String firstDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString();
-        String secondDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(2).toString();
+        String firstDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        String secondDate=java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(1).toString();
         UUID requestId=UUID.randomUUID();
         String body="{\"mappingKey\":\"SALES_REVENUE\",\"accountId\":\""+accountId+"\",\"effectiveFrom\":\""+firstDate+"\",\"reason\":\"Initial revenue mapping\",\"requestId\":\""+requestId+"\"}";
         MvcResult created=mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user("ledger-manager").roles("MANAGER")).with(csrf())
@@ -113,6 +113,8 @@ class AccountingLedgerIntegrationTest {
         mvc.perform(get("/api/v1/staff/finance/accounting/mappings/current").param("asOf",firstDate).with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].accountId").value(accountId));
+        mvc.perform(post("/api/v1/staff/finance/accounting/accounts/"+accountId+"/deactivate").with(user("ledger-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isConflict());
         mvc.perform(get("/api/v1/staff/finance/accounting/mapping-keys").with(user("ledger-manager").roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[?(@.mappingKey=='SALES_REVENUE')].requiredAccountType").value(org.hamcrest.Matchers.contains("REVENUE")));
         mvc.perform(get("/api/v1/staff/finance/accounting/mappings").with(user("ledger-staff").roles("STAFF")))
