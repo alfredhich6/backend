@@ -171,6 +171,58 @@ class DailySalesCloseoutIntegrationTest {
     }
 
     @Test
+    void closeoutNetTendersIncludeRefundsAndExcludeCompedOrdersFromUnpaidBalance() throws Exception {
+        CafeOrder paid = completed("Cash sale", "10.00", PaymentMethod.CASH, true);
+        mvc.perform(post("/api/v1/staff/orders/" + paid.getPublicId() + "/refunds")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestKey\":\"closeout-refund-1\",\"amount\":2.00,\"method\":\"CASH\",\"reason\":\"Cash refund\"}"))
+            .andExpect(status().isCreated());
+
+        CafeOrder comped = new CafeOrder("TAKEAWAY", null, new BigDecimal("5.00"));
+        comped.addItem(new CafeOrderItem(UUID.randomUUID(), "Complimentary item", 1, new BigDecimal("5.00")));
+        comped.applyDiscount(com.aicafe.orders.DiscountType.PERCENTAGE, new BigDecimal("100"),
+            "Manager approved comp", "owner");
+        comped.transitionTo(OrderStatus.ACCEPTED);
+        comped.transitionTo(OrderStatus.PREPARING);
+        comped.transitionTo(OrderStatus.READY);
+        comped.complete(null, null, false);
+        orders.saveAndFlush(comped);
+
+        mvc.perform(get("/api/v1/staff/finance/daily-summary")
+                .param("businessDate", businessDate.toString()).param("timeZone", zone.getId())
+                .with(user("owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.completedOrderCount").value(2))
+            .andExpect(jsonPath("$.paidOrderCount").value(1))
+            .andExpect(jsonPath("$.unpaidOrderCount").value(0))
+            .andExpect(jsonPath("$.compedOrderCount").value(1))
+            .andExpect(jsonPath("$.grossSales").value(15.00))
+            .andExpect(jsonPath("$.discountTotal").value(5.00))
+            .andExpect(jsonPath("$.refundTotal").value(2.00))
+            .andExpect(jsonPath("$.cashCollected").value(8.00))
+            .andExpect(jsonPath("$.unpaidBalance").value(0.00));
+
+        MvcResult opened = mvc.perform(post("/api/v1/staff/finance/closeouts/open")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(new OpenRequest(businessDate, zone.getId(), new BigDecimal("20.00")))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.expectedCash").value(28.00))
+            .andReturn();
+        String id = mapper.readTree(opened.getResponse().getContentAsString()).get("closeoutId").asText();
+
+        mvc.perform(post("/api/v1/staff/finance/closeouts/" + id + "/close")
+                .with(user("owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"countedCash\":28.00,\"externalCardBatchTotal\":0.00}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.compedOrderCount").value(1))
+            .andExpect(jsonPath("$.discountTotal").value(5.00))
+            .andExpect(jsonPath("$.refundTotal").value(2.00));
+    }
+
+    @Test
     void daylightSavingBusinessDayUsesLocalMidnightBoundaries() throws Exception {
         LocalDate springForward = LocalDate.of(2026, 3, 29);
         mvc.perform(get("/api/v1/staff/finance/daily-summary")
