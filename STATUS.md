@@ -627,3 +627,14 @@ This update supersedes earlier entries in this document that describe discount/r
 - Manager APIs expose source posting status, attempts and retry. Retries reuse source identity and cannot create duplicate journals.
 - Backend PR #94 merged as `67d068f0b33e3cb040700286f838bbfa11c63e66`; exact-head CI passed (run 53009358285). Post-merge CI passed on main commit `20e71978f68a83b1b1d7d9a3970d8ade1a14cf0e` (run 53009924235). Manager UI and local SQLite/browser testing remain outstanding.
 
+
+
+## Accounting — Stage C2 Inventory valuation and actual COGS (backend in progress, 2026-12-31)
+
+- Added SQLite V38 and PostgreSQL V44 migrations to extend source-posting event types while preserving existing posting/attempt rows; indexed inventory valuation source lookups.
+- Valued receipts post Inventory Asset / Goods Received Not Invoiced. Valued waste and count changes post to mapped expense/gain accounts against Inventory Asset.
+- Location transfers do not post to the GL. Inventory opening valuation and base-currency revaluation are explicitly excluded to avoid opening-balance duplication and cross-module currency misstatement.
+- Completed-order COGS is derived from actual valued SALE_ISSUE events only. Estimated shortage costs remain outside the ledger and are not credited to Inventory Asset.
+- Missing mapping/evidence produces a blocked source event without blocking stock operations or order completion; Manager retry is available.
+- Exact-head CI is pending. Frontend source-type labels and local Windows SQLite/browser testing remain outstanding.
+
