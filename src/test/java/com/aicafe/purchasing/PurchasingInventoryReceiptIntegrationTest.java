@@ -95,7 +95,7 @@ class PurchasingInventoryReceiptIntegrationTest {
     private String receiveBody(String key, String lineId, String quantity, String fx) {
         return "{\"requestKey\":\"" + key + "\",\"receivedAt\":\"" + Instant.now().minusSeconds(30)
             + "\",\"reference\":\"SUPPLIER-DN-01\",\"lines\":[{\"purchaseOrderLineId\":\""
-            + lineId + "\",\"quantity\":" + quantity + "}]" + fx + "}";
+            + lineId + "\",\"quantity\":" + quantity + ",\"actualUnitPrice\":18.50}]" + fx + "}";
     }
 
     @Test
