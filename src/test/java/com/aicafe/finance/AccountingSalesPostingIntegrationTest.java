@@ -243,6 +243,11 @@ class AccountingSalesPostingIntegrationTest {
         inventoryAdjustments.postValuationEvent(waste,"sales-ledger-manager");
         inventoryAdjustments.postValuationEvent(count,"sales-ledger-manager");
         inventoryAdjustments.postValuationEvent(countGain,"sales-ledger-manager");
+        // Replaying the same immutable valuation events must not create additional journals.
+        inventoryAdjustments.postValuationEvent(receipt,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(waste,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(count,"sales-ledger-manager");
+        inventoryAdjustments.postValuationEvent(countGain,"sales-ledger-manager");
 
         MvcResult sourceRows=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
                 .with(user("sales-ledger-manager").roles("MANAGER")))
