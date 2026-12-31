@@ -85,8 +85,8 @@ class SupplierPaymentIntegrationTest {
         return invoiceId;
     }
 
-    private String payment(String allocations, String method) {
-        return "{\"paymentDate\":\"2026-12-31\",\"method\":\"" + method
+    private String payment(String allocations, String method, String key) {
+        return "{\"requestKey\":\"" + key + "\",\"paymentDate\":\"2026-12-31\",\"method\":\"" + method
             + "\",\"reference\":\"BANK-REF-100\",\"notes\":\"Supplier settlement\",\"allocations\":["
             + allocations + "]}";
     }
@@ -99,7 +99,7 @@ class SupplierPaymentIntegrationTest {
         mvc.perform(post("/api/v1/staff/purchasing/payments")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":5.00}", "BANK_TRANSFER")))
+                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":5.00}", "BANK_TRANSFER", "pay-partial-1")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.amount").value(5.00))
             .andExpect(jsonPath("$.allocations[0].amount").value(5.00));
@@ -113,7 +113,7 @@ class SupplierPaymentIntegrationTest {
         mvc.perform(post("/api/v1/staff/purchasing/payments")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":9.88}", "BANK_TRANSFER")))
+                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":9.88}", "BANK_TRANSFER", "pay-partial-2")))
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/purchasing/invoices/" + invoice)
@@ -133,7 +133,7 @@ class SupplierPaymentIntegrationTest {
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payment("{\"supplierInvoiceId\":\"" + first + "\",\"amount\":4.00},"
-                    + "{\"supplierInvoiceId\":\"" + second + "\",\"amount\":6.00}", "BANK_TRANSFER")))
+                    + "{\"supplierInvoiceId\":\"" + second + "\",\"amount\":6.00}", "BANK_TRANSFER", "pay-multi-1")))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.amount").value(10.00))
             .andExpect(jsonPath("$.allocations.length()").value(2));
@@ -146,7 +146,7 @@ class SupplierPaymentIntegrationTest {
         mvc.perform(post("/api/v1/staff/purchasing/payments")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":14.89}", "BANK_TRANSFER")))
+                .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":14.89}", "BANK_TRANSFER", "pay-limit-1")))
             .andExpect(status().isConflict());
 
         String usdInvoice = createRecordedInvoice(supplier, "limits-usd", "USD", "2026-12-15");
@@ -154,7 +154,7 @@ class SupplierPaymentIntegrationTest {
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payment("{\"supplierInvoiceId\":\"" + invoice + "\",\"amount\":1.00},"
-                    + "{\"supplierInvoiceId\":\"" + usdInvoice + "\",\"amount\":1.00}", "BANK_TRANSFER")))
+                    + "{\"supplierInvoiceId\":\"" + usdInvoice + "\",\"amount\":1.00}", "BANK_TRANSFER", "pay-limit-2")))
             .andExpect(status().isBadRequest());
     }
 
@@ -167,7 +167,7 @@ class SupplierPaymentIntegrationTest {
         mvc.perform(post("/api/v1/staff/purchasing/payments")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(payment("{\"supplierInvoiceId\":\"" + overdue + "\",\"amount\":4.00}", "BANK_TRANSFER")))
+                .content(payment("{\"supplierInvoiceId\":\"" + overdue + "\",\"amount\":4.00}", "BANK_TRANSFER", "pay-aging-1")))
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/purchasing/payables?asOf=2026-12-31")
