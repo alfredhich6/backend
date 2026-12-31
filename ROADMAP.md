@@ -161,3 +161,15 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Supplier invoices: invoice references, invoice totals, due dates, matching to ordered/received quantities and discrepancy handling.
 - [ ] Purchase history, supplier performance and accounts-payable views.
 - [ ] Verify Purchasing independently with Inventory unconfigured, then verify supplier-linked receiving into Inventory without duplicate stock movements or valuation updates.
+
+
+## Purchasing delivery receiving — next increment
+- [x] Add immutable purchase delivery receipt and receipt-line records.
+- [x] Support partial and final deliveries against submitted purchase-order lines.
+- [x] Track cumulative received and outstanding quantities and derive receiving completion.
+- [x] Prevent over-receiving and protect concurrent receipt writes with order-level locking.
+- [x] Add idempotent request keys and immutable receiving history.
+- [x] Keep receiving independent of Inventory; do not create stock movements in this increment.
+- [ ] Pass backend CI and merge after exact-head checks.
+- [ ] Add the Manager receiving UI and verify partial/final receipt workflows.
+- [ ] In a later increment, optionally map received order lines to Inventory ingredients/purchase packs and locations, then create exactly-once receipt movements using the existing moving weighted-average valuation service.
