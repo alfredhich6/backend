@@ -1,33 +1,32 @@
 package com.aicafe;
-
 import org.springframework.jdbc.core.JdbcTemplate;
-
 public final class DatabaseTestData {
-    private DatabaseTestData() {}
-
-    public static void clear(JdbcTemplate jdbc) {
-        jdbc.execute("DELETE FROM cafe_order_items");
-        jdbc.execute("DELETE FROM inventory_recipe_lines");
-        jdbc.execute("DELETE FROM inventory_recipes");
-        jdbc.execute("DELETE FROM inventory_currency_change_events");
-        jdbc.execute("DELETE FROM inventory_valuation_events");
-        jdbc.execute("DELETE FROM inventory_valuation_balances");
-        jdbc.execute("UPDATE inventory_costing_settings SET base_currency = 'EUR' WHERE id = 1");
-        jdbc.execute("DELETE FROM inventory_stock_movements");
-        jdbc.execute("DELETE FROM ingredient_purchase_prices");
-        jdbc.execute("DELETE FROM ingredient_purchase_packs");
-        jdbc.execute("DELETE FROM ingredients");
-        jdbc.execute("DELETE FROM inventory_locations");
-        jdbc.execute("DELETE FROM expense_payments");
-        jdbc.execute("DELETE FROM expense_bills");
-        jdbc.execute("DELETE FROM suppliers");
-        jdbc.execute("DELETE FROM daily_sales_closeouts");
-        jdbc.execute("DELETE FROM trusted_terminals");
-        jdbc.execute("DELETE FROM cafe_orders");
-        jdbc.execute("DELETE FROM menu_items");
-        jdbc.execute("DELETE FROM menu_categories");
-        jdbc.execute("DELETE FROM cafe_tables");
-        jdbc.execute("DELETE FROM staff_users");
-        jdbc.execute("DELETE FROM cafe_setup_state");
-    }
+ private DatabaseTestData(){}
+ public static void clear(JdbcTemplate jdbc){
+  jdbc.execute("DELETE FROM purchase_order_lines");
+  jdbc.execute("DELETE FROM purchase_orders");
+  jdbc.execute("DELETE FROM cafe_order_items");
+  jdbc.execute("DELETE FROM inventory_recipe_lines");
+  jdbc.execute("DELETE FROM inventory_recipes");
+  jdbc.execute("DELETE FROM inventory_currency_change_events");
+  jdbc.execute("DELETE FROM inventory_valuation_events");
+  jdbc.execute("DELETE FROM inventory_valuation_balances");
+  jdbc.execute("UPDATE inventory_costing_settings SET base_currency='EUR' WHERE id=1");
+  jdbc.execute("DELETE FROM inventory_stock_movements");
+  jdbc.execute("DELETE FROM ingredient_purchase_prices");
+  jdbc.execute("DELETE FROM ingredient_purchase_packs");
+  jdbc.execute("DELETE FROM ingredients");
+  jdbc.execute("DELETE FROM inventory_locations");
+  jdbc.execute("DELETE FROM expense_payments");
+  jdbc.execute("DELETE FROM expense_bills");
+  jdbc.execute("DELETE FROM suppliers");
+  jdbc.execute("DELETE FROM daily_sales_closeouts");
+  jdbc.execute("DELETE FROM trusted_terminals");
+  jdbc.execute("DELETE FROM cafe_orders");
+  jdbc.execute("DELETE FROM menu_items");
+  jdbc.execute("DELETE FROM menu_categories");
+  jdbc.execute("DELETE FROM cafe_tables");
+  jdbc.execute("DELETE FROM staff_users");
+  jdbc.execute("DELETE FROM cafe_setup_state");
+ }
 }
