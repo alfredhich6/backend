@@ -39,8 +39,9 @@ public class PurchasingInventoryPostingService {
             return;
         }
         PurchaseOrder order = orderLine.getPurchaseOrder();
-        BigDecimal sourceAmount = orderLine.getUnitPrice().multiply(receiptLine.getReceivedQuantity())
-            .setScale(9, java.math.RoundingMode.HALF_UP);
+        BigDecimal sourceAmount = receiptLine.getActualUnitPrice() == null ? BigDecimal.ZERO
+            : receiptLine.getActualUnitPrice().multiply(receiptLine.getReceivedQuantity())
+                .setScale(9, java.math.RoundingMode.HALF_UP);
         UUID operationId = UUID.nameUUIDFromBytes(("AI_CAFE_PO_RECEIPT_LINE:" + receiptLine.getReceipt().getId()
             + ":" + receiptLine.getId()).getBytes(StandardCharsets.UTF_8));
         InventoryStockMovementService.PurchaseOrderReceiptResult result = stockMovements.receiveFromPurchaseOrder(
@@ -63,7 +64,7 @@ public class PurchasingInventoryPostingService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void retryLine(UUID orderId, UUID receiptId, UUID receiptLineId, BigDecimal exchangeRateToBase,
+    public void retryLine(UUID orderId, UUID receiptId, UUID receiptLineId, BigDecimal actualUnitPrice, BigDecimal exchangeRateToBase,
             LocalDate exchangeRateDate, String exchangeRateSource, String actor) {
         PurchaseOrderReceiptLine line = receiptLines.findById(receiptLineId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Delivery receipt line not found"));
@@ -74,6 +75,7 @@ public class PurchasingInventoryPostingService {
                 && !"FAILED".equals(line.getInventoryPostingStatus())
                 && !"PENDING".equals(line.getInventoryPostingStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending, failed or unvalued receipt lines can be retried");
+        if (actualUnitPrice != null) line.setActualUnitPrice(actualUnitPrice);
         postLineInCurrentTransaction(line, exchangeRateToBase, exchangeRateDate, exchangeRateSource, actor);
     }
 
@@ -85,8 +87,9 @@ public class PurchasingInventoryPostingService {
         if (pack == null || location == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This receipt line has no Inventory mapping and cannot be posted");
         PurchaseOrder order = orderLine.getPurchaseOrder();
-        BigDecimal sourceAmount = orderLine.getUnitPrice().multiply(receiptLine.getReceivedQuantity())
-            .setScale(9, java.math.RoundingMode.HALF_UP);
+        BigDecimal sourceAmount = receiptLine.getActualUnitPrice() == null ? BigDecimal.ZERO
+            : receiptLine.getActualUnitPrice().multiply(receiptLine.getReceivedQuantity())
+                .setScale(9, java.math.RoundingMode.HALF_UP);
         UUID operationId = UUID.nameUUIDFromBytes(("AI_CAFE_PO_RECEIPT_LINE:" + receiptLine.getReceipt().getId()
             + ":" + receiptLine.getId()).getBytes(StandardCharsets.UTF_8));
         InventoryStockMovementService.PurchaseOrderReceiptResult result = stockMovements.receiveFromPurchaseOrder(
