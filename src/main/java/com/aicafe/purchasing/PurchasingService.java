@@ -104,9 +104,9 @@ public class PurchasingService {
    return new PurchaseOrderLineView(l.getId(),l.getLineNumber(),l.getDescription(),l.getQuantity(),l.getUnit(),l.getUnitPrice(),l.getLineTotal(),received,outstanding);
   }).toList();
   BigDecimal total=lines.stream().map(PurchaseOrderLineView::lineTotal).reduce(BigDecimal.ZERO,BigDecimal::add).setScale(2,RoundingMode.HALF_UP);
-  BigDecimal ordered=lines.stream().map(PurchaseOrderLineView::quantity).reduce(BigDecimal.ZERO,BigDecimal::add);
-  BigDecimal remaining=lines.stream().map(PurchaseOrderLineView::outstandingQuantity).reduce(BigDecimal.ZERO,BigDecimal::add);
-  String receivingStatus=ordered.signum()==0?"NOT_APPLICABLE":remaining.compareTo(ordered)==0?"NOT_RECEIVED":remaining.signum()==0?"RECEIVED":"PARTIALLY_RECEIVED";
+  boolean anyReceived=lines.stream().anyMatch(line->line.receivedQuantity().signum()>0);
+  boolean allReceived=lines.stream().allMatch(line->line.outstandingQuantity().signum()==0);
+  String receivingStatus=!anyReceived?"NOT_RECEIVED":allReceived?"RECEIVED":"PARTIALLY_RECEIVED";
   return new PurchaseOrderView(o.getId(),o.getSupplier().getId(),o.getSupplier().getName(),o.getOrderDate(),o.getExpectedDeliveryDate(),o.getCurrency(),o.getStatus(),receivingStatus,o.getNotes(),o.getCreatedAt(),o.getUpdatedAt(),o.getCreatedBy(),o.getSubmittedAt(),o.getCancelledAt(),o.getCancellationReason(),total,lines);
  }
  private ReceiptView receiptView(PurchaseOrderReceipt receipt){
