@@ -54,15 +54,16 @@ class PurchasingReceivingIntegrationTest {
   JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+id).with(user(manager()).roles("MANAGER")))
     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
   String lineId=order.get("lines").get(0).get("id").asText();
+  String partialBody=receiptBody("receipt-key-0001",lineId,"1.5");
   MvcResult partial=mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/receipts").with(user(manager()).roles("MANAGER")).with(csrf())
-    .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0001",lineId,"1.5")))
+    .contentType(MediaType.APPLICATION_JSON).content(partialBody))
     .andExpect(status().isCreated()).andExpect(jsonPath("$.lines[0].receivedQuantity").value(1.5)).andReturn();
   String receiptId=mapper.readTree(partial.getResponse().getContentAsString()).get("id").asText();
   mvc.perform(get("/api/v1/staff/purchasing/orders/"+id).with(user(manager()).roles("MANAGER")))
     .andExpect(status().isOk()).andExpect(jsonPath("$.receivingStatus").value("PARTIALLY_RECEIVED"))
     .andExpect(jsonPath("$.lines[0].receivedQuantity").value(1.5)).andExpect(jsonPath("$.lines[0].outstandingQuantity").value(2.5));
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/receipts").with(user(manager()).roles("MANAGER")).with(csrf())
-    .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0001",lineId,"1.5")))
+    .contentType(MediaType.APPLICATION_JSON).content(partialBody))
     .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(receiptId));
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/receipts").with(user(manager()).roles("MANAGER")).with(csrf())
     .contentType(MediaType.APPLICATION_JSON).content(receiptBody("receipt-key-0002",lineId,"2.5")))
