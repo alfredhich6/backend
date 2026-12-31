@@ -2,6 +2,8 @@ package com.aicafe.finance;
 
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.OrderRefund;
+import com.aicafe.orders.OrderRefundRepository;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Instant;
@@ -28,9 +30,11 @@ public class FinanceOverviewService {
     private static final int MAX_DETAIL_ROWS = 5000;
 
     private final CafeOrderRepository orders;
+    private final OrderRefundRepository refunds;
 
-    public FinanceOverviewService(CafeOrderRepository orders) {
+    public FinanceOverviewService(CafeOrderRepository orders, OrderRefundRepository refunds) {
         this.orders = orders;
+        this.refunds = refunds;
     }
 
     @Transactional(readOnly = true)
@@ -59,8 +63,12 @@ public class FinanceOverviewService {
             daily.put(day, new MutableDay(day));
         }
 
-        BigDecimal gross = ZERO, cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
-        int paidCount = 0, unpaidCount = 0;
+        BigDecimal gross = ZERO;
+        BigDecimal discountTotal = ZERO;
+        BigDecimal netSalesAfterDiscounts = ZERO;
+        BigDecimal refundTotal = ZERO;
+        BigDecimal cash = ZERO, card = ZERO, other = ZERO, unpaid = ZERO;
+        int paidCount = 0, unpaidCount = 0, compedCount = 0;
         int cogsPostedCount = 0, cogsPartiallyCostedCount = 0, cogsPendingCount = 0, cogsNotAssessedCount = 0;
         Map<String, BigDecimal> cogsTotals = new TreeMap<>();
         Map<String, Integer> cogsCurrencyOrders = new TreeMap<>();
@@ -70,14 +78,19 @@ public class FinanceOverviewService {
             LocalDate day = order.getUpdatedAt().atZone(zone).toLocalDate();
             MutableDay bucket = daily.get(day);
             if (bucket == null) continue;
+            BigDecimal subtotal = amount(order.getSubtotal());
+            BigDecimal discount = amount(order.getDiscountAmount());
             BigDecimal total = amount(order.getTotal());
-            gross = gross.add(total);
+            gross = gross.add(subtotal);
+            discountTotal = discountTotal.add(discount);
+            netSalesAfterDiscounts = netSalesAfterDiscounts.add(total);
             bucket.completedOrderCount++;
             BigDecimal collected = ZERO;
             BigDecimal outstanding = ZERO;
             String paymentStatus = order.getPaymentStatus() == null ? "UNPAID" : order.getPaymentStatus();
             String method = order.getPaymentMethod();
-            if ("PAID".equals(paymentStatus)) {
+            if ("PAID".equals(paymentStatus) || "PARTIALLY_REFUNDED".equals(paymentStatus)
+                    || "REFUNDED".equals(paymentStatus)) {
                 paidCount++;
                 bucket.paidOrderCount++;
                 collected = amount(order.getPaidAmount());
@@ -87,6 +100,9 @@ public class FinanceOverviewService {
                     case "OTHER" -> { other = other.add(collected); bucket.otherCollected = bucket.otherCollected.add(collected); }
                     default -> { }
                 }
+            } else if ("COMPED".equals(paymentStatus)) {
+                compedCount++;
+                bucket.compedOrderCount++;
             } else {
                 unpaidCount++;
                 bucket.unpaidOrderCount++;
@@ -94,7 +110,10 @@ public class FinanceOverviewService {
                 unpaid = unpaid.add(outstanding);
                 bucket.unpaidBalance = bucket.unpaidBalance.add(outstanding);
             }
-            bucket.grossSales = bucket.grossSales.add(total);
+            bucket.grossSales = bucket.grossSales.add(subtotal);
+            bucket.discounts = bucket.discounts.add(discount);
+            bucket.netSalesAfterDiscounts = bucket.netSalesAfterDiscounts.add(total);
+
             String costingStatus = order.getInventoryCostingStatus() == null
                 ? "NOT_ASSESSED" : order.getInventoryCostingStatus();
             BigDecimal cogsAmount = order.getInventoryCogsAmount();
@@ -108,9 +127,8 @@ public class FinanceOverviewService {
                 if (cogsAmount != null && cogsCurrency != null) {
                     cogsTotals.merge(cogsCurrency, cogsAmount, BigDecimal::add);
                     cogsCurrencyOrders.merge(cogsCurrency, 1, Integer::sum);
-                    LocalDate businessDay = day;
-                    dailyCogs.computeIfAbsent(businessDay, ignored -> new TreeMap<>())
-                        .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(businessDay, cogsCurrency))
+                    dailyCogs.computeIfAbsent(day, ignored -> new TreeMap<>())
+                        .computeIfAbsent(cogsCurrency, ignored -> new MutableCogsDay(day, cogsCurrency))
                         .add(cogsAmount);
                 }
             } else if ("PENDING".equals(costingStatus)) {
@@ -119,8 +137,20 @@ public class FinanceOverviewService {
                 cogsNotAssessedCount++;
             }
             rows.add(new OrderRow(order.getPublicId(), day, order.getUpdatedAt(), order.getOrderType(),
-                total, paymentStatus, method, collected, outstanding, costingStatus,
-                cogsAmount, cogsCurrency, order.getInventoryCostingNote()));
+                subtotal, discount, total, paymentStatus, method, collected, outstanding,
+                amount(order.getRefundedAmount()), costingStatus, cogsAmount, cogsCurrency,
+                order.getInventoryCostingNote()));
+        }
+
+        List<RefundRow> refundRows = new ArrayList<>();
+        for (OrderRefund refund : refunds.findAllByRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtAsc(start, end)) {
+            LocalDate refundDay = refund.getRecordedAt().atZone(zone).toLocalDate();
+            MutableDay bucket = daily.get(refundDay);
+            if (bucket == null) continue;
+            refundTotal = refundTotal.add(refund.getAmount());
+            bucket.refunds = bucket.refunds.add(refund.getAmount());
+            refundRows.add(new RefundRow(refund.getOrder().getPublicId(), refundDay, refund.getRecordedAt(),
+                refund.getAmount(), refund.getMethod().name(), refund.getReason(), refund.getReference(), refund.getRecordedBy()));
         }
 
         List<DailyRow> dailyRows = daily.values().stream().map(MutableDay::toRecord).toList();
@@ -131,8 +161,10 @@ public class FinanceOverviewService {
             .flatMap(byCurrency -> byCurrency.values().stream())
             .map(MutableCogsDay::toRecord).toList();
         return new FinanceOverview(fromDate, toDate, zone.getId(), start, end, rows.size(),
-            paidCount, unpaidCount, gross, cash, card, other, unpaid, dailyRows, rows,
-            cogsPostedCount, cogsPartiallyCostedCount, cogsPendingCount, cogsNotAssessedCount, cogsByCurrency, dailyCogsRows);
+            paidCount, unpaidCount, compedCount, gross, discountTotal, netSalesAfterDiscounts,
+            refundTotal, netSalesAfterDiscounts.subtract(refundTotal), cash, card, other, unpaid,
+            dailyRows, rows, refundRows, cogsPostedCount, cogsPartiallyCostedCount, cogsPendingCount,
+            cogsNotAssessedCount, cogsByCurrency, dailyCogsRows);
     }
 
     private BigDecimal amount(BigDecimal value) {
@@ -171,7 +203,11 @@ public class FinanceOverviewService {
         private int completedOrderCount;
         private int paidOrderCount;
         private int unpaidOrderCount;
+        private int compedOrderCount;
         private BigDecimal grossSales = ZERO;
+        private BigDecimal discounts = ZERO;
+        private BigDecimal netSalesAfterDiscounts = ZERO;
+        private BigDecimal refunds = ZERO;
         private BigDecimal cashCollected = ZERO;
         private BigDecimal cardCollected = ZERO;
         private BigDecimal otherCollected = ZERO;
@@ -181,26 +217,32 @@ public class FinanceOverviewService {
 
         private DailyRow toRecord() {
             return new DailyRow(businessDate, completedOrderCount, paidOrderCount, unpaidOrderCount,
-                grossSales, cashCollected, cardCollected, otherCollected, unpaidBalance);
+                compedOrderCount, grossSales, discounts, netSalesAfterDiscounts, refunds,
+                netSalesAfterDiscounts.subtract(refunds), cashCollected, cardCollected, otherCollected, unpaidBalance);
         }
     }
 
     public record FinanceOverview(LocalDate fromDate, LocalDate toDate, String timeZone,
         Instant periodStart, Instant periodEnd, int completedOrderCount, int paidOrderCount,
-        int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
-        BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
-        List<DailyRow> daily, List<OrderRow> orders, int cogsPostedOrderCount, int cogsPartiallyCostedOrderCount,
-        int cogsPendingOrderCount, int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency,
-        List<DailyCogsRow> dailyCogs) {}
+        int unpaidOrderCount, int compedOrderCount, BigDecimal grossSales, BigDecimal discountTotal,
+        BigDecimal netSalesAfterDiscounts, BigDecimal refundTotal, BigDecimal netSalesAfterRefunds,
+        BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance,
+        List<DailyRow> daily, List<OrderRow> orders, List<RefundRow> refunds,
+        int cogsPostedOrderCount, int cogsPartiallyCostedOrderCount, int cogsPendingOrderCount,
+        int cogsNotAssessedOrderCount, List<CogsCurrencyTotal> cogsTotalsByCurrency, List<DailyCogsRow> dailyCogs) {}
 
     public record DailyRow(LocalDate businessDate, int completedOrderCount, int paidOrderCount,
-        int unpaidOrderCount, BigDecimal grossSales, BigDecimal cashCollected,
-        BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance) {}
+        int unpaidOrderCount, int compedOrderCount, BigDecimal grossSales, BigDecimal discounts,
+        BigDecimal netSalesAfterDiscounts, BigDecimal refunds, BigDecimal netSalesAfterRefunds,
+        BigDecimal cashCollected, BigDecimal cardCollected, BigDecimal otherCollected, BigDecimal unpaidBalance) {}
 
-    public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType, BigDecimal total,
-        String paymentStatus, String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance,
+    public record OrderRow(UUID publicId, LocalDate businessDate, Instant completedAt, String orderType,
+        BigDecimal subtotal, BigDecimal discountAmount, BigDecimal total, String paymentStatus,
+        String paymentMethod, BigDecimal collectedAmount, BigDecimal unpaidBalance, BigDecimal refundedAmount,
         String inventoryCostingStatus, BigDecimal ingredientCogsAmount, String ingredientCogsCurrency,
         String inventoryCostingNote) {}
+    public record RefundRow(UUID publicOrderId, LocalDate businessDate, Instant recordedAt,
+        BigDecimal amount, String method, String reason, String reference, String recordedBy) {}
     public record CogsCurrencyTotal(String currency, BigDecimal amount, int orderCount) {}
     public record DailyCogsRow(LocalDate businessDate, String currency, BigDecimal amount, int orderCount) {}
 }
