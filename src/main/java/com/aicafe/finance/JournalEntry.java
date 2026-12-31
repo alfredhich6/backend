@@ -37,6 +37,7 @@ public class JournalEntry {
     }
     public void post(String actor){if(!"DRAFT".equals(status)) throw new IllegalStateException("Only drafts can be posted");this.status="POSTED";this.postedAt=Instant.now();this.postedBy=actor;}
     public void markReversedBy(UUID id){if(!"POSTED".equals(status)||reversedById!=null)throw new IllegalStateException("Journal is not reversible");this.reversedById=id;}
+    public void setReversalOfId(UUID id){this.reversalOfId=id;}
     public UUID getId(){return id;} public LocalDate getEffectiveDate(){return effectiveDate;} public String getCurrency(){return currency;}
     public String getDescription(){return description;} public String getStatus(){return status;} public String getSourceType(){return sourceType;}
     public String getSourceReference(){return sourceReference;} public UUID getRequestId(){return requestId;}
