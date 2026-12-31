@@ -1,5 +1,7 @@
 package com.aicafe.orders;
 
+import com.aicafe.finance.AccountingSalesPostingService;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -40,16 +42,18 @@ public class OrderWorkflowController {
     private final StaffUserRepository staffUsers;
     private final OrderAdjustmentRepository adjustments;
     private final OrderRefundRepository refunds;
+    private final AccountingSalesPostingService accountingSalesPosting;
 
     public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
             InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers,
-            OrderAdjustmentRepository adjustments, OrderRefundRepository refunds) {
+            OrderAdjustmentRepository adjustments, OrderRefundRepository refunds,AccountingSalesPostingService accountingSalesPosting) {
         this.orders = orders;
         this.tables = tables;
         this.saleConsumption = saleConsumption;
         this.staffUsers = staffUsers;
         this.adjustments = adjustments;
         this.refunds = refunds;
+        this.accountingSalesPosting=accountingSalesPosting;
     }
 
     @GetMapping
@@ -76,6 +80,7 @@ public class OrderWorkflowController {
                 }
                 order.complete(request.payment().method(), request.payment().amount(), request.payment().paid(), request.payment().tipAmount());
                 saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
+                accountingSalesPosting.postOrderCompletion(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
                     throw new IllegalArgumentException("Payment confirmation is only accepted when completing an order");
@@ -230,8 +235,9 @@ public class OrderWorkflowController {
         BigDecimal targetTipRefund = proportionalRefund(order.getTipAmount(), cumulativeRefund, order.getPaidAmount());
         BigDecimal taxRefund = targetTaxRefund.subtract(priorTaxRefunded).setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal tipRefund = targetTipRefund.subtract(priorTipRefunded).setScale(2, java.math.RoundingMode.HALF_UP);
-        refunds.save(new OrderRefund(order, request.requestId(), fingerprint, amount, taxRefund, tipRefund,
+        OrderRefund savedRefund=refunds.saveAndFlush(new OrderRefund(order, request.requestId(), fingerprint, amount, taxRefund, tipRefund,
             request.method(), reason, authentication.getName()));
+        accountingSalesPosting.postRefund(order,savedRefund,authentication.getName());
         return response(order);
     }
 
