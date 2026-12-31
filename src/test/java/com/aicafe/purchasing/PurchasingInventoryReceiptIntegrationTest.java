@@ -108,10 +108,10 @@ class PurchasingInventoryReceiptIntegrationTest {
         String[] ids = createSubmittedOrder(supplier.getId().toString(), "EUR").split("\\|");
         String orderId = ids[0], lineId = ids[1];
 
+        String deliveryPayload = receiveBody("po-stock-receipt-0001", lineId, "1.5", "");
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(receiveBody("po-stock-receipt-0001", lineId, "1.5", "")))
+                .contentType(MediaType.APPLICATION_JSON).content(deliveryPayload))
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
@@ -133,7 +133,7 @@ class PurchasingInventoryReceiptIntegrationTest {
         mvc.perform(post("/api/v1/staff/purchasing/orders/" + orderId + "/receipts")
                 .with(user(manager()).roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(receiveBody("po-stock-receipt-0001", lineId, "1.5", "")))
+                .content(deliveryPayload))
             .andExpect(status().isCreated());
         mvc.perform(get("/api/v1/staff/inventory/balances").with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk()).andExpect(jsonPath("$[0].onHand").value(1500.0));
