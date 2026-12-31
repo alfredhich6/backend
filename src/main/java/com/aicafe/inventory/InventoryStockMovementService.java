@@ -200,7 +200,10 @@ public class InventoryStockMovementService {
                 note = "Physical stock was received, but the supplied FX evidence is incomplete or invalid. Inventory value remains unvalued; correct the evidence and retry valuation.";
             }
         }
-        if (valued) note = "Physical stock and moving weighted-average inventory value were posted.";
+        if (valued) {
+            baseAmount = valuation.receiptValuationBaseAmount(requestId);
+            note = "Physical stock and moving weighted-average inventory value were posted.";
+        }
         return new PurchaseOrderReceiptResult(requestId, quantityBase, baseCurrency, valued,
             valued ? baseAmount : null, note);
     }
