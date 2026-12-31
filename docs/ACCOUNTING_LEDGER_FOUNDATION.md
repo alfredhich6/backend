@@ -83,6 +83,17 @@ Each source posting needs a unique source identity, source event timestamp, acco
 - A currently effective mapping prevents its target account from being deactivated. The Manager must first schedule a replacement mapping.
 - Mapping configuration does not itself post operational transactions. Automatic source posting remains Stage C and must resolve the mapping effective on the source event's accounting date.
 
+
+## Stage C1 — sales, tenders and refunds
+
+- Completed orders create one source event keyed by the immutable public order ID. Paid sales debit the mapped cash/card/other clearing account; unpaid completions debit accounts receivable.
+- Sales revenue is posted separately from tax and tips. Inclusive-tax orders split the saved gross subtotal into revenue and assessed tax using the immutable order tax snapshot; discounts are posted to a contra-revenue account. Explicit 0% tax is assessed and may post; an unconfigured tax snapshot is not silently treated as tax-free.
+- Tips are credited to a tips-payable liability. Tax is credited to tax payable only when the saved assessed tax amount is positive.
+- Each refund creates a separate journal event: sales refund debits contra-revenue, tax and tip components debit their respective liabilities, and the selected refund tender account is credited. A refund cannot post until its original sale journal is posted.
+- Source events have one unique source identity, immutable payload fingerprint, current outcome (POSTED/BLOCKED/EXCLUDED), and append-only attempt history. Journal request IDs derive from source posting IDs, preventing duplicate journals.
+- Missing mappings, inactive/currency-restricted accounts, and unassessed tax produce a BLOCKED source event while allowing the operational order/refund workflow to complete. Managers can inspect the reason and retry after correcting configuration. A retry resolves mappings effective on the source event's accounting date; mapping history is not rewritten.
+- This stage posts only sales/tender/refund entries. Inventory asset and ingredient COGS postings, Purchasing, supplier payments, expenses, closeouts and statements remain separate later integrations. Estimated inventory shortage COGS is not credited to Inventory.
+
 Stage B intentionally does not infer statutory tax recoverability, supplier FX, historical account assignments, or opening balances. No source event is posted merely because a mapping exists.
 
 ## Financial statement release gates
