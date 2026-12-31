@@ -4,7 +4,7 @@ CREATE TABLE ledger_accounts (
     name VARCHAR(120) NOT NULL,
     account_type VARCHAR(16) NOT NULL CHECK (account_type IN ('ASSET','LIABILITY','EQUITY','REVENUE','EXPENSE')),
     normal_balance VARCHAR(6) NOT NULL CHECK (normal_balance IN ('DEBIT','CREDIT')),
-    currency VARCHAR(3),
+    currency VARVARCHAR(3),
     system_account BOOLEAN NOT NULL DEFAULT FALSE,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at VARCHAR(40) NOT NULL,
@@ -13,10 +13,11 @@ CREATE TABLE ledger_accounts (
     updated_by VARCHAR(100) NOT NULL
 );
 CREATE UNIQUE INDEX uq_ledger_accounts_code_ci ON ledger_accounts(LOWER(account_code));
+CREATE UNIQUE INDEX uq_ledger_accounts_code_ci ON ledger_accounts(LOWER(account_code));
 CREATE TABLE journal_entries (
     id UUID PRIMARY KEY,
     effective_date VARCHAR(10) NOT NULL,
-    currency VARCHAR(3) NOT NULL,
+    currency VARVARCHAR(3) NOT NULL,
     description VARCHAR(500) NOT NULL,
     status VARCHAR(8) NOT NULL CHECK (status IN ('DRAFT','POSTED')),
     source_type VARCHAR(32) NOT NULL,
