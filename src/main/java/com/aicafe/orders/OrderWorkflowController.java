@@ -2,6 +2,10 @@ package com.aicafe.orders;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -34,13 +38,16 @@ public class OrderWorkflowController {
     private final CafeTableRepository tables;
     private final InventorySaleConsumptionService saleConsumption;
     private final StaffUserRepository staffUsers;
+    private final OrderRefundRepository refunds;
 
     public OrderWorkflowController(CafeOrderRepository orders, CafeTableRepository tables,
-            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers) {
+            InventorySaleConsumptionService saleConsumption, StaffUserRepository staffUsers,
+            OrderRefundRepository refunds) {
         this.orders = orders;
         this.tables = tables;
         this.saleConsumption = saleConsumption;
         this.staffUsers = staffUsers;
+        this.refunds = refunds;
     }
 
     @GetMapping
@@ -88,6 +95,53 @@ public class OrderWorkflowController {
             });
         }
         return response(order);
+    }
+
+    @PostMapping("/{publicId}/discount")
+    @Transactional
+    public OrderResponse applyDiscount(@PathVariable UUID publicId,
+            @Valid @RequestBody DiscountRequest request, Authentication authentication) {
+        requireManager(authentication);
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        try {
+            order.applyDiscount(request.type(), request.value(), request.reason(), authentication.getName());
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, failure.getMessage(), failure);
+        }
+        return response(order);
+    }
+
+    @PostMapping("/{publicId}/refunds")
+    @Transactional
+    public OrderResponse recordRefund(@PathVariable UUID publicId,
+            @Valid @RequestBody RefundRequest request, Authentication authentication) {
+        requireManager(authentication);
+        CafeOrder order = orders.findByPublicIdForUpdate(publicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        BigDecimal alreadyRefunded = refunds.totalRefunded(order.getId());
+        BigDecimal remaining = order.getPaidAmount() == null
+            ? BigDecimal.ZERO : order.getPaidAmount().subtract(alreadyRefunded);
+        if (request.amount().compareTo(remaining) > 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Refund exceeds the remaining amount paid for this order");
+        OrderRefund refund = new OrderRefund(order, request.amount(), request.method(),
+            request.reason(), request.reference(), authentication.getName());
+        try {
+            order.recordRefund(request.amount(), alreadyRefunded.add(request.amount()));
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, failure.getMessage(), failure);
+        }
+        refunds.saveAndFlush(refund);
+        orders.saveAndFlush(order);
+        return response(order);
+    }
+
+    private void requireManager(Authentication authentication) {
+        boolean manager = authentication != null && staffUsers.findByUsernameIgnoreCase(authentication.getName())
+            .filter(user -> user.isActive() && user.getRole() == StaffRole.MANAGER).isPresent();
+        if (!manager) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "Only an active Manager can apply discounts or record refunds");
     }
 
     @PostMapping("/{publicId}/inventory-costing/retry")
@@ -142,10 +196,17 @@ public class OrderWorkflowController {
             .map(item -> new OrderItemResponse(item.getMenuItemId(), item.getItemName(),
                 item.getQuantity(), item.getUnitPrice()))
             .toList();
+        List<RefundView> refundViews = refunds.findByOrder_IdOrderByRecordedAtDesc(order.getId()).stream()
+            .map(refund -> new RefundView(refund.getId(), refund.getAmount(), refund.getMethod().name(),
+                refund.getReason(), refund.getReference(), refund.getRecordedAt(), refund.getRecordedBy()))
+            .toList();
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
             order.getCustomerName(), order.getTotal(), order.getCreatedAt(), order.getUpdatedAt(),
             order.getTableId(), order.getPaymentStatus(), order.getPaymentMethod(),
-            order.getPaidAmount(), order.getPaidAt(), order.getInventoryCostingStatus(),
+            order.getPaidAmount(), order.getPaidAt(), order.getSubtotal(), order.getDiscountAmount(),
+            order.getDiscountType(), order.getDiscountValue(), order.getDiscountReason(),
+            order.getDiscountAppliedAt(), order.getDiscountAppliedBy(), order.getRefundedAmount(),
+            order.getRemainingRefundableAmount(), refundViews, order.getInventoryCostingStatus(),
             isManager() ? order.getInventoryCogsAmount() : null,
             isManager() ? order.getInventoryCogsCurrency() : null, order.getInventoryCostingNote(), order.isInventoryCostingRetryable(), items);
     }
@@ -157,6 +218,14 @@ public class OrderWorkflowController {
     }
 
     public record UpdateStatusRequest(@NotNull OrderStatus status, @Valid PaymentConfirmation payment) {}
+    public record DiscountRequest(@NotNull DiscountType type,
+        @NotNull @DecimalMin("0.0001") @Digits(integer = 3, fraction = 4) BigDecimal value,
+        @NotBlank @Size(max = 500) String reason) {}
+    public record RefundRequest(@NotNull @DecimalMin("0.01") @Digits(integer = 8, fraction = 2) BigDecimal amount,
+        @NotNull PaymentMethod method, @NotBlank @Size(max = 500) String reason,
+        @Size(max = 120) String reference) {}
+    public record RefundView(UUID id, BigDecimal amount, String method, String reason,
+        String reference, Instant recordedAt, String recordedBy) {}
     public record PaymentConfirmation(@NotNull Boolean paid, PaymentMethod method,
                                       @jakarta.validation.constraints.DecimalMin("0.01")
                                       @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
