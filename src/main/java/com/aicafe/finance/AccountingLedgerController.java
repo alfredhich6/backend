@@ -13,7 +13,8 @@ import org.springframework.security.core.Authentication;
 @RequestMapping("/api/v1/staff/finance/accounting")
 public class AccountingLedgerController {
     private final AccountingLedgerService service;
-    public AccountingLedgerController(AccountingLedgerService service){this.service=service;}
+    private final AccountingConfigurationService configuration;
+    public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration){this.service=service;this.configuration=configuration;}
     @GetMapping("/accounts") public List<LedgerAccount> accounts(){return service.accounts();}
     @PostMapping("/accounts") @ResponseStatus(HttpStatus.CREATED)
     public LedgerAccount createAccount(@Valid @RequestBody AccountRequest r,Authentication a){return service.createAccount(r.code(),r.name(),r.type(),r.currency(),a.getName());}
@@ -27,6 +28,13 @@ public class AccountingLedgerController {
     public AccountingLedgerService.JournalView post(@PathVariable UUID id,Authentication a){return service.post(id,a.getName());}
     @PostMapping("/journals/{id}/reverse")
     public AccountingLedgerService.JournalView reverse(@PathVariable UUID id,@Valid @RequestBody ReversalRequest r,Authentication a){return service.reverse(id,r.requestId(),r.effectiveDate(),r.reason(),a.getName());}
+    @GetMapping("/mapping-keys") public List<AccountingConfigurationService.MappingKeyView> mappingKeys(){return configuration.mappingKeys();}
+    @GetMapping("/mappings") public List<AccountingConfigurationService.MappingView> mappings(){return configuration.mappingHistory();}
+    @PostMapping("/mappings") @ResponseStatus(HttpStatus.CREATED)
+    public AccountingConfigurationService.MappingView createMapping(@Valid @RequestBody AccountingConfigurationService.MappingRequest r,Authentication a){return configuration.createMapping(r,a.getName());}
+    @GetMapping("/opening-balances") public List<AccountingConfigurationService.OpeningBalanceView> openingBalances(){return configuration.openingBalances();}
+    @PostMapping("/opening-balances") @ResponseStatus(HttpStatus.CREATED)
+    public AccountingConfigurationService.OpeningBalanceView createOpeningBalance(@Valid @RequestBody AccountingConfigurationService.OpeningBalanceRequest r,Authentication a){return configuration.createOpeningBalance(r,a.getName());}
     public record AccountRequest(@NotBlank @Pattern(regexp="[A-Za-z0-9._-]{2,32}") String code,@NotBlank @Size(max=120) String name,
         @NotBlank @Pattern(regexp="ASSET|LIABILITY|EQUITY|REVENUE|EXPENSE") String type,@Pattern(regexp="[A-Za-z]{3}") String currency){}
     public record ReversalRequest(@NotNull UUID requestId,@NotNull LocalDate effectiveDate,@NotBlank @Size(max=500) String reason){}
