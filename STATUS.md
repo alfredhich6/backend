@@ -489,3 +489,11 @@ The planned Inventory coding scope is implemented and merged; only local Windows
 - A previously recorded actual receipt unit price cannot be silently changed during retry; corrections to an already recorded cost must use a separate valuation-adjustment workflow.
 - Added PostgreSQL V35 and SQLite V29 migrations, API/UI support, and integration coverage for actual cost differing from the PO price and for valuation-only retry after missing cost.
 - Inventory posting failure recovery under an unavailable Inventory service and local Windows SQLite verification remain explicit completion gates. CI is pending; do not merge until exact-head checks pass.
+
+## Discounts and refunds — implementation in progress
+- Add one Manager-approved order-level percentage or fixed-amount discount before payment, with reason, actor and timestamp audit fields.
+- Support 100% comped orders without inventing a tender/payment record.
+- Add immutable partial/full refund records with reason, method, reference and retry-safe idempotency keys; prevent refunds above amount paid.
+- Keep physical inventory returns separate; refunds do not automatically restore stock.
+- Include discounts, comped orders and refunds in Finance overview and daily closeout; use immutable completion timestamps so later refunds do not re-date sales.
+- Sales totals remain before tax/tips; tax and tips are a later finance module. Backend CI and merge are pending.
