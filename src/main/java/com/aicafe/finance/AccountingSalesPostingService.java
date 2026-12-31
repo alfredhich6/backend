@@ -4,6 +4,8 @@ import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
 import com.aicafe.orders.OrderRefund;
 import com.aicafe.orders.OrderRefundRepository;
+import com.aicafe.inventory.InventoryValuationEvent;
+import com.aicafe.inventory.InventoryValuationEventRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -29,11 +31,14 @@ public class AccountingSalesPostingService {
     private final JournalEntryRepository journals;
     private final CafeOrderRepository orders;
     private final OrderRefundRepository refunds;
+    private final InventoryValuationEventRepository valuationEvents;
 
     public AccountingSalesPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
-            JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds) {
+            JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds,
+            InventoryValuationEventRepository valuationEvents) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;
+        this.valuationEvents=valuationEvents;
     }
 
     @Transactional
@@ -46,6 +51,55 @@ public class AccountingSalesPostingService {
             String.valueOf(order.getPaymentStatus()),String.valueOf(order.getPaymentMethod()),value(order.getPaidAmount()),String.valueOf(currency));
         process("ORDER_SALE",order.getPublicId().toString(),"COMPLETION",currency,fingerprint,actor,
             ()->buildSale(order,date,currency));
+    }
+
+    @Transactional
+    public void postInventoryCosting(CafeOrder order,String actor) {
+        if ("PENDING".equals(order.getInventoryCostingStatus())) return;
+        String orderReference=order.getPublicId().toString();
+        String valuationReference="Order "+orderReference;
+        List<InventoryValuationEvent> issues=valuationEvents
+            .findAllByReferenceAndEventTypeOrderByRecordedAtAsc(valuationReference,"SALE_ISSUE");
+        String currency=issues.isEmpty()?order.getInventoryCogsCurrency():issues.get(0).getCurrency();
+        StringBuilder evidence=new StringBuilder("INVENTORY_COGS|").append(orderReference)
+            .append("|").append(order.getInventoryCostingStatus());
+        for(InventoryValuationEvent event:issues) {
+            evidence.append("|").append(event.getRequestId()).append("|")
+                .append(event.getValueDelta().toPlainString()).append("|")
+                .append(event.getCurrency()).append("|").append(event.getRecordedAt());
+        }
+        String payloadFingerprint=fingerprint(evidence.toString());
+        process("INVENTORY_COGS",orderReference,"SALE_ISSUE",currency,payloadFingerprint,actor,()->{
+            if(issues.isEmpty()) {
+                return BuildResult.excluded(order.getUpdatedAt().atZone(ZoneOffset.UTC).toLocalDate(),currency,
+                    "No valued physical stock issue exists for this order. Estimated shortage costs are excluded from the Inventory asset journal.");
+            }
+            String eventCurrency=issues.get(0).getCurrency();
+            if(eventCurrency==null||!eventCurrency.matches("[A-Z]{3}")
+                    ||issues.stream().anyMatch(event->!eventCurrency.equals(event.getCurrency()))) {
+                return BuildResult.blocked("Inventory valuation events for this order do not share one valid base currency.");
+            }
+            BigDecimal actualCost=BigDecimal.ZERO;
+            for(InventoryValuationEvent event:issues) {
+                if(event.getValueDelta()==null||event.getValueDelta().signum()>0)
+                    return BuildResult.blocked("A sale issue valuation event has an invalid positive or missing value delta.");
+                actualCost=actualCost.subtract(event.getValueDelta());
+            }
+            actualCost=actualCost.setScale(2,RoundingMode.HALF_UP);
+            if(actualCost.signum()<=0) {
+                return BuildResult.excluded(issues.get(0).getRecordedAt().atZone(ZoneOffset.UTC).toLocalDate(),eventCurrency,
+                    "The valued physical stock issue rounds to zero in the ledger currency; no journal was created.");
+            }
+            LocalDate effectiveDate=issues.get(0).getRecordedAt().atZone(ZoneOffset.UTC).toLocalDate();
+            Resolution cogs=resolve("INGREDIENT_COGS",effectiveDate,eventCurrency);
+            if(!cogs.ok())return BuildResult.blocked(cogs.detail());
+            Resolution inventory=resolve("INVENTORY_ASSET",effectiveDate,eventCurrency);
+            if(!inventory.ok())return BuildResult.blocked(inventory.detail());
+            List<JournalLine> lines=new ArrayList<>();
+            add(lines,cogs.account(),"Actual valued ingredient COGS",actualCost,ZERO);
+            add(lines,inventory.account(),"Inventory asset relieved by sale issue",ZERO,actualCost);
+            return BuildResult.ready(effectiveDate,eventCurrency,"Actual ingredient stock issues for order "+orderReference,lines);
+        });
     }
 
     @Transactional
@@ -84,6 +138,10 @@ public class AccountingSalesPostingService {
             OrderRefund refund=refunds.findById(postingReference(posting))
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Source refund not found"));
             postRefund(refund.getOrder(),refund,actor);
+        } else if("INVENTORY_COGS".equals(posting.getSourceType())) {
+            CafeOrder order=orders.findByPublicIdForUpdate(UUID.fromString(posting.getSourceReference()))
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Source order not found"));
+            postInventoryCosting(order,actor);
         } else {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported source posting type");
         }
