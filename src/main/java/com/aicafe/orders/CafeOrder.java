@@ -76,6 +76,7 @@ public class CafeOrder {
         }
         status = next.name();
         updatedAt = Instant.now();
+        if (next == OrderStatus.COMPLETED && completedAt == null) completedAt = updatedAt;
     }
 
     public void applyDiscount(DiscountType type, BigDecimal value, String reason, String actor) {
@@ -157,8 +158,8 @@ public class CafeOrder {
         }
 
         status = OrderStatus.COMPLETED.name();
-        completedAt = Instant.now();
-        updatedAt = completedAt;
+        if (completedAt == null) completedAt = Instant.now();
+        updatedAt = Instant.now();
     }
 
     public void markInventoryCostingPending(String note, boolean retryable) {
