@@ -254,3 +254,10 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - Existing rows are backfilled with their own record IDs. PostgreSQL V37 and SQLite V31 migrations add the idempotency columns and unique indexes.
 - Frontend retains the request UUID after a failed submission and clears it only after success or when the form payload changes.
 - Integration tests cover repeated discount/refund requests and same-key payload conflicts. CI and review are pending; local SQLite/browser verification has not been performed.
+
+
+## Auditable discount reversals — in progress
+- Managers can reverse an original order/item discount before completion. Reversals are compensating audit rows; original discounts are never edited or deleted.
+- Each original discount can be reversed at most once. Reversal requests have their own idempotency key and payload fingerprint; identical retries return the existing order state, while changed-payload reuse is rejected.
+- Reversal history records the original discount reference, actor, timestamp, reason, and before/after amounts. PostgreSQL V38 and SQLite V32 add the reversal link and unique constraint.
+- Backend tests and frontend controls are in progress. Do not merge until both checks pass.
