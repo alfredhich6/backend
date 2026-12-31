@@ -157,6 +157,27 @@ class OrderDiscountRefundIntegrationTest {
     }
 
     @Test
+    void retryingTheSameRefundRequestDoesNotRefundTwice() throws Exception {
+        CafeOrder order = createOrder();
+        completePaid(order, "4.50");
+        String path = "/api/v1/staff/orders/" + order.getPublicId() + "/refunds";
+        String body = "{\"requestKey\":\"refund-retry-stable\",\"amount\":1.50,\"method\":\"CARD\","
+            + "\"reason\":\"Retry-safe refund\"}";
+        managerPost(path, body)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.refundedAmount").value(1.50))
+            .andExpect(jsonPath("$.refunds.length()").value(1));
+        managerPost(path, body)
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.refundedAmount").value(1.50))
+            .andExpect(jsonPath("$.refunds.length()").value(1));
+
+        managerPost(path, "{\"requestKey\":\"refund-retry-stable\",\"amount\":2.00,"
+                + "\"method\":\"CARD\",\"reason\":\"Changed amount\"}")
+            .andExpect(status().isConflict());
+    }
+
+    @Test
     void onlyManagersCanApplyDiscountsOrRefundsAndUnpaidOrdersCannotBeRefunded() throws Exception {
         CafeOrder order = createOrder();
         String base = "/api/v1/staff/orders/" + order.getPublicId();
