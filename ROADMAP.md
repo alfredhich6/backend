@@ -223,3 +223,13 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [ ] Show invoiced, credited, net, paid and outstanding totals grouped by currency without FX inference.
 - [ ] Pass backend CI and merge after exact-head checks.
 - [ ] Verify history filters and supplier performance metrics on local Windows SQLite.
+
+
+## Purchasing receipt cost evidence — reliability hardening (2026-12-31)
+- [x] Record actual unit cost per delivered line separately from the Purchase Order's planned unit price.
+- [x] Keep physical receipt posting independent of cost evidence; unknown cost remains unvalued.
+- [x] Allow retry to add missing actual cost and documented FX evidence without repeating the stock movement.
+- [x] Prevent silent replacement of an already recorded actual receipt cost during retry.
+- [x] Add forward-only PostgreSQL V35 and SQLite V29 migrations and integration tests for differing PO/actual prices and missing-cost recovery.
+- [ ] Verify Inventory posting exception recovery with an integration test and confirm retry safety after failure.
+- [ ] Pass exact-head CI and complete local Windows SQLite end-to-end testing.
