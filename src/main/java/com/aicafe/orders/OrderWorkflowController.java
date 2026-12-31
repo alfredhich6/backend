@@ -81,6 +81,7 @@ public class OrderWorkflowController {
                 order.complete(request.payment().method(), request.payment().amount(), request.payment().paid(), request.payment().tipAmount());
                 saleConsumption.consumeForCompletedOrder(order, authentication == null ? "system" : authentication.getName());
                 accountingSalesPosting.postOrderCompletion(order, authentication == null ? "system" : authentication.getName());
+                accountingSalesPosting.postInventoryCosting(order, authentication == null ? "system" : authentication.getName());
             } else {
                 if (request.payment() != null) {
                     throw new IllegalArgumentException("Payment confirmation is only accepted when completing an order");
@@ -289,6 +290,7 @@ public class OrderWorkflowController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "This order's inventory costing is not eligible for retry; its saved recipe snapshot needs correction for future orders");
         saleConsumption.consumeForCompletedOrder(order, authentication.getName());
+        accountingSalesPosting.postInventoryCosting(order, authentication.getName());
         return response(order);
     }
 
