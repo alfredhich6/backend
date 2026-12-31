@@ -51,7 +51,6 @@ public class OrderAdjustment {
     public BigDecimal getInputValue() { return inputValue; }
     public UUID getOrderItemId() { return orderItem == null ? null : orderItem.getId(); }
     public String getMethod() { return method; }
-    public BigDecimal getInputValue() { return inputValue; }
     public BigDecimal getAppliedAmount() { return appliedAmount; }
     public BigDecimal getAmountBefore() { return amountBefore; }
     public BigDecimal getAmountAfter() { return amountAfter; }
