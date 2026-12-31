@@ -189,6 +189,7 @@ public class ProfitabilityReportingService {
 
         private CurrencyProfitability toRecord() {
             boolean salesAssessed = taxNotAssessedOrderCount == 0 && refundTaxNotAssessedCount == 0;
+            BigDecimal netSalesBeforeRefundsDisplay = taxNotAssessedOrderCount == 0 ? netSalesBeforeRefunds : null;
             BigDecimal netSales = salesAssessed ? netSalesBeforeRefunds.subtract(refundedSales) : null;
             BigDecimal refundsSalesDisplay = refundTaxNotAssessedCount == 0 ? refundedSales : null;
             BigDecimal sameCurrencyCogs = recordedCogsByCurrency.get(currency);
@@ -212,7 +213,7 @@ public class ProfitabilityReportingService {
             List<CurrencyAmount> cogs = recordedCogsByCurrency.entrySet().stream()
                 .map(e -> new CurrencyAmount(e.getKey(), e.getValue())).toList();
             return new CurrencyProfitability(currency, completedOrderCount, grossSubtotal, discountTotal,
-                taxAssessedOrderCount, taxNotAssessedOrderCount, netSales, refundCount, refundsSalesDisplay,
+                taxAssessedOrderCount, taxNotAssessedOrderCount, netSalesBeforeRefundsDisplay, refundCount, refundsSalesDisplay,
                 refundTaxNotAssessedCount, netSales == null ? null : netSales, fullyCostedOrderCount, partiallyCostedOrderCount,
                 pendingCostingOrderCount, notAssessedCostingOrderCount, coverage, cogs,
                 cogsCurrencyMismatchOrderCount, contribution, status);
