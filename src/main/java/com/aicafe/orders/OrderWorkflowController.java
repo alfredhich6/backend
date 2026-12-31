@@ -118,6 +118,7 @@ public class OrderWorkflowController {
         } else {
             eligible = order.getTotal();
         }
+        BigDecimal beforeAmount = eligible.setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal applied;
         if ("PERCENTAGE".equals(request.method())) {
             if (request.value().compareTo(new BigDecimal("100")) > 0)
@@ -135,7 +136,7 @@ public class OrderWorkflowController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage());
         }
         adjustments.save(new OrderAdjustment(order, item, request.method(), request.value(), applied,
-            reason, authentication.getName()));
+            beforeAmount, beforeAmount.subtract(applied).setScale(2, java.math.RoundingMode.HALF_UP), reason, authentication.getName()));
         return response(order);
     }
 
@@ -224,7 +225,7 @@ public class OrderWorkflowController {
             order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
             refunded == null ? BigDecimal.ZERO : refunded,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
-                .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
+                .map(a -> new AdjustmentResponse(a.getId(), a.getOrderItemId(), a.getMethod(), a.getInputValue(), a.getAppliedAmount(), a.getAmountBefore(), a.getAmountAfter(), a.getReason(), a.getRecordedBy(), a.getRecordedAt())).toList(),
             refunds.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
                 .map(r -> new RefundResponse(r.getId(), r.getAmount(), r.getMethod(), r.getReason(), r.getRecordedBy(), r.getRecordedAt())).toList(),
             order.getCreatedAt(), order.getUpdatedAt(),
@@ -253,7 +254,7 @@ public class OrderWorkflowController {
             @NotNull @jakarta.validation.constraints.Pattern(regexp = "CASH|CARD|OTHER") String method,
             @NotNull @jakarta.validation.constraints.Size(min = 1, max = 500) String reason) {}
     public record OrderItemResponse(UUID id, UUID menuItemId, String name, int quantity, BigDecimal unitPrice, BigDecimal discountTotal) {}
-    public record AdjustmentResponse(UUID id, UUID itemId, String method, BigDecimal inputValue, BigDecimal appliedAmount, String reason, String recordedBy, Instant recordedAt) {}
+    public record AdjustmentResponse(UUID id, UUID itemId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
     public record RefundResponse(UUID id, BigDecimal amount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
                                 BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, BigDecimal refundedAmount,
