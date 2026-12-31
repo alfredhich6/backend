@@ -49,7 +49,7 @@ public class ExpenseReportingService {
             PageRequest.of(0, MAX_BILLS + 1, Sort.by(Sort.Direction.ASC, "incurredDate", "createdAt")));
         if (page.getTotalElements() > MAX_BILLS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "This report contains more than 5,000 expense bills. Narrow the date range or reporting scope.");
+                "This report requires more than 5,000 historical expense bills to calculate complete period-end balances. No partial totals are returned.");
         }
 
         Map<String, MutableCurrency> currencies = new TreeMap<>();
@@ -57,10 +57,11 @@ public class ExpenseReportingService {
         LocalDate asOf = toDate;
         for (ExpenseBill bill : page.getContent()) {
             String currency = bill.getCurrency();
-            MutableCurrency totals = currencies.computeIfAbsent(currency, MutableCurrency::new);
+            MutableCurrency totals = null;
             boolean incurredInPeriod = !bill.getIncurredDate().isBefore(fromDate)
                 && !bill.getIncurredDate().isAfter(toDate);
             if (incurredInPeriod) {
+                totals = currencies.computeIfAbsent(currency, MutableCurrency::new);
                 totals.billCount++;
                 totals.netExpense = totals.netExpense.add(amount(bill.getNetAmount()));
                 totals.taxAmount = totals.taxAmount.add(amount(bill.getTaxAmount()));
@@ -77,16 +78,18 @@ public class ExpenseReportingService {
             BigDecimal paidAsOf = ZERO;
             for (ExpensePayment payment : bill.getPayments()) {
                 Instant paidAt = payment.getPaidAt();
-                if (paidAt != null && !paidAt.isAfter(periodEnd.minusNanos(1))) {
+                if (paidAt != null && paidAt.isBefore(periodEnd)) {
                     paidAsOf = paidAsOf.add(amount(payment.getAmount()));
                 }
                 if (paidAt != null && !paidAt.isBefore(periodStart) && paidAt.isBefore(periodEnd)) {
+                    totals = currencies.computeIfAbsent(currency, MutableCurrency::new);
                     totals.paymentsRecordedInPeriod = totals.paymentsRecordedInPeriod.add(amount(payment.getAmount()));
                 }
             }
 
             BigDecimal outstanding = amount(bill.getGrossAmount()).subtract(paidAsOf);
             if (outstanding.signum() <= 0) continue;
+            totals = currencies.computeIfAbsent(currency, MutableCurrency::new);
             totals.outstandingBalance = totals.outstandingBalance.add(outstanding);
             if (bill.getDueDate() == null) {
                 totals.noDueDate = totals.noDueDate.add(outstanding);
