@@ -82,6 +82,12 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(jsonPath("$.total").value(4.05));
 
         managerPost(path + "/discount",
+            "{\"type\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Loyalty reward\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.discountAmount").value(0.45))
+            .andExpect(jsonPath("$.total").value(4.05));
+
+        managerPost(path + "/discount",
             "{\"type\":\"FIXED_AMOUNT\",\"value\":1.00,\"reason\":\"Second discount\"}")
             .andExpect(status().isConflict());
 
