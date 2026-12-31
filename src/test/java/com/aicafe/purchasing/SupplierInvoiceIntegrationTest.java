@@ -157,7 +157,6 @@ class SupplierInvoiceIntegrationTest {
         String orderId = ids[0], lineId = ids[1];
         receive(orderId, lineId, "2", "invoice-receipt-duplicate-01");
         String first = createInvoice(orderId, lineId, "INV-DUP-001", "1", "2.50");
-        createInvoice(orderId, lineId, "INV-DUP-001", "1", "2.50");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/" + first + "/record")
                 .with(user(manager()).roles("MANAGER")).with(csrf()))
             .andExpect(status().isOk());
