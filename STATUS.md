@@ -383,7 +383,7 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - Optional total receipt value is entered in the current inventory valuation base currency and feeds the same moving weighted-average valuation event stream. If cost is unknown, the physical stock movement is retained but no value is invented; the valuation is visibly UNVALUED or OUT_OF_SYNC as appropriate.
 - Added integration coverage for supplier-free manual receipts, weighted-average blending across two priced receipts, idempotent retries, and unpriced stock remaining unvalued.
 - No database migration is required; the existing stock movement and valuation ledgers are reused. Existing supplier-linked receipt APIs remain available for the future optional Purchasing workflow.
-- Frontend manual receipt UI and removal of supplier/purchase-pack dependencies from Inventory loading are being delivered in the matching frontend PR. Do not mark the module complete until both PRs pass CI and local Windows SQLite end-to-end testing succeeds.
+- Frontend supplier-independent manual receipt UI and removal of supplier/purchase-pack dependencies from Inventory loading merged in frontend PR #82; CI passed. Backend PR #67 and frontend PR #82 are merged. Local Windows SQLite end-to-end testing remains the final user-side verification.
 
 
 ## Partial recipe costing and stock-shortage handling — implementation in progress
@@ -401,4 +401,18 @@ Keep `/api/v1/setup/**` blocked at public proxies. Initial setup must be perform
 - When recipe demand exceeds positive, synchronized, valued on-hand stock, issue only the available physical quantity so stock never becomes negative.
 - Include the missing quantity's estimated cost in the order's partial COGS using the pre-issue moving weighted-average unit cost. The order note explicitly identifies the estimate and its basis.
 - Do not create inventory quantity, stock receipt, or inventory-asset valuation for the shortage. If no positive synchronized valued balance provides a reliable average cost, leave the shortage unvalued.
-- Backend PR #69 adds integration coverage; merge remains conditional on CI passing.
+- Backend PR #69 merged to `main` as `e9efb6315b1c184a565923fead5f643f73bc0899`; exact-head CI run #52918302904 passed. Positive synchronized valued stock is physically issued only up to available quantity; the missing quantity is estimated at the pre-issue moving average for order COGS, without a fake stock movement or inventory-asset adjustment. If no reliable positive valued balance exists, the shortage remains unvalued.
+
+
+## Inventory implementation handoff — 2026-12-31
+
+The planned Inventory coding scope is implemented and merged; only local Windows SQLite end-to-end verification remains before sign-off.
+
+- Supplier-independent manual stock receipts: backend PR #67 and frontend PR #82; CI passed.
+- Inventory valuation panel and navigation/UX refinements: frontend PRs #83 and #85; CI passed.
+- Recipe ingredient entry supports grams/millilitres and converts to canonical stock base units; frontend PR #85; CI passed.
+- Per-menu-item partial recipe costing and explicit shortage handling: backend PR #68 and frontend PR #86; CI passed.
+- Estimated shortage COGS using the pre-issue moving average, with no fabricated stock movement or inventory-asset change: backend PR #69; exact-head CI passed and merged.
+- Transfers, waste, physical counts/adjustments, moving weighted-average valuation, evidence-backed count-gain valuation, recipe/location cost estimates, order-level COGS, and Finance COGS reporting are already implemented.
+- Keep contribution/profit reporting out of Inventory sign-off until sales currency and discounts/refunds/tax/tips semantics are implemented consistently.
+- Local test sequence: shortage estimate; location transfer; waste; stock count/adjustment; unpriced manual receipt and evidence-backed valuation; end-to-end Inventory-only workflow. After optional Purchasing is built, test both integrated Inventory+Purchasing and Purchasing independently.
