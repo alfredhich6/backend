@@ -54,11 +54,10 @@ class PurchasingIntegrationTest {
   mvc.perform(post("/api/v1/staff/purchasing/orders/"+id+"/submit").with(user("purchasing-owner").roles("MANAGER")).with(csrf())).andExpect(status().isConflict());
  }
  @Test void rejectsInactiveSupplierAndInvalidDeliveryDates()throws Exception{
-  String sid=supplierId();suppliers.findById(java.util.UUID.fromString(sid)).orElseThrow().setActive(false);
-  suppliers.flush();
+  String sid=supplierId();com.aicafe.finance.Supplier supplier=suppliers.findById(java.util.UUID.fromString(sid)).orElseThrow();
+  supplier.setActive(false);suppliers.saveAndFlush(supplier);
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(request(sid))).andExpect(status().isBadRequest());
-  suppliers.findById(java.util.UUID.fromString(sid)).orElseThrow().setActive(true);
-  suppliers.flush();
+  supplier.setActive(true);suppliers.saveAndFlush(supplier);
   mvc.perform(post("/api/v1/staff/purchasing/orders").with(user("purchasing-owner").roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
    .content("{\"supplierId\":\"%s\",\"orderDate\":\"2026-12-31\",\"expectedDeliveryDate\":\"2026-12-01\",\"currency\":\"EUR\",\"lines\":[{\"description\":\"Milk\",\"quantity\":2,\"unit\":\"L\",\"unitPrice\":1.20}]}".formatted(sid))).andExpect(status().isBadRequest());
  }
