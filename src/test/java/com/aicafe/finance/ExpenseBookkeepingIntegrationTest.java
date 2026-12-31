@@ -116,6 +116,53 @@ class ExpenseBookkeepingIntegrationTest {
             .andExpect(jsonPath("$[0].payments.length()").value(2));
     }
 
+
+    @Test
+    void expenseReportSeparatesIncurredBillsAndPaymentsByCurrency() throws Exception {
+        mvc.perform(post("/api/v1/staff/finance/expenses")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"description":"Electricity","category":"UTILITIES","incurredDate":"2026-12-15","dueDate":"2026-12-20","currency":"GBP","netAmount":50.00,"taxAmount":10.00,"grossAmount":60.00,"recurring":true}
+                    """))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/finance/expense-report")
+                .param("fromDate", "2026-12-01").param("toDate", "2026-12-31").param("timeZone", "UTC")
+                .with(user("finance-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.billCount").value(2))
+            .andExpect(jsonPath("$.paymentCount").value(2))
+            .andExpect(jsonPath("$.currencies.length()").value(2))
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].grossAmount").value(107.00))
+            .andExpect(jsonPath("$.currencies[0].paidAgainstPeriodBillsToDate").value(107.00))
+            .andExpect(jsonPath("$.currencies[0].outstandingNow").value(0.00))
+            .andExpect(jsonPath("$.currencies[0].paymentsRecordedInPeriod").value(107.00))
+            .andExpect(jsonPath("$.currencies[1].currency").value("GBP"))
+            .andExpect(jsonPath("$.currencies[1].grossAmount").value(60.00))
+            .andExpect(jsonPath("$.currencies[1].outstandingNow").value(60.00))
+            .andExpect(jsonPath("$.currencies[1].overdueBillCount").value(1))
+            .andExpect(jsonPath("$.categories.length()").value(2))
+            .andExpect(jsonPath("$.paymentsByMethod[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.paymentsByMethod[0].method").value("BANK_TRANSFER"))
+            .andExpect(jsonPath("$.paymentsByMethod[0].amount").value(107.00))
+            .andExpect(jsonPath("$.reportingNotes").value(org.hamcrest.Matchers.containsString("not subtracted from ingredient contribution")));
+    }
+
+    @Test
+    void staffCannotReadExpenseReportAndInvalidDateRangesAreRejected() throws Exception {
+        mvc.perform(get("/api/v1/staff/finance/expense-report")
+                .param("fromDate", "2026-12-01").param("toDate", "2026-12-31").param("timeZone", "UTC")
+                .with(user("finance-staff").roles("STAFF")))
+            .andExpect(status().isForbidden());
+
+        mvc.perform(get("/api/v1/staff/finance/expense-report")
+                .param("fromDate", "2025-01-01").param("toDate", "2026-12-31").param("timeZone", "UTC")
+                .with(user("finance-owner").roles("MANAGER")))
+            .andExpect(status().isBadRequest());
+    }
+
     @Test
     void rejectsInvalidBillTotalsAndDueDates() throws Exception {
         mvc.perform(post("/api/v1/staff/finance/expenses")
