@@ -190,6 +190,7 @@ public class ProfitabilityReportingService {
         private CurrencyProfitability toRecord() {
             boolean salesAssessed = taxNotAssessedOrderCount == 0 && refundTaxNotAssessedCount == 0;
             BigDecimal netSales = salesAssessed ? netSalesBeforeRefunds.subtract(refundedSales) : null;
+            BigDecimal refundsSalesDisplay = refundTaxNotAssessedCount == 0 ? refundedSales : null;
             BigDecimal sameCurrencyCogs = recordedCogsByCurrency.get(currency);
             BigDecimal coverage = completedOrderCount == 0 ? ZERO
                 : BigDecimal.valueOf(fullyCostedOrderCount).multiply(new BigDecimal("100"))
@@ -211,8 +212,8 @@ public class ProfitabilityReportingService {
             List<CurrencyAmount> cogs = recordedCogsByCurrency.entrySet().stream()
                 .map(e -> new CurrencyAmount(e.getKey(), e.getValue())).toList();
             return new CurrencyProfitability(currency, completedOrderCount, grossSubtotal, discountTotal,
-                taxAssessedOrderCount, taxNotAssessedOrderCount, netSales, refundCount, refundedSales,
-                netSales == null ? null : netSales, fullyCostedOrderCount, partiallyCostedOrderCount,
+                taxAssessedOrderCount, taxNotAssessedOrderCount, netSales, refundCount, refundsSalesDisplay,
+                refundTaxNotAssessedCount, netSales == null ? null : netSales, fullyCostedOrderCount, partiallyCostedOrderCount,
                 pendingCostingOrderCount, notAssessedCostingOrderCount, coverage, cogs,
                 cogsCurrencyMismatchOrderCount, contribution, status);
         }
@@ -223,7 +224,7 @@ public class ProfitabilityReportingService {
     public record CurrencyProfitability(String currency, int completedOrderCount, BigDecimal grossSubtotal,
         BigDecimal discountTotal, int taxAssessedOrderCount, int taxNotAssessedOrderCount,
         BigDecimal netSalesBeforeRefunds, int refundCount, BigDecimal refundedSales,
-        BigDecimal netSalesAfterRefunds, int fullyCostedOrderCount, int partiallyCostedOrderCount,
+        int refundTaxNotAssessedCount, BigDecimal netSalesAfterRefunds, int fullyCostedOrderCount, int partiallyCostedOrderCount,
         int pendingCostingOrderCount, int notAssessedCostingOrderCount, BigDecimal fullyCostedOrderCoveragePercent,
         List<CurrencyAmount> recordedCogsByCurrency, int cogsCurrencyMismatchOrderCount,
         BigDecimal ingredientContribution, String status) {}
