@@ -243,6 +243,6 @@ All currently planned Inventory coding is implemented and merged. The remaining 
 - [x] Add an append-only full/partial refund ledger for completed paid orders, with amount, tender/refund method, reason, actor and timestamp.
 - [x] Prevent cumulative refunds from exceeding the amount actually collected; refund rows are append-only and cannot be deleted through the API.
 - [x] Do not automatically restore inventory or reverse ingredient COGS when a refund is recorded. Physical returns require a separate auditable Inventory movement.
-- [ ] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies and tax/tip treatment explicit.
+- [x] Update Finance reporting to distinguish gross subtotal, discounts, net sales, collected tenders and refunds; keep currencies explicit. Tax/tip treatment remains a later Finance milestone.
 - [x] Add SQLite V30 and PostgreSQL V36 migrations, Manager authorization and integration tests; exact-head CI and merge are pending.
 - [x] Keep discounts/refunds independent of optional Inventory and Purchasing services.
