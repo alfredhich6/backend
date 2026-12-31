@@ -24,7 +24,7 @@ public class LedgerAccount {
 
     public LedgerAccount(String accountCode, String name, String description,
             LedgerAccountType accountType, String actor) {
-        this.accountCode = nextCode;
+        this.accountCode = clean(accountCode).toUpperCase(java.util.Locale.ROOT);
         this.name = clean(name);
         this.description = clean(description);
         this.accountType = accountType;
@@ -43,7 +43,7 @@ public class LedgerAccount {
         String nextCode = clean(accountCode).toUpperCase(java.util.Locale.ROOT);
         if (hasPostings && !nextCode.equals(this.accountCode))
             throw new IllegalStateException("Account code cannot change after journal entries have been posted");
-        this.accountCode = clean(accountCode).toUpperCase(java.util.Locale.ROOT);
+        this.accountCode = nextCode;
         this.name = clean(name);
         this.description = clean(description);
         this.accountType = nextType;
