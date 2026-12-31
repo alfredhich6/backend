@@ -31,7 +31,7 @@ public class PurchasingController {
  @PostMapping("/{id}/receipts/{receiptId}/lines/{receiptLineId}/inventory-posting/retry")
  public PurchasingService.ReceiptView retryInventoryPosting(@PathVariable UUID id,@PathVariable UUID receiptId,
   @PathVariable UUID receiptLineId,@Valid @RequestBody InventoryPostingRetryRequest r,Authentication a){
-  service.retryInventoryPosting(id,receiptId,receiptLineId,r.exchangeRateToBase(),r.exchangeRateDate(),r.exchangeRateSource(),a.getName());
+  service.retryInventoryPosting(id,receiptId,receiptLineId,r.actualUnitPrice(),r.exchangeRateToBase(),r.exchangeRateDate(),r.exchangeRateSource(),a.getName());
   return service.receipt(id,receiptId);
  }
  public record PurchaseOrderRequest(@NotNull UUID supplierId,@NotNull LocalDate orderDate,LocalDate expectedDeliveryDate,
@@ -47,8 +47,10 @@ public class PurchasingController {
   @NotEmpty @Size(max=100) List<@NotNull @Valid ReceiveLineRequest> lines,
   @DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
   LocalDate exchangeRateDate,@Size(max=200) String exchangeRateSource){}
- public record InventoryPostingRetryRequest(@DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
+ public record InventoryPostingRetryRequest(@DecimalMin(value="0.000001") @Digits(integer=12,fraction=6) BigDecimal actualUnitPrice,
+  @DecimalMin(value="0.000000000001") @Digits(integer=12,fraction=12) BigDecimal exchangeRateToBase,
   LocalDate exchangeRateDate,@Size(max=200) String exchangeRateSource){}
  public record ReceiveLineRequest(@NotNull UUID purchaseOrderLineId,
-  @NotNull @DecimalMin("0.000001") @Digits(integer=12,fraction=6) BigDecimal quantity){}
+  @NotNull @DecimalMin("0.000001") @Digits(integer=12,fraction=6) BigDecimal quantity,
+  @DecimalMin(value="0.000001") @Digits(integer=12,fraction=6) BigDecimal actualUnitPrice){}
 }
