@@ -133,4 +133,77 @@ class ExpenseBookkeepingIntegrationTest {
                     """))
             .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void expenseReportSeparatesCurrenciesCategoriesPaymentsAndAsOfAging() throws Exception {
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        MvcResult oldBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"description":"Old utility bill","category":"UTILITIES","incurredDate":"%s","dueDate":"%s","currency":"EUR","netAmount":100.00,"taxAmount":0.00,"grossAmount":100.00,"recurring":false}
+                    """.formatted(today.minusDays(50), today.minusDays(40))))
+            .andExpect(status().isCreated()).andReturn();
+        JsonNode oldBill = mapper.readTree(oldBillResult.getResponse().getContentAsString());
+        mvc.perform(post("/api/v1/staff/finance/expenses/" + oldBill.get("id").asText() + "/payments")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":40.00,\"method\":\"BANK_TRANSFER\"}"))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/finance/expenses")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"description":"Current utility bill","category":"UTILITIES","incurredDate":"%s","dueDate":"%s","currency":"EUR","netAmount":100.00,"taxAmount":19.00,"grossAmount":119.00,"recurring":false}
+                    """.formatted(today.minusDays(1), today.plusDays(10))))
+            .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/staff/finance/expenses")
+                .with(user("finance-owner").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"description":"USD repair","category":"REPAIRS","incurredDate":"%s","dueDate":"%s","currency":"USD","netAmount":50.00,"taxAmount":0.00,"grossAmount":50.00,"recurring":false}
+                    """.formatted(today, today.plusDays(2))))
+            .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/finance/expenses/report")
+                .param("fromDate", today.minusDays(2).toString())
+                .param("toDate", today.toString()).param("timeZone", "UTC")
+                .with(user("finance-owner").roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies.length()").value(2))
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].billCount").value(1))
+            .andExpect(jsonPath("$.currencies[0].grossExpense").value(119.00))
+            .andExpect(jsonPath("$.currencies[0].paymentsRecordedInPeriod").value(40.00))
+            .andExpect(jsonPath("$.currencies[0].outstandingBalance").value(179.00))
+            .andExpect(jsonPath("$.currencies[0].current").value(119.00))
+            .andExpect(jsonPath("$.currencies[0].days31To60").value(60.00))
+            .andExpect(jsonPath("$.currencies[1].currency").value("USD"))
+            .andExpect(jsonPath("$.currencies[1].grossExpense").value(50.00))
+            .andExpect(jsonPath("$.categories.length()").value(2))
+            .andExpect(jsonPath("$.reportingNotes").value(org.hamcrest.Matchers.containsString("not ingredient COGS")));
+    }
+
+    @Test
+    void expenseReportIsManagerOnlyAndValidatesDateRangeAndTimeZone() throws Exception {
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        mvc.perform(get("/api/v1/staff/finance/expenses/report")
+                .param("fromDate", today.toString()).param("toDate", today.toString()).param("timeZone", "UTC"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/staff/finance/expenses/report")
+                .param("fromDate", today.toString()).param("toDate", today.toString()).param("timeZone", "UTC")
+                .with(user("finance-staff").roles("STAFF")))
+            .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/staff/finance/expenses/report")
+                .param("fromDate", today.minusDays(400).toString()).param("toDate", today.toString()).param("timeZone", "UTC")
+                .with(user("finance-owner").roles("MANAGER")))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/staff/finance/expenses/report")
+                .param("fromDate", today.toString()).param("toDate", today.toString()).param("timeZone", "Not/AZone")
+                .with(user("finance-owner").roles("MANAGER")))
+            .andExpect(status().isBadRequest());
+    }
+
 }
