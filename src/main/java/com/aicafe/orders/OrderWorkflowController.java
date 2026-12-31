@@ -320,7 +320,7 @@ public class OrderWorkflowController {
             .toList();
         BigDecimal refunded = refunds.totalRefunded(order.getId());
         return new OrderResponse(order.getPublicId(), order.getStatus(), order.getOrderType(),
-            order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(),
+            order.getCustomerName(), order.getSubtotal(), order.getDiscountTotal(), order.getTotal(), order.getSalesCurrency(),
             order.isTaxConfigured(), order.getTaxName(), order.getTaxRate(), order.getTaxPricingMode(), order.getTaxAmount(), order.getTipAmount(),
             refunded == null ? BigDecimal.ZERO : refunded,
             adjustments.findAllByOrder_IdOrderByRecordedAtAsc(order.getId()).stream()
@@ -360,7 +360,7 @@ public class OrderWorkflowController {
     public record AdjustmentResponse(UUID id, UUID itemId, String adjustmentType, UUID reversalOfId, String method, BigDecimal inputValue, BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy, Instant recordedAt) {}
     public record RefundResponse(UUID id, BigDecimal amount, BigDecimal taxAmount, BigDecimal tipAmount, String method, String reason, String recordedBy, Instant recordedAt) {}
     public record OrderResponse(UUID id, String status, String orderType, String customerName,
-                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total,
+                                BigDecimal subtotal, BigDecimal discountTotal, BigDecimal total, String salesCurrency,
                                 boolean taxConfigured, String taxName, BigDecimal taxRate, String taxPricingMode,
                                 BigDecimal taxAmount, BigDecimal tipAmount, BigDecimal refundedAmount,
                                 List<AdjustmentResponse> discounts, List<RefundResponse> refunds,
