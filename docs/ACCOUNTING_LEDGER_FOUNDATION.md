@@ -94,6 +94,18 @@ Each source posting needs a unique source identity, source event timestamp, acco
 - Missing mappings, inactive/currency-restricted accounts, and unassessed tax produce a BLOCKED source event while allowing the operational order/refund workflow to complete. Managers can inspect the reason and retry after correcting configuration. A retry resolves mappings effective on the source event's accounting date; mapping history is not rewritten.
 - This stage posts only sales/tender/refund entries. Inventory asset and ingredient COGS postings, Purchasing, supplier payments, expenses, closeouts and statements remain separate later integrations. Estimated inventory shortage COGS is not credited to Inventory.
 
+
+## Stage C2 — Inventory valuation and actual ingredient COGS
+
+- Evidence-backed valued receipts debit the mapped Inventory Asset account and credit Goods Received Not Invoiced (GRNI). Supplier invoice/AP settlement is a separate Purchasing integration.
+- Valued waste and stock-count adjustments post to their configured expense/gain accounts against Inventory Asset. Transfers between locations do not create general-ledger entries because they do not change total inventory value.
+- Opening valuation events are excluded from automatic posting. The Manager must include the verified Inventory Asset in the Accounting opening-balance batch; posting both would double-count opening stock.
+- Base-currency revaluation events are excluded until Finance and Inventory base-currency controls are aligned.
+- Completed-order ingredient COGS is derived only from immutable valued `SALE_ISSUE` valuation events. The journal debits Ingredient COGS and credits Inventory Asset for the actual valued issue amount.
+- Estimated shortage cost remains a management estimate. It is not credited to Inventory Asset or posted to the financial ledger. When an order is partially costed, the source posting explains the estimated/unvalued amount excluded from the journal.
+- Missing mappings, inactive/currency-restricted accounts, and inconsistent valuation evidence create BLOCKED source events without undoing the operational inventory movement or order completion. Managers can inspect attempts and retry after correcting configuration.
+- Inventory valuation source events and order COGS have unique source identities, payload fingerprints and append-only attempt history. Repeated retries cannot create duplicate journals.
+
 Stage B intentionally does not infer statutory tax recoverability, supplier FX, historical account assignments, or opening balances. No source event is posted merely because a mapping exists.
 
 ## Financial statement release gates
