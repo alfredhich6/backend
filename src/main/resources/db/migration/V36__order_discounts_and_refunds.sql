@@ -9,6 +9,7 @@ ALTER TABLE cafe_orders ADD COLUMN discount_reason VARCHAR(500);
 ALTER TABLE cafe_orders ADD COLUMN discount_applied_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE cafe_orders ADD COLUMN discount_applied_by VARCHAR(32);
 ALTER TABLE cafe_orders ADD COLUMN refunded_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE cafe_orders ADD COLUMN refund_status VARCHAR(20) NOT NULL DEFAULT 'NONE';
 CREATE TABLE order_refunds (
  id UUID PRIMARY KEY,
  order_id UUID NOT NULL REFERENCES cafe_orders(id) ON DELETE RESTRICT,
