@@ -14,6 +14,7 @@ import com.aicafe.inventory.InventoryValuationEvent;
 import com.aicafe.inventory.InventoryValuationEventRepository;
 import com.aicafe.orders.CafeOrder;
 import com.aicafe.orders.CafeOrderRepository;
+import com.aicafe.orders.PaymentMethod;
 import com.aicafe.staff.StaffRole;
 import com.aicafe.staff.StaffUser;
 import com.aicafe.staff.StaffUserRepository;
@@ -92,6 +93,10 @@ class AccountingInventoryPostingIntegrationTest {
         InventoryLocation location=locations.saveAndFlush(new InventoryLocation("Bar storage",null));
         CafeOrder order=new CafeOrder("TAKEAWAY","COGS test",new BigDecimal("10.00"));
         order.snapshotSalesCurrency("EUR");
+        order.transitionTo(com.aicafe.orders.OrderStatus.ACCEPTED);
+        order.transitionTo(com.aicafe.orders.OrderStatus.PREPARING);
+        order.transitionTo(com.aicafe.orders.OrderStatus.READY);
+        order.complete(PaymentMethod.CASH,new BigDecimal("10.00"),true);
         order.markInventoryCostingPartiallyCosted(new BigDecimal("4.000000000"),"EUR",
             "Actual valued issue EUR 3.50; estimated shortage EUR 0.50.");
         order=orders.saveAndFlush(order);
