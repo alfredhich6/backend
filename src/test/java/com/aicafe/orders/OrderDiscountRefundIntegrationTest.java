@@ -159,7 +159,7 @@ class OrderDiscountRefundIntegrationTest {
         CafeOrder order = createOrder();
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         String id = "10000000-0000-4000-8000-000000000001";
-        String payload = "{\\"requestId\\":\\""+id+"\\",\\"method\\":\\"FIXED\\",\\"value\\":1.00,\\"reason\\":\\"Courtesy\\"}";
+        String payload = "{\"requestId\":\""+id+"\",\"method\":\"FIXED\",\"value\":1.00,\"reason\":\"Courtesy\"}";
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(payload))
@@ -167,7 +167,7 @@ class OrderDiscountRefundIntegrationTest {
                 .andExpect(jsonPath("$.total").value(3.50));
         }
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\\"value\\":1.00", "\\"value\\":2.00")))
+                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"value\":1.00", "\"value\":2.00")))
             .andExpect(status().isConflict());
     }
 
@@ -178,10 +178,10 @@ class OrderDiscountRefundIntegrationTest {
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("barista").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\\"status\\":\\"COMPLETED\\",\\"payment\\":{\\"paid\\":true,\\"method\\":\\"CARD\\",\\"amount\\":4.50}}"))
+                .content("{\"status\":\"COMPLETED\",\"payment\":{\"paid\":true,\"method\":\"CARD\",\"amount\":4.50}}"))
             .andExpect(status().isOk());
         String id = "20000000-0000-4000-8000-000000000001";
-        String payload = "{\\"requestId\\":\\""+id+"\\",\\"amount\\":1.00,\\"method\\":\\"CARD\\",\\"reason\\":\\"Refund\\"}";
+        String payload = "{\"requestId\":\""+id+"\",\"amount\":1.00,\"method\":\"CARD\",\"reason\":\"Refund\"}";
         for (int attempt = 0; attempt < 2; attempt++) {
             mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                     .contentType(MediaType.APPLICATION_JSON).content(payload))
@@ -189,7 +189,7 @@ class OrderDiscountRefundIntegrationTest {
                 .andExpect(jsonPath("$.refunds.length()").value(1));
         }
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
-                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\\"amount\\":1.00", "\\"amount\\":2.00")))
+                .contentType(MediaType.APPLICATION_JSON).content(payload.replace("\"amount\":1.00", "\"amount\":2.00")))
             .andExpect(status().isConflict());
     }
 
