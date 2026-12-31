@@ -47,7 +47,7 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"FIXED\",\"value\":1.25,\"itemId\":\"" + itemId + "\",\"reason\":\"Item courtesy\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000001\",\"method\":\"FIXED\",\"value\":1.25,\"itemId\":\"" + itemId + "\",\"reason\":\"Item courtesy\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items[0].discountTotal").value(1.25))
             .andExpect(jsonPath("$.discountTotal").value(1.25))
@@ -57,7 +57,7 @@ class OrderDiscountRefundIntegrationTest {
 
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"FIXED\",\"value\":4,\"itemId\":\"" + itemId + "\",\"reason\":\"Excess item discount\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000002\",\"method\":\"FIXED\",\"value\":4,\"itemId\":\"" + itemId + "\",\"reason\":\"Excess item discount\"}"))
             .andExpect(status().isConflict());
     }
 
@@ -67,7 +67,7 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Service recovery\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000003\",\"method\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Service recovery\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.subtotal").value(4.50))
             .andExpect(jsonPath("$.discountTotal").value(0.45)).andExpect(jsonPath("$.total").value(4.05))
             .andExpect(jsonPath("$.discounts.length()").value(1));
@@ -85,7 +85,7 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         mvc.perform(post(path + "/discounts").with(user("barista").roles("STAFF")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"FIXED\",\"value\":1,\"reason\":\"Courtesy\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000004\",\"method\":\"FIXED\",\"value\":1,\"reason\":\"Courtesy\"}"))
             .andExpect(status().isForbidden());
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("barista").roles("STAFF")).with(csrf())
@@ -94,7 +94,7 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(status().isOk());
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"FIXED\",\"value\":1,\"reason\":\"Late adjustment\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000005\",\"method\":\"FIXED\",\"value\":1,\"reason\":\"Late adjustment\"}"))
             .andExpect(status().isConflict());
     }
 
@@ -110,15 +110,15 @@ class OrderDiscountRefundIntegrationTest {
 
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":2.00,\"method\":\"CARD\",\"reason\":\"Returned drink\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000006\",\"amount\":2.00,\"method\":\"CARD\",\"reason\":\"Returned drink\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.refundedAmount").value(2.00));
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":2.50,\"method\":\"CARD\",\"reason\":\"Remaining refund\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000007\",\"amount\":2.50,\"method\":\"CARD\",\"reason\":\"Remaining refund\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.refundedAmount").value(4.50));
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":0.01,\"method\":\"CARD\",\"reason\":\"Excess\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000008\",\"amount\":0.01,\"method\":\"CARD\",\"reason\":\"Excess\"}"))
             .andExpect(status().isConflict());
     }
 
@@ -129,7 +129,7 @@ class OrderDiscountRefundIntegrationTest {
         String path = "/api/v1/staff/orders/" + order.getPublicId();
         mvc.perform(post(path + "/discounts").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"method\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Loyalty discount\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000009\",\"method\":\"PERCENTAGE\",\"value\":10,\"reason\":\"Loyalty discount\"}"))
             .andExpect(status().isOk());
         advanceToReady(path);
         mvc.perform(patch(path + "/status").with(user("barista").roles("STAFF")).with(csrf())
@@ -138,7 +138,7 @@ class OrderDiscountRefundIntegrationTest {
             .andExpect(status().isOk());
         mvc.perform(post(path + "/refunds").with(user("owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":1.00,\"method\":\"CARD\",\"reason\":\"Partial refund\"}"))
+                .content("{\"requestId\":\"00000000-0000-4000-8000-000000000010\",\"amount\":1.00,\"method\":\"CARD\",\"reason\":\"Partial refund\"}"))
             .andExpect(status().isOk());
 
         String today = LocalDate.now(ZoneOffset.UTC).toString();
