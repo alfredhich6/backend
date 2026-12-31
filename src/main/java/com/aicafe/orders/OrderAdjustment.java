@@ -17,16 +17,18 @@ public class OrderAdjustment {
     @Column(nullable = false, length = 20) private String method;
     @Column(name = "input_value", nullable = false, precision = 10, scale = 2) private BigDecimal inputValue;
     @Column(name = "applied_amount", nullable = false, precision = 10, scale = 2) private BigDecimal appliedAmount;
+    @Column(name = "amount_before", nullable = false, precision = 10, scale = 2) private BigDecimal amountBefore;
+    @Column(name = "amount_after", nullable = false, precision = 10, scale = 2) private BigDecimal amountAfter;
     @Column(nullable = false, length = 500) private String reason;
     @Column(name = "recorded_by", nullable = false, length = 100) private String recordedBy;
     @Column(name = "recorded_at", nullable = false) private Instant recordedAt;
 
     protected OrderAdjustment() {}
     public OrderAdjustment(CafeOrder order, CafeOrderItem item, String method, BigDecimal inputValue,
-            BigDecimal appliedAmount, String reason, String recordedBy) {
+            BigDecimal appliedAmount, BigDecimal amountBefore, BigDecimal amountAfter, String reason, String recordedBy) {
         this.id = UUID.randomUUID(); this.order = order; this.orderItem = item;
         this.adjustmentType = "DISCOUNT"; this.method = method; this.inputValue = inputValue;
-        this.appliedAmount = appliedAmount; this.reason = reason;
+        this.appliedAmount = appliedAmount; this.amountBefore = amountBefore; this.amountAfter = amountAfter; this.reason = reason;
         this.recordedBy = recordedBy; this.recordedAt = Instant.now();
     }
     public UUID getId() { return id; }
@@ -34,6 +36,8 @@ public class OrderAdjustment {
     public String getMethod() { return method; }
     public BigDecimal getInputValue() { return inputValue; }
     public BigDecimal getAppliedAmount() { return appliedAmount; }
+    public BigDecimal getAmountBefore() { return amountBefore; }
+    public BigDecimal getAmountAfter() { return amountAfter; }
     public String getReason() { return reason; }
     public String getRecordedBy() { return recordedBy; }
     public Instant getRecordedAt() { return recordedAt; }
