@@ -432,15 +432,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Block drafts, voids, discrepancies, pending/unvalued receipts, foreign-currency mismatches and non-zero tax until explicit tax treatment/mapping is implemented.
 - [x] Add Manager retry for blocked supplier invoice postings; later receipts can resolve a previously pending invoice without altering its recorded invoice payload.
 - [ ] Add explicit tax treatment and mapped recoverable/non-recoverable tax accounts.
-- [ ] Add credit-note journals and supplier payable subledger reconciliation.
-- [ ] Exact-head backend CI and code review before merge; local SQLite/browser testing remains deferred.
+- [x] Add supplier credit-note journals (PR #107 in review); [ ] complete supplier payable subledger reconciliation.
+- [x] Supplier invoice recognition merged in PR #105; exact-head CI #53127573048 and post-merge CI #53127850430 passed. Local SQLite/browser testing remains deferred.
 
 
 ## Accounting — supplier invoice recognition merged (2027-01-01)
 
 - [x] Backend PR #105 merged to `main` as `51671bab88e6fd07feb8ba96f740a2222fd6387d`.
 - [x] Exact-head pull-request CI passed (run #53127573048).
-- [ ] Post-merge `main` CI run #53127850430 is running; do not mark post-merge verification complete until it finishes.
+- [x] Post-merge `main` CI run #53127850430 passed.
 - [x] Supplier invoice recognition is evidence-gated against valued receipt quantities and the already-posted Inventory Receipt Clearing journal; the journal debits receipt clearing and credits Supplier Payable without a second Inventory Asset debit.
 - [x] Unsupported non-zero supplier invoice tax, missing/unvalued receipt evidence, currency differences and cost discrepancies remain BLOCKED with safe Manager retry.
 - [ ] Local Windows SQLite/browser verification remains deferred.
@@ -452,7 +452,7 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Expense payments post debit `EXPENSE_PAYABLE` and credit the mapped cash/card/bank/other clearing account. A payment cannot post until its bill journal is POSTED.
 - [x] Missing mappings produce BLOCKED source events without preventing operational expense entry; retry is idempotent.
 - [x] Non-zero expense tax remains BLOCKED until explicit recoverable/non-recoverable tax treatment and mapped accounts are implemented.
-- [ ] Exact-head CI, review and merge pending.
+- [x] Backend PR #106 merged to `main` as `3ba2e65dafc617fa7506e9af560d03d89008f813`; exact-head CI #53128540235 and post-merge CI #53139397622 passed.
 - [ ] Local SQLite/browser verification remains deferred.
 
 
