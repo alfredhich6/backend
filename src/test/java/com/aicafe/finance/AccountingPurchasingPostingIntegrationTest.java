@@ -113,6 +113,14 @@ class AccountingPurchasingPostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(invoiceId,posting.path("sourceReference").asText());
         org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",posting.path("status").asText());
         org.junit.jupiter.api.Assertions.assertTrue(posting.path("detail").asText().contains("not fully valued"));
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
+            .param("asOfDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies.length()").value(0))
+            .andExpect(jsonPath("$.pendingPostings.length()").value(1))
+            .andExpect(jsonPath("$.pendingPostings[0].status").value("BLOCKED"))
+            .andExpect(jsonPath("$.pendingPostings[0].sourceType").value("SUPPLIER_INVOICE"));
     }
 
     @Test void supplierPaymentCreatesBalancedPayableAndCashJournalAndRetriesExactlyOnce() throws Exception {
