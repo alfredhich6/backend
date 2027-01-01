@@ -34,6 +34,8 @@ public class SupplierInvoice {
     private BigDecimal subtotal;
     @Column(name = "tax_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal taxAmount;
+    @Column(name = "tax_treatment", nullable = false, length = 24)
+    private String taxTreatment;
     @Column(name = "total_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal totalAmount;
     @Column(length = 1000)
@@ -55,7 +57,7 @@ public class SupplierInvoice {
     protected SupplierInvoice() {}
 
     public SupplierInvoice(PurchaseOrder order, String invoiceNumber, LocalDate invoiceDate,
-            LocalDate dueDate, BigDecimal taxAmount, String notes, String createdBy) {
+            LocalDate dueDate, BigDecimal taxAmount, String taxTreatment, String notes, String createdBy) {
         this.purchaseOrder = order;
         this.supplier = order.getSupplier();
         this.invoiceNumber = clean(invoiceNumber);
@@ -64,6 +66,7 @@ public class SupplierInvoice {
         this.currency = order.getCurrency();
         this.status = "DRAFT";
         this.taxAmount = money(taxAmount);
+        this.taxTreatment = clean(taxTreatment);
         this.notes = clean(notes);
         this.createdBy = createdBy;
         this.createdAt = Instant.now();
@@ -72,12 +75,13 @@ public class SupplierInvoice {
     }
 
     public void updateHeader(String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
-            BigDecimal taxAmount, String notes) {
+            BigDecimal taxAmount, String taxTreatment, String notes) {
         requireDraft();
         this.invoiceNumber = clean(invoiceNumber);
         this.invoiceDate = invoiceDate;
         this.dueDate = dueDate;
         this.taxAmount = money(taxAmount);
+        this.taxTreatment = clean(taxTreatment);
         this.notes = clean(notes);
         this.updatedAt = Instant.now();
         recalculateTotals();
@@ -136,6 +140,7 @@ public class SupplierInvoice {
     public String getStatus() { return status; }
     public BigDecimal getSubtotal() { return subtotal; }
     public BigDecimal getTaxAmount() { return taxAmount; }
+    public String getTaxTreatment() { return taxTreatment; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public String getNotes() { return notes; }
     public String getVoidReason() { return voidReason; }
