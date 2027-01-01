@@ -120,6 +120,13 @@ class InventoryValuationIntegrationTest {
                     """.formatted(UUID.randomUUID(), packId, priceId, locationId)))
             .andExpect(status().isCreated());
 
+        org.junit.jupiter.api.Assertions.assertEquals(1,
+            jdbc.queryForObject("SELECT COUNT(*) FROM inventory_receipt_cost_components WHERE component_type = ?",
+                Integer.class, "RECEIPT_BASE_COST"));
+        org.junit.jupiter.api.Assertions.assertEquals(25.0,
+            jdbc.queryForObject("SELECT base_amount FROM inventory_receipt_cost_components WHERE component_type = ?",
+                Double.class, "RECEIPT_BASE_COST"), 0.000001);
+
         UUID changeRequestId = UUID.randomUUID();
         String changePayload = """
             {"requestId":"%s","expectedCurrentCurrency":"EUR","newCurrency":"USD",
