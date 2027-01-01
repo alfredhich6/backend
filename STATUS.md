@@ -724,3 +724,5 @@ This update supersedes earlier entries in this document that describe discount/r
 - Added EUR and USD journal evidence and assertions that the API returns separate currency buckets without FX conversion or cross-currency aggregation.
 - Date-cutoff assertions verify that a prior as-of date excludes later-dated journals.
 - Exact-head CI pending; local Windows SQLite/browser verification remains deferred.
+
+- Expanded reconciliation integration coverage: mapping versions are created prospectively (the API correctly rejects backdated changes), with journals before/after the effective-date boundary; added explicit UNMAPPED liability and manual-journal DIFFERENCE scenarios.
