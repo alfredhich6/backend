@@ -85,7 +85,7 @@ public class AccountingPurchasingPostingService {
         if(!cash.ok())return BuildResult.blocked(cash.detail());
         lines.add(new JournalLine(payable.account(),"Supplier payable settled · "+payment.getSupplier().getName(),amount,ZERO));
         lines.add(new JournalLine(cash.account(),"Supplier payment · "+payment.getMethod(),ZERO,amount));
-        return BuildResult.ready(date,currency,"Supplier payment "+payment.getReferenceOrId(),lines);
+        return BuildResult.ready(date,currency,"Supplier payment "+(payment.getReference()==null?payment.getId().toString():payment.getReference()),lines);
     }
 
     private void process(String reference,LocalDate date,String currency,String fingerprint,String actor,
