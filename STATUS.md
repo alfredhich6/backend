@@ -785,3 +785,12 @@ This update supersedes earlier entries in this document that describe discount/r
 - If any stock has moved out after the linked receipt, or the valuation is unvalued/out of sync, the invoice remains BLOCKED. This avoids guessing the split between remaining stock and prior COGS/shrinkage.
 - Integration tests added for untouched stock capitalization, pre-recognition consumption blocking and unvalued receipt blocking. CI pending.
 - Non-recoverable supplier credit-note tax remains BLOCKED pending a cost-component reversal model; local Windows SQLite/browser verification remains deferred.
+
+## Accounting — receipt cost-component provenance (implementation branch, 2027-01-01)
+
+- Added an immutable inventory_receipt_cost_components ledger. Each component is linked to the physical receipt operation and its own immutable valuation event.
+- Priced supplier receipts now create a RECEIPT_BASE_COST component. Capitalized non-recoverable supplier invoice tax creates a separate NON_RECOVERABLE_SUPPLIER_TAX component linked to the original receipt.
+- Added PostgreSQL V53 and SQLite V47 migrations. Both backfill historical RECEIPT_VALUATION events so existing priced receipts retain their cost provenance.
+- Component records are append-only provenance; no existing stock valuation, COGS, waste or transfer behavior has been changed in this increment.
+- Next: record immutable component allocations for sale issues, waste/count reductions and transfers, then use those allocations to split later invoice tax and supplier credit-note reversals between remaining stock and previously recognized costs.
+- Backend PR is not yet open; exact-head CI and review have not run. Local Windows SQLite/browser verification remains deferred.
