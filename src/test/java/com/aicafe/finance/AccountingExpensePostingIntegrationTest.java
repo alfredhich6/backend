@@ -64,11 +64,11 @@ class AccountingExpensePostingIntegrationTest {
     }
 
     private String createExpense(String tax, String gross, String treatment) throws Exception {
-        String taxTreatment = treatment == null ? "" : ",\\\"taxTreatment\\\":\\\"" + treatment + "\\\"";
-        String body = "{\\\"description\\\":\\\"Monthly café rent\\\",\\\"category\\\":\\\"RENT\\\","
-            + "\\\"incurredDate\\\":\\\"" + today() + "\\\",\\\"dueDate\\\":\\\"" + today() + "\\\","
-            + "\\\"currency\\\":\\\"EUR\\\",\\\"netAmount\\\":25.00,\\\"taxAmount\\\":" + tax
-            + ",\\\"grossAmount\\\":" + gross + taxTreatment + ",\\\"recurring\\\":true}";
+        String taxTreatment = treatment == null ? "" : ",\"taxTreatment\":\"" + treatment + "\"";
+        String body = "{\"description\":\"Monthly café rent\",\"category\":\"RENT\","
+            + "\"incurredDate\":\"" + today() + "\",\"dueDate\":\"" + today() + "\","
+            + "\"currency\":\"EUR\",\"netAmount\":25.00,\"taxAmount\":" + tax
+            + ",\"grossAmount\":" + gross + taxTreatment + ",\"recurring\":true}";
         MvcResult result = mvc.perform(post("/api/v1/staff/finance/expenses")
             .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated()).andReturn();
