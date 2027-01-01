@@ -32,13 +32,14 @@ public class AccountingSalesPostingService {
     private final CafeOrderRepository orders;
     private final OrderRefundRepository refunds;
     private final InventoryValuationEventRepository valuationEvents;
+    private final AccountingInventoryAdjustmentPostingService inventoryAdjustments;
 
     public AccountingSalesPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
             JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds,
-            InventoryValuationEventRepository valuationEvents) {
+            InventoryValuationEventRepository valuationEvents, AccountingInventoryAdjustmentPostingService inventoryAdjustments) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;
-        this.valuationEvents=valuationEvents;
+        this.valuationEvents=valuationEvents;this.inventoryAdjustments=inventoryAdjustments;
     }
 
     @Transactional
@@ -144,6 +145,11 @@ public class AccountingSalesPostingService {
             CafeOrder order=orders.findByPublicIdForUpdate(UUID.fromString(posting.getSourceReference()))
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Source order not found"));
             postInventoryCosting(order,actor);
+        } else if("INVENTORY_ADJUSTMENT".equals(posting.getSourceType())) {
+            UUID requestId=postingReference(posting);
+            InventoryValuationEvent event=valuationEvents.findByRequestId(requestId)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory valuation event not found"));
+            inventoryAdjustments.postValuationEvent(event,actor);
         } else {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Unsupported source posting type");
         }
