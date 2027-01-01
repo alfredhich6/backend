@@ -38,6 +38,7 @@ public class AccountingConfigurationService {
         Map.entry("INGREDIENT_COGS","EXPENSE"),
         Map.entry("SUPPLIER_PAYABLE","LIABILITY"),
         Map.entry("SUPPLIER_CASH","ASSET"),
+        Map.entry("SUPPLIER_CREDIT_NOTE_ADJUSTMENT","EXPENSE"),
         Map.entry("EXPENSE_PAYABLE","LIABILITY"),
         Map.entry("OPERATING_EXPENSES","EXPENSE"),
         Map.entry("OPENING_BALANCE_EQUITY","EQUITY")
@@ -59,6 +60,7 @@ public class AccountingConfigurationService {
         Map.entry("INGREDIENT_COGS","Actual ingredient cost of goods sold."),
         Map.entry("SUPPLIER_PAYABLE","Supplier invoice liabilities."),
         Map.entry("SUPPLIER_CASH","Cash or bank account used for supplier payments."),
+        Map.entry("SUPPLIER_CREDIT_NOTE_ADJUSTMENT","Contra-purchase or other approved adjustment account credited by supplier credit notes; physical stock returns require separate inventory movements."),
         Map.entry("EXPENSE_PAYABLE","Outstanding expense bill liabilities."),
         Map.entry("OPERATING_EXPENSES","Operating expense bills, excluding ingredient COGS."),
         Map.entry("OPENING_BALANCE_EQUITY","Equity offset for opening balance entries.")
