@@ -16,9 +16,12 @@ public class AccountingLedgerController {
     private final AccountingConfigurationService configuration;
     private final AccountingSalesPostingService salesPosting;
     private final AccountingPayableReconciliationService payableReconciliation;
+    private final PayableReconciliationHistoryService payableHistory;
     public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration,
-            AccountingSalesPostingService salesPosting,AccountingPayableReconciliationService payableReconciliation){
-        this.service=service;this.configuration=configuration;this.salesPosting=salesPosting;this.payableReconciliation=payableReconciliation;
+            AccountingSalesPostingService salesPosting,AccountingPayableReconciliationService payableReconciliation,
+            PayableReconciliationHistoryService payableHistory){
+        this.service=service;this.configuration=configuration;this.salesPosting=salesPosting;
+        this.payableReconciliation=payableReconciliation;this.payableHistory=payableHistory;
     }
     @GetMapping("/accounts") public List<LedgerAccount> accounts(){return service.accounts();}
     @PostMapping("/accounts") @ResponseStatus(HttpStatus.CREATED)
@@ -44,6 +47,19 @@ public class AccountingLedgerController {
     @GetMapping("/payables/reconciliation")
     public AccountingPayableReconciliationService.ReconciliationView payableReconciliation(
             @RequestParam(required=false) LocalDate asOfDate){return payableReconciliation.reconcile(asOfDate);}
+    @PostMapping("/payables/reconciliation/snapshots") @ResponseStatus(HttpStatus.CREATED)
+    public PayableReconciliationHistoryService.SnapshotView capturePayableReconciliation(
+            @RequestParam(required=false) LocalDate asOfDate, Authentication authentication) {
+        return payableHistory.capture(asOfDate, authentication.getName());
+    }
+    @GetMapping("/payables/reconciliation/snapshots")
+    public List<PayableReconciliationHistoryService.SnapshotSummary> payableReconciliationHistory() {
+        return payableHistory.history();
+    }
+    @GetMapping("/payables/reconciliation/snapshots/{id}")
+    public PayableReconciliationHistoryService.SnapshotView payableReconciliationSnapshot(@PathVariable UUID id) {
+        return payableHistory.get(id);
+    }
     @GetMapping("/source-postings") public List<AccountingSalesPostingService.SourcePostingView> sourcePostings(){return salesPosting.sourcePostings();}
     @GetMapping("/source-postings/{id}/attempts") public List<AccountingSalesPostingService.AttemptView> sourcePostingAttempts(@PathVariable UUID id){return salesPosting.attempts(id);}
     @PostMapping("/source-postings/{id}/retry") public AccountingSalesPostingService.SourcePostingView retrySourcePosting(@PathVariable UUID id,Authentication a){return salesPosting.retry(id,a.getName());}

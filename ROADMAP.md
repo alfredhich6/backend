@@ -478,3 +478,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Run exact-head backend CI, review edge cases and merge only after CI passes.
 - [ ] Add Manager Finance UI, reconciliation history and export after the API contract is verified.
 - [ ] Local Windows SQLite/browser testing remains deferred.
+
+
+## Accounting — supplier payable reconciliation history (implementation in progress, 2027-01-01)
+
+- [x] Persist an immutable JSON snapshot of the full as-of reconciliation result, including currency totals, supplier balances, pending source postings and accounting-basis explanation.
+- [x] Store capture date, capture timestamp and authenticated actor separately from the frozen result.
+- [x] Add history listing (latest 100 captures) and snapshot detail retrieval; reading a snapshot deserializes its stored result and does not recalculate against current ledger data.
+- [x] Add PostgreSQL V49 and SQLite V43 migrations for the snapshot table and capture-time index.
+- [x] Add integration coverage for capture, history listing, detail retrieval and missing snapshot handling.
+- [ ] Exact-head backend CI and review pending.
+- [ ] Frontend history UI and CSV export remain outstanding.
+- [ ] Local Windows SQLite/browser testing remains deferred.
