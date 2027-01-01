@@ -32,14 +32,14 @@ public class AccountingSalesPostingService {
     private final CafeOrderRepository orders;
     private final OrderRefundRepository refunds;
     private final InventoryValuationEventRepository valuationEvents;
-    private final AccountingInventoryAdjustmentPostingService inventoryAdjustments;
+    private final AccountingInventoryAdjustmentPostingService inventoryAdjustments;\n    private final AccountingPurchasingPostingService purchasingPostings;
 
     public AccountingSalesPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
             JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds,
-            InventoryValuationEventRepository valuationEvents, AccountingInventoryAdjustmentPostingService inventoryAdjustments) {
+            InventoryValuationEventRepository valuationEvents, AccountingInventoryAdjustmentPostingService inventoryAdjustments,\n            AccountingPurchasingPostingService purchasingPostings) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;
-        this.valuationEvents=valuationEvents;this.inventoryAdjustments=inventoryAdjustments;
+        this.valuationEvents=valuationEvents;this.inventoryAdjustments=inventoryAdjustments;this.purchasingPostings=purchasingPostings;
     }
 
     @Transactional
@@ -145,7 +145,7 @@ public class AccountingSalesPostingService {
             CafeOrder order=orders.findByPublicIdForUpdate(UUID.fromString(posting.getSourceReference()))
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Source order not found"));
             postInventoryCosting(order,actor);
-        } else if("INVENTORY_ADJUSTMENT".equals(posting.getSourceType())) {
+        } else if("SUPPLIER_PAYMENT".equals(posting.getSourceType())) {\n            purchasingPostings.retrySupplierPayment(postingReference(posting),actor);\n        } else if("INVENTORY_ADJUSTMENT".equals(posting.getSourceType())) {
             UUID requestId=postingReference(posting);
             InventoryValuationEvent event=valuationEvents.findByRequestId(requestId)
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Inventory valuation event not found"));
