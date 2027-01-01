@@ -507,7 +507,7 @@ This update supersedes earlier entries in this document that describe discount/r
 - Added a Manager-only as-of-date Trial Balance endpoint over POSTED general-ledger journals. Drafts and later-effective entries are excluded.
 - Account balances are netted to debit or credit side and grouped by currency; no FX conversion or cross-currency totals are produced.
 - Each currency reports posted journal count, debit/credit balance totals, difference and a balanced indicator. The accounting-basis text explicitly states that this is a posted-ledger view and does not certify complete operational source mapping or statutory statements.
-- Added integration coverage for EUR/USD separation, balanced totals, exclusion of drafts and future-effective journals. Exact-head CI and frontend presentation remain pending; local SQLite/browser verification is deferred.
+- Added integration coverage for EUR/USD separation, balanced totals, exclusion of drafts and future-effective journals. Exact-head backend CI run #53143535747 passed; frontend PR #137 and GitHub Pages deployment #53144112166 passed. Backend post-merge CI run #53144096964 passed; local SQLite/browser verification is deferred.
 
 
 ## Accounting — controlled Trial Balance foundation (merged, 2027-01-01)
@@ -522,7 +522,7 @@ This update supersedes earlier entries in this document that describe discount/r
 **Next accounting gate:** continue strengthening source-posting completeness and reconciliations. Do not publish formal P&L, Balance Sheet or Cash Flow statements until operational source coverage, mappings, tax treatment, currency policy and period controls are sufficient.
 
 
-## Accounting — explicit expense-bill tax treatment (implementation in progress, 2027-01-01)
+## Accounting — explicit expense-bill tax treatment (merged, 2027-01-01)
 
 - [x] Persist the manager-recorded tax treatment on each expense bill; historical rows default to NONE without changing their stored tax amount.
 - [x] Support NONE, RECOVERABLE and NON_RECOVERABLE. Tax-bearing bills without an explicit choice remain BLOCKED; the system does not infer tax recoverability.
@@ -531,8 +531,8 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Add the effective-dated `PURCHASE_TAX_RECOVERABLE` asset mapping key.
 - [x] Add PostgreSQL V50 and SQLite V44 migrations.
 - [x] Add integration coverage for recoverable, non-recoverable and unspecified tax paths, including journal line amounts.
-- [ ] Exact-head backend CI and review pending.
-- [ ] Frontend expense-entry tax treatment selector and display pending.
+- [x] Backend PR #115 merged as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI run #53144960091 passed. Post-merge backend CI run #53145200443 is running.
+- [x] Frontend PR #140 merged as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI run #53145079630 and GitHub Pages deployment run #53145235670 passed.
 - [ ] Supplier invoice/credit-note tax treatment remains separate follow-up: non-recoverable inventory tax needs item/receipt allocation so Inventory valuation and GL remain aligned.
 - [ ] Local Windows SQLite/browser verification remains deferred.
 
