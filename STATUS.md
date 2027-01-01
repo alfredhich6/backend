@@ -745,3 +745,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - Report includes posted journals through the effective-date cutoff, account debit/credit balances, per-currency totals and explicit accounting-basis limitations. Drafts and future-effective journals are excluded; no cross-currency total is calculated.
 - Frontend panel merged in frontend PR #137. GitHub Pages deployment run #53144112166 passed.
 - Local Windows SQLite/browser verification remains deferred.
+
+
+
+## Accounting — explicit expense-bill tax treatment (backend PR in progress, 2027-01-01)
+
+- Expense bill records now accept and return an explicit optional `taxTreatment` value: `RECOVERABLE` or `NON_RECOVERABLE`.
+- Recoverable tax is posted to the mapped `INPUT_TAX_RECOVERABLE` asset account; non-recoverable tax is included in the expense category cost. Both credit Expense Payable for gross amount.
+- Tax-bearing bills without an explicit treatment remain BLOCKED; recoverable tax also requires the effective-dated input-tax asset mapping. Existing zero-tax bill behavior is preserved.
+- PostgreSQL V50 and SQLite V44 migrations are included. Integration tests cover the two explicit treatments.
+- Exact-head CI/merge pending. Frontend selector and local Windows SQLite/browser verification remain outstanding.
