@@ -491,9 +491,15 @@ class AccountingPurchasingPostingIntegrationTest {
             .compareTo(new java.math.BigDecimal("5.00")));
         org.junit.jupiter.api.Assertions.assertEquals(0,findLine(invoiceJournal,"2105").path("credit").decimalValue()
             .compareTo(new java.math.BigDecimal("17.50")));
+        UUID ingredientUuid=UUID.fromString(fixture.ingredientId());
+        UUID locationUuid=UUID.fromString(fixture.locationId());
+        byte[] ingredientKey=java.nio.ByteBuffer.allocate(16).putLong(ingredientUuid.getMostSignificantBits())
+            .putLong(ingredientUuid.getLeastSignificantBits()).array();
+        byte[] locationKey=java.nio.ByteBuffer.allocate(16).putLong(locationUuid.getMostSignificantBits())
+            .putLong(locationUuid.getLeastSignificantBits()).array();
         java.math.BigDecimal inventoryValue=jdbc.queryForObject(
             "select inventory_value from inventory_valuation_balances where ingredient_id=? and location_id=?",
-            java.math.BigDecimal.class,UUID.fromString(fixture.ingredientId()),UUID.fromString(fixture.locationId()));
+            java.math.BigDecimal.class,ingredientKey,locationKey);
         org.junit.jupiter.api.Assertions.assertEquals(0,new java.math.BigDecimal("17.500000000").compareTo(inventoryValue));
         Integer adjustments=jdbc.queryForObject(
             "select count(*) from inventory_valuation_events where event_type='SUPPLIER_INVOICE_TAX_ADJUSTMENT'",
