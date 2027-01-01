@@ -1,6 +1,7 @@
 package com.aicafe.purchasing;
 
-import com.aicafe.finance.Supplier;\nimport com.aicafe.finance.AccountingPurchasingPostingService;
+import com.aicafe.finance.Supplier;
+import com.aicafe.finance.AccountingPurchasingPostingService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
