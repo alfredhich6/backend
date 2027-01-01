@@ -82,10 +82,13 @@ public class AccountingPurchasingPostingService {
 
     @Transactional
     public void postSupplierCreditNote(SupplierCreditNote creditNote,String actor) {
+        String taxTreatment=creditNote.getSupplierInvoice().getTaxTreatment();
         StringBuilder value=new StringBuilder("SUPPLIER_CREDIT_NOTE|").append(creditNote.getId())
             .append("|").append(creditNote.getCreditNoteNumber()).append("|").append(creditNote.getCreditDate())
-            .append("|").append(creditNote.getCurrency()).append("|").append(creditNote.getSupplierInvoice().getTaxTreatment()).append("|").append(creditNote.getTaxCreditAmount())
-            .append("|").append(creditNote.getTotalCreditAmount());
+            .append("|").append(creditNote.getCurrency());
+        if("RECOVERABLE".equals(taxTreatment)||"NON_RECOVERABLE".equals(taxTreatment))
+            value.append("|").append(taxTreatment);
+        value.append("|").append(creditNote.getTaxCreditAmount()).append("|").append(creditNote.getTotalCreditAmount());
         for(var line:creditNote.getLines()) {
             value.append("|").append(line.getId()).append("|").append(line.getSupplierInvoiceLine().getId())
                 .append("|").append(line.getCreditedQuantity()).append("|").append(line.getCreditAmount());
@@ -177,7 +180,12 @@ public class AccountingPurchasingPostingService {
         StringBuilder value=new StringBuilder("SUPPLIER_INVOICE|").append(invoice.getId())
             .append("|").append(invoice.getInvoiceNumber()).append("|").append(invoice.getInvoiceDate())
             .append("|").append(invoice.getCurrency()).append("|").append(invoice.getSubtotal())
-            .append("|").append(invoice.getTaxAmount()).append("|").append(invoice.getTaxTreatment());
+            .append("|").append(invoice.getTaxAmount());
+        String treatment=invoice.getTaxTreatment();
+        // Preserve the pre-tax-treatment digest for historical NONE/UNSPECIFIED invoices,
+        // so retrying an existing source posting does not become a false payload conflict.
+        if("RECOVERABLE".equals(treatment)||"NON_RECOVERABLE".equals(treatment))
+            value.append("|").append(treatment);
         for(SupplierInvoiceLine line:invoice.getLines()) {
             value.append("|").append(line.getId()).append("|").append(line.getPurchaseOrderLine().getId())
                 .append("|").append(line.getQuantity()).append("|").append(line.getUnitPrice())
