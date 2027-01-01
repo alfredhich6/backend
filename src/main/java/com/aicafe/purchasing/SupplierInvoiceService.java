@@ -56,7 +56,7 @@ public class SupplierInvoiceService {
         validateDates(request.invoiceDate(), request.dueDate());
         validateInvoiceNumber(order, request.invoiceNumber(), null);
         SupplierInvoice invoice = new SupplierInvoice(order, request.invoiceNumber(), request.invoiceDate(),
-            request.dueDate(), request.taxAmount(), request.notes(), actor);
+            request.dueDate(), request.taxAmount(), normalizedTaxTreatment(request.taxAmount(), request.taxTreatment()), request.notes(), actor);
         invoice.replaceLines(toLines(order, request.lines()));
         return view(invoices.saveAndFlush(invoice));
     }
@@ -73,7 +73,7 @@ public class SupplierInvoiceService {
         validateDates(request.invoiceDate(), request.dueDate());
         validateInvoiceNumber(order, request.invoiceNumber(), invoice.getId());
         invoice.updateHeader(request.invoiceNumber(), request.invoiceDate(), request.dueDate(),
-            request.taxAmount(), request.notes());
+            request.taxAmount(), normalizedTaxTreatment(request.taxAmount(), request.taxTreatment()), request.notes());
         invoice.replaceLines(toLines(order, request.lines()));
         return view(invoices.saveAndFlush(invoice));
     }
@@ -126,6 +126,17 @@ public class SupplierInvoiceService {
     private void validateOrder(PurchaseOrder order) {
         if (!"ORDERED".equals(order.getStatus()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Supplier invoices can only be matched to submitted purchase orders");
+    }
+
+    private String normalizedTaxTreatment(BigDecimal taxAmount, String requested) {
+        BigDecimal tax = taxAmount == null ? BigDecimal.ZERO : taxAmount.setScale(2, RoundingMode.HALF_UP);
+        String treatment = requested == null || requested.isBlank()
+            ? (tax.signum() == 0 ? "NONE" : "UNSPECIFIED") : requested.trim().toUpperCase(java.util.Locale.ROOT);
+        if (tax.signum() == 0 && !"NONE".equals(treatment))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A zero-tax supplier invoice must use tax treatment NONE");
+        if (tax.signum() > 0 && !List.of("RECOVERABLE", "NON_RECOVERABLE").contains(treatment))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A tax-bearing supplier invoice requires explicit RECOVERABLE or NON_RECOVERABLE treatment");
+        return treatment;
     }
 
     private void validateDates(LocalDate invoiceDate, LocalDate dueDate) {
@@ -204,7 +215,7 @@ public class SupplierInvoiceService {
         return new InvoiceView(invoice.getId(), invoice.getSupplier().getId(), invoice.getSupplier().getName(),
             invoice.getPurchaseOrder().getId(), invoice.getPurchaseOrder().getOrderDate(),
             invoice.getInvoiceNumber(), invoice.getInvoiceDate(), invoice.getDueDate(), invoice.getCurrency(),
-            effectiveStatus, invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTotalAmount(),
+            effectiveStatus, invoice.getSubtotal(), invoice.getTaxAmount(), invoice.getTaxTreatment(), invoice.getTotalAmount(),
             creditedAmount, netPayableAmount, paidAmount, outstandingAmount, creditedTaxAmount, remainingCreditableTax, invoice.getNotes(), invoice.getVoidReason(),
             invoice.getCreatedAt(), invoice.getUpdatedAt(), invoice.getCreatedBy(), invoice.getRecordedAt(), lines);
     }
@@ -218,7 +229,7 @@ public class SupplierInvoiceService {
 
     public record InvoiceView(UUID id, UUID supplierId, String supplierName, UUID purchaseOrderId,
             LocalDate purchaseOrderDate, String invoiceNumber, LocalDate invoiceDate, LocalDate dueDate,
-            String currency, String status, BigDecimal subtotal, BigDecimal taxAmount, BigDecimal totalAmount,
+            String currency, String status, BigDecimal subtotal, BigDecimal taxAmount, String taxTreatment, BigDecimal totalAmount,
             BigDecimal creditedAmount, BigDecimal netPayableAmount, BigDecimal paidAmount, BigDecimal outstandingAmount,
             BigDecimal creditedTaxAmount,
             BigDecimal remainingCreditableTax, String notes, String voidReason, Instant createdAt, Instant updatedAt, String createdBy,

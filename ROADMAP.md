@@ -547,3 +547,16 @@ Tax classification must be selected from the supplier document and the café's a
 - [x] Existing bill rows receive NONE without changing historical amounts; legacy zero-tax source-posting fingerprints remain compatible.
 - [ ] Supplier inventory invoice/credit-note tax remains deferred until non-recoverable tax can be allocated to receipt lines and Inventory valuation without divergence.
 - [ ] Local Windows SQLite/browser verification remains deferred.
+
+
+## Accounting — supplier invoice tax treatment (implementation in progress, 2027-01-01)
+
+- [x] Add an immutable-on-record supplier invoice tax-treatment snapshot: NONE, RECOVERABLE, or NON_RECOVERABLE.
+- [x] Migrate PostgreSQL and SQLite schemas; historical zero-tax invoices become NONE and historical tax-bearing invoices remain UNSPECIFIED rather than being guessed.
+- [x] Post recoverable supplier invoice tax to the mapped PURCHASE_TAX_RECOVERABLE asset, separate from the inventory receipt clearing and supplier payable.
+- [x] Reverse recoverable tax credits against the same mapped tax asset; preserve the original invoice treatment in the credit-note posting fingerprint.
+- [x] Keep non-recoverable supplier invoice/credit-note tax blocked until the system can allocate the tax across receipt valuation and stock already consumed under moving weighted-average costing.
+- [x] Add integration coverage for recoverable invoice and credit-note tax postings and for the non-recoverable block.
+- [ ] Exact-head CI and review pending.
+- [ ] Frontend tax treatment selector and credit-note warning pending.
+- [ ] Local Windows SQLite migration and browser verification deferred.

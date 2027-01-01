@@ -61,6 +61,7 @@ public class SupplierInvoiceController {
         @NotNull LocalDate invoiceDate,
         LocalDate dueDate,
         @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal taxAmount,
+        String taxTreatment,
         @Size(max = 1000) String notes,
         @NotEmpty @Size(max = 100) List<@NotNull @Valid InvoiceLineRequest> lines
     ) {}

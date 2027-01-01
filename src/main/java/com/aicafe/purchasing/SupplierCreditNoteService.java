@@ -76,6 +76,9 @@ public class SupplierCreditNoteService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only draft supplier credit notes can be recorded");
         validateRecordedInvoice(invoice);
 
+        if(creditNote.getTaxCreditAmount().signum()>0 && !"RECOVERABLE".equals(invoice.getTaxTreatment()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Tax credit can only reverse recoverable tax recorded on the original supplier invoice. Non-recoverable tax credits require inventory/COGS allocation.");
         BigDecimal previousTax = creditNotes.previouslyCreditedTax(invoice.getId(), creditNote.getId());
         if (previousTax.add(creditNote.getTaxCreditAmount()).compareTo(invoice.getTaxAmount()) > 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Tax credit exceeds the remaining tax amount on the supplier invoice");
