@@ -1,6 +1,11 @@
 package com.aicafe.finance;
 
 import com.aicafe.purchasing.SupplierInvoice;
+import com.aicafe.purchasing.SupplierInvoiceLine;
+import com.aicafe.purchasing.SupplierInvoiceRepository;
+import com.aicafe.purchasing.SupplierInvoiceLineRepository;
+import com.aicafe.purchasing.PurchaseOrderReceiptLine;
+import com.aicafe.purchasing.PurchaseOrderReceiptLineRepository;
 import com.aicafe.purchasing.SupplierPayment;
 import com.aicafe.purchasing.SupplierPaymentRepository;
 import java.math.BigDecimal;
@@ -25,11 +30,16 @@ public class AccountingPurchasingPostingService {
     private final LedgerAccountMappingVersionRepository mappings;
     private final JournalEntryRepository journals;
     private final SupplierPaymentRepository payments;
+    private final SupplierInvoiceRepository invoices;
+    private final SupplierInvoiceLineRepository invoiceLines;
+    private final PurchaseOrderReceiptLineRepository receiptLines;
 
     public AccountingPurchasingPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
-            JournalEntryRepository journals,SupplierPaymentRepository payments) {
+            JournalEntryRepository journals,SupplierPaymentRepository payments,SupplierInvoiceRepository invoices,
+            SupplierInvoiceLineRepository invoiceLines,PurchaseOrderReceiptLineRepository receiptLines) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.payments=payments;
+        this.invoices=invoices;this.invoiceLines=invoiceLines;this.receiptLines=receiptLines;
     }
 
     @Transactional
@@ -50,6 +60,127 @@ public class AccountingPurchasingPostingService {
         SupplierPayment payment=payments.findById(paymentId)
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Supplier payment not found"));
         postSupplierPayment(payment,actor);
+    }
+
+
+    @Transactional
+    public void postSupplierInvoice(SupplierInvoice invoice,String actor) {
+        String fingerprint=invoiceFingerprint(invoice);
+        processInvoice(invoice,fingerprint,actor);
+    }
+
+    @Transactional
+    public void retrySupplierInvoice(UUID invoiceId,String actor) {
+        SupplierInvoice invoice=invoices.findById(invoiceId)
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Supplier invoice not found"));
+        postSupplierInvoice(invoice,actor);
+    }
+
+    private String invoiceFingerprint(SupplierInvoice invoice) {
+        StringBuilder value=new StringBuilder("SUPPLIER_INVOICE|").append(invoice.getId())
+            .append("|").append(invoice.getInvoiceNumber()).append("|").append(invoice.getInvoiceDate())
+            .append("|").append(invoice.getCurrency()).append("|").append(invoice.getSubtotal())
+            .append("|").append(invoice.getTaxAmount());
+        for(SupplierInvoiceLine line:invoice.getLines()) {
+            value.append("|").append(line.getId()).append("|").append(line.getPurchaseOrderLine().getId())
+                .append("|").append(line.getQuantity()).append("|").append(line.getUnitPrice())
+                .append("|").append(line.getLineTotal());
+        }
+        return hash(value.toString());
+    }
+
+    private void processInvoice(SupplierInvoice invoice,String fingerprint,String actor) {
+        String reference=invoice.getId().toString();
+        LedgerSourcePosting posting=postings.findBySourceTypeAndSourceReferenceAndEventType(
+            "SUPPLIER_INVOICE",reference,"INVOICE").orElse(null);
+        if(posting!=null&&!posting.getPayloadFingerprint().equals(fingerprint))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The supplier invoice changed after its accounting outcome was recorded.");
+        if(posting!=null&&("POSTED".equals(posting.getStatus())||"EXCLUDED".equals(posting.getStatus())))return;
+        if(posting==null)posting=postings.saveAndFlush(new LedgerSourcePosting(
+            "SUPPLIER_INVOICE",reference,"INVOICE",invoice.getCurrency(),fingerprint,actor));
+
+        BuildResult result=buildInvoice(invoice);
+        if(result.detail()!=null) {
+            recordAttempt(posting,"BLOCKED",result.detail(),actor);
+            return;
+        }
+        BigDecimal debits=result.lines().stream().map(JournalLine::getDebitAmount).reduce(ZERO,BigDecimal::add);
+        BigDecimal credits=result.lines().stream().map(JournalLine::getCreditAmount).reduce(ZERO,BigDecimal::add);
+        if(debits.signum()<=0||debits.compareTo(credits)!=0) {
+            recordAttempt(posting,"BLOCKED","The generated supplier invoice journal did not balance; no journal was posted.",actor);
+            return;
+        }
+        JournalEntry entry=new JournalEntry(result.date(),result.currency(),result.description(),
+            "SUPPLIER_INVOICE",reference,posting.getId(),fingerprint,actor,result.lines());
+        entry.post(actor);
+        JournalEntry saved=journals.saveAndFlush(entry);
+        posting.markPosted(saved.getId(),actor);
+        postings.saveAndFlush(posting);
+        attempts.saveAndFlush(new LedgerSourcePostingAttempt(posting,posting.getAttemptCount(),"POSTED",null,actor));
+    }
+
+    private BuildResult buildInvoice(SupplierInvoice invoice) {
+        if("DRAFT".equals(invoice.getStatus())||"VOID".equals(invoice.getStatus()))
+            return BuildResult.blocked("Draft or void supplier invoices cannot be recognized in the accounting ledger.");
+        if(invoice.getCurrency()==null||!invoice.getCurrency().matches("[A-Z]{3}"))
+            return BuildResult.blocked("The supplier invoice has no valid recorded currency.");
+        if(invoice.getTaxAmount()!=null&&invoice.getTaxAmount().signum()!=0)
+            return BuildResult.blocked("Supplier invoice tax is not posted until an explicit tax treatment and ledger mapping are configured.");
+        if(invoice.getLines()==null||invoice.getLines().isEmpty())
+            return BuildResult.blocked("The supplier invoice has no recorded lines.");
+
+        BigDecimal reconciledValue=BigDecimal.ZERO;
+        for(SupplierInvoiceLine line:invoice.getLines()) {
+            if("DISCREPANCY".equals(line.getMatchStatus()))
+                return BuildResult.blocked("Invoice line "+line.getLineNumber()+" has a recorded price or quantity discrepancy.");
+            var orderLine=line.getPurchaseOrderLine();
+            BigDecimal previous=invoiceLines.previouslyInvoicedForOrderLine(orderLine.getId(),invoice.getId());
+            BigDecimal invoiceStart=previous;
+            BigDecimal invoiceEnd=previous.add(line.getQuantity());
+            BigDecimal receivedCursor=BigDecimal.ZERO;
+            BigDecimal allocatedQuantity=BigDecimal.ZERO;
+            List<PurchaseOrderReceiptLine> receipts=receiptLines.findAllByPurchaseOrderLine_IdOrderByReceipt_ReceivedAtAsc(orderLine.getId());
+            for(PurchaseOrderReceiptLine receipt:receipts) {
+                BigDecimal received=receipt.getReceivedQuantity();
+                BigDecimal receiptStart=receivedCursor;
+                BigDecimal receiptEnd=receiptStart.add(received);
+                BigDecimal overlapStart=invoiceStart.max(receiptStart);
+                BigDecimal overlapEnd=invoiceEnd.min(receiptEnd);
+                if(overlapEnd.compareTo(overlapStart)>0) {
+                    BigDecimal overlap=overlapEnd.subtract(overlapStart);
+                    if(!"POSTED_VALUED".equals(receipt.getInventoryPostingStatus())
+                            ||receipt.getInventoryBaseValue()==null||receipt.getInventoryPostedQuantityBase()==null
+                            ||receipt.getInventoryPostedQuantityBase().signum()<=0)
+                        return BuildResult.blocked("Receipt evidence for invoice line "+line.getLineNumber()+" is not fully valued in Inventory.");
+                    if(!invoice.getCurrency().equals(receipt.getInventoryBaseCurrency()))
+                        return BuildResult.blocked("Invoice and receipt valuation currencies differ; no exchange rate is inferred for the supplier liability journal.");
+                    if(receipt.getActualUnitPrice()==null||receipt.getActualUnitPrice().compareTo(line.getUnitPrice())!=0)
+                        return BuildResult.blocked("Actual receipt cost does not match invoice line "+line.getLineNumber()+"; reconcile the documented supplier cost before posting.");
+                    BigDecimal portion=overlap.divide(received,12,RoundingMode.HALF_UP);
+                    reconciledValue=reconciledValue.add(receipt.getInventoryBaseValue().multiply(portion));
+                    allocatedQuantity=allocatedQuantity.add(overlap);
+                }
+                receivedCursor=receiptEnd;
+            }
+            if(allocatedQuantity.compareTo(line.getQuantity())!=0)
+                return BuildResult.blocked("Invoice line "+line.getLineNumber()+" is not fully covered by received quantities.");
+        }
+        reconciledValue=reconciledValue.setScale(2,RoundingMode.HALF_UP);
+        BigDecimal subtotal=invoice.getSubtotal().setScale(2,RoundingMode.HALF_UP);
+        if(reconciledValue.compareTo(subtotal)!=0)
+            return BuildResult.blocked("Invoice subtotal "+subtotal+" "+invoice.getCurrency()
+                +" does not equal the allocated valued receipt clearing "+reconciledValue+" "+invoice.getCurrency()+". Reconcile costs before posting.");
+        if(subtotal.signum()<=0)return BuildResult.blocked("A supplier invoice must have a positive reconciled subtotal.");
+
+        Resolution clearing=resolve("INVENTORY_RECEIPT_CLEARING",invoice.getInvoiceDate(),invoice.getCurrency());
+        if(!clearing.ok())return BuildResult.blocked(clearing.detail());
+        Resolution payable=resolve("SUPPLIER_PAYABLE",invoice.getInvoiceDate(),invoice.getCurrency());
+        if(!payable.ok())return BuildResult.blocked(payable.detail());
+        List<JournalLine> lines=List.of(
+            new JournalLine(clearing.account(),"Matched inventory receipt clearing · "+invoice.getInvoiceNumber(),subtotal,ZERO),
+            new JournalLine(payable.account(),"Supplier payable · "+invoice.getInvoiceNumber(),ZERO,subtotal));
+        return BuildResult.ready(invoice.getInvoiceDate(),invoice.getCurrency(),
+            "Supplier invoice "+invoice.getInvoiceNumber(),lines);
     }
 
     private BuildResult build(SupplierPayment payment) {
