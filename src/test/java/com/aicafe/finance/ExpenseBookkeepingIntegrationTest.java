@@ -147,7 +147,7 @@ class ExpenseBookkeepingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"description":"Electricity","category":"UTILITIES","incurredDate":"%s","dueDate":"%s","currency":"GBP","netAmount":50.00,"taxAmount":10.00,"grossAmount":60.00,"recurring":true}
-                    """.formatted(reportStart.plusDays(14), reportEnd.minusDays(1)))
+                    """.formatted(reportStart.plusDays(14), reportEnd.minusDays(1))))
             .andExpect(status().isCreated());
 
         MvcResult oldBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
@@ -155,7 +155,7 @@ class ExpenseBookkeepingIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"description":"Old insurance bill","category":"INSURANCE","incurredDate":"%s","dueDate":"%s","currency":"JPY","netAmount":45.00,"taxAmount":5.00,"grossAmount":50.00,"recurring":false}
-                    """.formatted(reportStart.minusDays(16), reportStart.minusDays(1)))
+                    """.formatted(reportStart.minusDays(16), reportStart.minusDays(1))))
             .andExpect(status().isCreated())
             .andReturn();
         String oldBillId = mapper.readTree(oldBillResult.getResponse().getContentAsString()).get("id").asText();
