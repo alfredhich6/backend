@@ -646,3 +646,11 @@ This update supersedes earlier entries in this document that describe discount/r
 - Added backend integration coverage for priced receipt posting, same-request retry idempotency, waste posting, and transfer exclusion.
 - Exact-head CI is pending. Local Windows SQLite/browser testing remains deferred.
 
+
+
+## Supplier payment accounting postings — implementation in review (2027-01-01)
+
+- Recorded supplier payments now create an idempotent ledger source event and attempt a balanced journal: debit `SUPPLIER_PAYABLE`, credit `SUPPLIER_CASH`.
+- Posting uses the payment's immutable amount, date, currency, supplier and invoice allocations. It rejects unsupported or inconsistent allocation evidence and never infers FX.
+- Missing/inactive/wrong-currency mappings produce a visible `BLOCKED` source-posting outcome without preventing the supplier payment record. Manager retry uses the existing source-posting retry endpoint and is safe after a successful post.
+- Integration coverage added for blocked-then-retried posting, journal balance and duplicate retry protection. Exact-head CI is pending; local SQLite/browser testing remains deferred.
