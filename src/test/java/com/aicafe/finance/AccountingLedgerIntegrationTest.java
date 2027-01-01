@@ -157,4 +157,62 @@ class AccountingLedgerIntegrationTest {
             .contentType(MediaType.APPLICATION_JSON).content("{\"effectiveDate\":\""+effectiveDate+"\",\"currency\":\"GBP\",\"evidence\":\"Unbalanced trial\",\"requestId\":\""+UUID.randomUUID()+"\",\"lines\":[{\"accountId\":\""+cashId+"\",\"debit\":10,\"credit\":0}]}"))
             .andExpect(status().isBadRequest());
     }
+    @Test void trialBalanceUsesPostedJournalsOnlySeparatesCurrenciesAndHonoursAsOfDate() throws Exception {
+        String manager="ledger-manager";
+        MvcResult cash=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"1000\",\"name\":\"Cash\",\"type\":\"ASSET\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        MvcResult equity=mvc.perform(post("/api/v1/staff/finance/accounting/accounts").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"3000\",\"name\":\"Equity\",\"type\":\"EQUITY\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        String cashId=mapper.readTree(cash.getResponse().getContentAsString()).path("id").asText();
+        String equityId=mapper.readTree(equity.getResponse().getContentAsString()).path("id").asText();
+        java.time.LocalDate today=java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        java.time.LocalDate tomorrow=today.plusDays(1);
+
+        String eur="{\"effectiveDate\":\""+today+"\",\"currency\":\"EUR\",\"description\":\"EUR opening\",\"sourceType\":\"MANUAL\",\"requestId\":\""+UUID.randomUUID()+"\",\"lines\":[{\"accountId\":\""+cashId+"\",\"debit\":100,\"credit\":0},{\"accountId\":\""+equityId+"\",\"debit\":0,\"credit\":100}]}";
+        MvcResult eurDraft=mvc.perform(post("/api/v1/staff/finance/accounting/journals").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(eur)).andExpect(status().isCreated()).andReturn();
+        String eurId=mapper.readTree(eurDraft.getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+eurId+"/post").with(user(manager).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+
+        String usd="{\"effectiveDate\":\""+today+"\",\"currency\":\"USD\",\"description\":\"USD opening\",\"sourceType\":\"MANUAL\",\"requestId\":\""+UUID.randomUUID()+"\",\"lines\":[{\"accountId\":\""+cashId+"\",\"debit\":20,\"credit\":0},{\"accountId\":\""+equityId+"\",\"debit\":0,\"credit\":20}]}";
+        MvcResult usdDraft=mvc.perform(post("/api/v1/staff/finance/accounting/journals").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(usd)).andExpect(status().isCreated()).andReturn();
+        String usdId=mapper.readTree(usdDraft.getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+usdId+"/post").with(user(manager).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+
+        String future="{\"effectiveDate\":\""+tomorrow+"\",\"currency\":\"GBP\",\"description\":\"Future posting\",\"sourceType\":\"MANUAL\",\"requestId\":\""+UUID.randomUUID()+"\",\"lines\":[{\"accountId\":\""+cashId+"\",\"debit\":7,\"credit\":0},{\"accountId\":\""+equityId+"\",\"debit\":0,\"credit\":7}]}";
+        MvcResult futureDraft=mvc.perform(post("/api/v1/staff/finance/accounting/journals").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(future)).andExpect(status().isCreated()).andReturn();
+        String futureId=mapper.readTree(futureDraft.getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+futureId+"/post").with(user(manager).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk());
+
+        String unposted="{\"effectiveDate\":\""+today+"\",\"currency\":\"EUR\",\"description\":\"Unposted draft\",\"sourceType\":\"MANUAL\",\"requestId\":\""+UUID.randomUUID()+"\",\"lines\":[{\"accountId\":\""+cashId+"\",\"debit\":5,\"credit\":0},{\"accountId\":\""+equityId+"\",\"debit\":0,\"credit\":5}]}";
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals").with(user(manager).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(unposted)).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/trial-balance").param("asOfDate",today.toString())
+            .with(user(manager).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.asOfDate").value(today.toString()))
+            .andExpect(jsonPath("$.currencies.length()").value(2))
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].postedJournalCount").value(1))
+            .andExpect(jsonPath("$.currencies[0].totalDebitBalances").value(100.00))
+            .andExpect(jsonPath("$.currencies[0].totalCreditBalances").value(100.00))
+            .andExpect(jsonPath("$.currencies[0].balanced").value(true))
+            .andExpect(jsonPath("$.currencies[0].accounts[0].accountCode").value("1000"))
+            .andExpect(jsonPath("$.currencies[0].accounts[0].debitBalance").value(100.00))
+            .andExpect(jsonPath("$.currencies[0].accounts[1].accountCode").value("3000"))
+            .andExpect(jsonPath("$.currencies[0].accounts[1].creditBalance").value(100.00))
+            .andExpect(jsonPath("$.currencies[1].currency").value("USD"))
+            .andExpect(jsonPath("$.currencies[1].totalDebitBalances").value(20.00))
+            .andExpect(jsonPath("$.currencies[1].totalCreditBalances").value(20.00))
+            .andExpect(jsonPath("$.currencies[1].balanced").value(true));
+    }
+
 }
