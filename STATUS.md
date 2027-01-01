@@ -658,31 +658,31 @@ This update supersedes earlier entries in this document that describe discount/r
 - Integration coverage added for blocked-then-retried posting, journal balance and duplicate retry protection. Exact-head CI is rerunning; local SQLite/browser testing remains deferred.
 
 
-## Supplier invoice accounting recognition — implementation in review (2027-01-01)
+## Supplier invoice accounting recognition — merged (2027-01-01)
 
 - Recording a supplier invoice now creates an idempotent SUPPLIER_INVOICE source posting. Recognition is intentionally evidence-gated.
 - Invoice line quantities are allocated against receipt quantities in FIFO order. Recognition requires each allocated receipt to be POSTED_VALUED, its matching Inventory receipt-clearing journal to be POSTED, its actual unit cost to match the invoice, and its base currency to match the invoice currency.
 - The invoice subtotal must equal the allocated receipt valuation exactly. The journal debits Inventory Receipt Clearing and credits Supplier Payable; it does not debit Inventory Asset again.
 - Drafts, voids, discrepancies, unreceived/unvalued receipts, missing receipt journals, currency mismatches and non-zero tax are recorded as BLOCKED. Non-zero tax is held until an explicit recoverable/non-recoverable tax policy and mapping exists.
 - Manager retry is wired through the existing Accounting source-posting endpoint. Supplier payments continue to require a POSTED invoice journal first.
-- Integration coverage added for the blocked unvalued-receipt case and for the supplier-payment prerequisite. Exact-head CI is pending; local Windows SQLite/browser testing remains deferred.
+- Integration coverage added for the blocked unvalued-receipt case and for the supplier-payment prerequisite. PR #105 exact-head CI #53127573048 and post-merge CI #53127850430 passed; local Windows SQLite/browser testing remains deferred.
 
 
 ## Accounting update — supplier invoice recognition merged (2027-01-01)
 
 - Backend PR #105 is merged to `main` as `51671bab88e6fd07feb8ba96f740a2222fd6387d`.
-- Exact-head CI passed in run #53127573048. Post-merge backend CI run #53127850430 is currently running; its result is not yet known.
+- Exact-head CI #53127573048 and post-merge backend CI #53127850430 both passed.
 - Recorded supplier invoices now recognize Supplier Payable only when FIFO receipt allocation, actual receipt costs, receipt valuation currency, and the corresponding posted Inventory Receipt Clearing journal all reconcile. Unsupported tax or evidence remains visibly BLOCKED.
 - Supplier payment accounting PR #104 is already merged; payment journals require the allocated invoice liabilities to be posted first.
 - Local Windows SQLite/browser testing remains deferred.
 
-## Accounting update — expense postings implementation branch (2027-01-01)
+## Accounting update — expense postings merged (2027-01-01)
 
-- Implemented source-ledger posting for expense bills and expense payments in branch `feat/accounting-expense-postings`.
+- Backend PR #106 merged to `main` as `3ba2e65dafc617fa7506e9af560d03d89008f813`; exact-head CI #53128540235 and post-merge CI #53139397622 passed.
 - Bill posting uses category expense mapping (or the explicit operating-expense fallback) against Expense Payable; payment posting reduces Expense Payable and credits the method-appropriate cash/clearing account.
 - A payment is BLOCKED until its bill posting is POSTED. Missing mappings can be corrected and retried safely.
 - Tax-bearing expense bills are intentionally BLOCKED until tax account treatment is explicit.
-- Backend integration tests and PostgreSQL/SQLite source-type migrations have been added. Exact-head CI/review is pending; no merge has been made.
+- Backend integration tests and PostgreSQL/SQLite source-type migrations passed in exact-head CI. Local Windows SQLite/browser testing remains deferred.
 - Local Windows SQLite/browser testing remains deferred.
 
 
