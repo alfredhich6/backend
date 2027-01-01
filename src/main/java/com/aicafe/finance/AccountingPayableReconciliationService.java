@@ -48,12 +48,17 @@ public class AccountingPayableReconciliationService {
         LocalDate asOf = asOfDate == null ? LocalDate.now(java.time.ZoneOffset.UTC) : asOfDate;
         Map<String, CurrencyAccumulator> totals = new LinkedHashMap<>();
         List<PendingPostingView> pending = new ArrayList<>();
+        Map<String, LedgerSourcePosting> postingIndex = new LinkedHashMap<>();
+        for (LedgerSourcePosting posting : sourcePostings.findAllBySourceTypeInAndEventTypeIn(
+                List.of("SUPPLIER_INVOICE", "SUPPLIER_CREDIT_NOTE", "SUPPLIER_PAYMENT"),
+                List.of("INVOICE", "CREDIT_NOTE", "PAYMENT"))) {
+            postingIndex.put(postingKey(posting.getSourceType(), posting.getSourceReference(), posting.getEventType()), posting);
+        }
 
         for (SupplierInvoice invoice : invoices.findAll()) {
             if ("DRAFT".equals(invoice.getStatus()) || "VOID".equals(invoice.getStatus())
                     || invoice.getInvoiceDate().isAfter(asOf)) continue;
-            var posting = sourcePostings.findBySourceTypeAndSourceReferenceAndEventType(
-                    "SUPPLIER_INVOICE", invoice.getId().toString(), "INVOICE").orElse(null);
+            var posting = postingIndex.get(postingKey("SUPPLIER_INVOICE", invoice.getId().toString(), "INVOICE"));
             recordPostingState(pending, "SUPPLIER_INVOICE", invoice.getId(), invoice.getInvoiceNumber(),
                     invoice.getSupplier().getName(), invoice.getCurrency(), invoice.getInvoiceDate(),
                     posting == null ? "MISSING" : posting.getStatus(), posting == null ? "No source-posting record exists." : posting.getDetail());
@@ -65,8 +70,7 @@ public class AccountingPayableReconciliationService {
 
         for (SupplierCreditNote credit : credits.findAll()) {
             if (!"RECORDED".equals(credit.getStatus()) || credit.getCreditDate().isAfter(asOf)) continue;
-            var posting = sourcePostings.findBySourceTypeAndSourceReferenceAndEventType(
-                    "SUPPLIER_CREDIT_NOTE", credit.getId().toString(), "CREDIT_NOTE").orElse(null);
+            var posting = postingIndex.get(postingKey("SUPPLIER_CREDIT_NOTE", credit.getId().toString(), "CREDIT_NOTE"));
             recordPostingState(pending, "SUPPLIER_CREDIT_NOTE", credit.getId(), credit.getCreditNoteNumber(),
                     credit.getSupplier().getName(), credit.getCurrency(), credit.getCreditDate(),
                     posting == null ? "MISSING" : posting.getStatus(), posting == null ? "No source-posting record exists." : posting.getDetail());
@@ -78,8 +82,7 @@ public class AccountingPayableReconciliationService {
 
         for (SupplierPayment payment : payments.findAll()) {
             if (payment.getPaymentDate().isAfter(asOf)) continue;
-            var posting = sourcePostings.findBySourceTypeAndSourceReferenceAndEventType(
-                    "SUPPLIER_PAYMENT", payment.getId().toString(), "PAYMENT").orElse(null);
+            var posting = postingIndex.get(postingKey("SUPPLIER_PAYMENT", payment.getId().toString(), "PAYMENT"));
             recordPostingState(pending, "SUPPLIER_PAYMENT", payment.getId(),
                     payment.getReference() == null ? payment.getId().toString() : payment.getReference(),
                     payment.getSupplier().getName(), payment.getCurrency(), payment.getPaymentDate(),
@@ -115,6 +118,10 @@ public class AccountingPayableReconciliationService {
         return new ReconciliationView(asOf, currencies, pending,
             mappingMissing ? "No effective SUPPLIER_PAYABLE mapping exists on or before this date; GL comparison is unavailable."
                 : "GL balance uses posted journal lines on the account mapped to SUPPLIER_PAYABLE on each journal effective date. Liability balance is credits less debits.");
+    }
+
+    private String postingKey(String sourceType, String sourceReference, String eventType) {
+        return sourceType + "|" + sourceReference + "|" + eventType;
     }
 
     private LedgerAccountMappingVersion mappingFor(List<LedgerAccountMappingVersion> versions, LocalDate date) {
