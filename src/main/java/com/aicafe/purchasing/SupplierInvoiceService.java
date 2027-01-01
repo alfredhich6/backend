@@ -73,7 +73,7 @@ public class SupplierInvoiceService {
         validateDates(request.invoiceDate(), request.dueDate());
         validateInvoiceNumber(order, request.invoiceNumber(), invoice.getId());
         invoice.updateHeader(request.invoiceNumber(), request.invoiceDate(), request.dueDate(),
-            request.taxAmount(), request.notes());
+            request.taxAmount(), normalizedTaxTreatment(request.taxAmount(), request.taxTreatment()), request.notes());
         invoice.replaceLines(toLines(order, request.lines()));
         return view(invoices.saveAndFlush(invoice));
     }
