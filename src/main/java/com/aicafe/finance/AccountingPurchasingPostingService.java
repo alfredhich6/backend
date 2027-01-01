@@ -152,6 +152,12 @@ public class AccountingPurchasingPostingService {
                             ||receipt.getInventoryBaseValue()==null||receipt.getInventoryPostedQuantityBase()==null
                             ||receipt.getInventoryPostedQuantityBase().signum()<=0)
                         return BuildResult.blocked("Receipt evidence for invoice line "+line.getLineNumber()+" is not fully valued in Inventory.");
+                    if(receipt.getInventoryMovementOperationId()==null)
+                        return BuildResult.blocked("A valued receipt is missing its immutable Inventory movement reference.");
+                    LedgerSourcePosting receiptPosting=postings.findBySourceTypeAndSourceReferenceAndEventType(
+                        "INVENTORY_ADJUSTMENT",receipt.getInventoryMovementOperationId().toString(),"RECEIPT_VALUATION").orElse(null);
+                    if(receiptPosting==null||!"POSTED".equals(receiptPosting.getStatus()))
+                        return BuildResult.blocked("The corresponding Inventory receipt-clearing journal is not posted. Resolve the Inventory source posting before recognizing this invoice.");
                     if(!invoice.getCurrency().equals(receipt.getInventoryBaseCurrency()))
                         return BuildResult.blocked("Invoice and receipt valuation currencies differ; no exchange rate is inferred for the supplier liability journal.");
                     if(receipt.getActualUnitPrice()==null||receipt.getActualUnitPrice().compareTo(line.getUnitPrice())!=0)
