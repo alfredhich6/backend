@@ -73,7 +73,7 @@ public class ExpenseBookkeepingController {
         @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal netAmount,
         @NotNull @DecimalMin("0.00") @Digits(integer=10,fraction=2) BigDecimal taxAmount,
         @NotNull @DecimalMin("0.01") @Digits(integer=10,fraction=2) BigDecimal grossAmount,
-        boolean recurring) {}
+        boolean recurring, @Pattern(regexp="RECOVERABLE|NON_RECOVERABLE") String taxTreatment) {}
 
     public record ExpensePaymentRequest(@NotNull @DecimalMin(value="0.01") @Digits(integer=10,fraction=2) BigDecimal amount,
         @NotBlank @Pattern(regexp="CASH|CARD|BANK_TRANSFER|OTHER") String method,
