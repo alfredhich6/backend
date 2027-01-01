@@ -19,7 +19,9 @@ public class CafeOrder {
     @Column(nullable = false, precision = 10, scale = 2) private BigDecimal subtotal;
     @Column(name = "discount_total", nullable = false, precision = 10, scale = 2) private BigDecimal discountTotal = BigDecimal.ZERO;
     @Column(name = "sales_currency", length = 3) private String salesCurrency;
-    @Column(name = "tax_configured", nullable = false) private boolean taxConfigured;
+    @Convert(converter = BooleanToIntegerConverter.class)
+    @Column(name = "tax_configured", nullable = false)
+    private Boolean taxConfigured = Boolean.FALSE;
     @Column(name = "tax_name", length = 80) private String taxName;
     @Column(name = "tax_rate", precision = 7, scale = 4) private BigDecimal taxRate;
     @Column(name = "tax_pricing_mode", length = 20) private String taxPricingMode;
