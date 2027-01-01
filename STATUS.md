@@ -704,3 +704,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - Currencies are never combined. The response reports each currency separately, supplier-level posted balances, GL/subledger totals, difference and RECONCILED / DIFFERENCE / UNMAPPED status.
 - Added an integration test that reconciles a posted EUR 12.50 supplier invoice and EUR 5.00 credit note to a EUR 7.50 Supplier Payable GL balance.
 - Exact-head CI and code review are pending; this is not yet merged. UI, persisted reconciliation history and export are still outstanding. Local Windows SQLite/browser testing remains deferred.
+
+
+## Accounting update — supplier payable reconciliation history (implementation in progress, 2027-01-01)
+
+- Added append-only reconciliation snapshots. Each capture freezes the as-of result, currency-level subledger/GL totals, supplier balances, pending source-posting evidence and accounting-basis description as JSON.
+- Capture metadata stores the requested as-of date, capture timestamp and authenticated actor. Later ledger or mapping changes do not rewrite existing snapshots.
+- Added endpoints:
+  - `POST /api/v1/staff/finance/accounting/payables/reconciliation/snapshots?asOfDate=YYYY-MM-DD` captures a snapshot.
+  - `GET /api/v1/staff/finance/accounting/payables/reconciliation/snapshots` lists the latest 100 captures.
+  - `GET /api/v1/staff/finance/accounting/payables/reconciliation/snapshots/{id}` retrieves a frozen result.
+- Added PostgreSQL V49 and SQLite V43 migrations, plus integration coverage for capture/list/detail/not-found behavior.
+- Exact-head CI and review are pending. Frontend history UI and CSV export remain outstanding. Local Windows SQLite/browser testing remains deferred.
