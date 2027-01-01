@@ -508,3 +508,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - Account balances are netted to debit or credit side and grouped by currency; no FX conversion or cross-currency totals are produced.
 - Each currency reports posted journal count, debit/credit balance totals, difference and a balanced indicator. The accounting-basis text explicitly states that this is a posted-ledger view and does not certify complete operational source mapping or statutory statements.
 - Added integration coverage for EUR/USD separation, balanced totals, exclusion of drafts and future-effective journals. Exact-head CI and frontend presentation remain pending; local SQLite/browser verification is deferred.
+
+
+## Accounting — controlled Trial Balance foundation (merged, 2027-01-01)
+
+- [x] Add Manager-only as-of-date Trial Balance over POSTED general-ledger journals; drafts and later-effective entries are excluded.
+- [x] Net each account to debit or credit balance and group results by currency without FX conversion or cross-currency totals.
+- [x] Return posted journal count, account rows, debit/credit totals, difference, balanced indicator and explicit posted-ledger coverage limitation.
+- [x] Add integration coverage for EUR/USD separation, balanced totals, draft exclusion and future-effective cutoff.
+- [x] Backend PR #112 merged to `main` as `cbc1d82f012ff70243013704fc1ebdea39d6b34f`; exact-head CI run #53143535747 passed. Post-merge CI run #53144096964 is running.
+- [ ] Local Windows SQLite/browser verification remains deferred.
+
+**Next accounting gate:** continue strengthening source-posting completeness and reconciliations. Do not publish formal P&L, Balance Sheet or Cash Flow statements until operational source coverage, mappings, tax treatment, currency policy and period controls are sufficient.
