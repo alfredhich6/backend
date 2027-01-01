@@ -640,9 +640,19 @@ This update supersedes earlier entries in this document that describe discount/r
 
 ## Accounting — Stage C2b Inventory valuation event wiring (backend PR in progress, 2027-01-01)
 
-- Added PostgreSQL V45 and SQLite V39 migrations to allow `INVENTORY_ADJUSTMENT` source events while copying all existing source-posting and attempt-history rows forward.\n- The existing `AccountingInventoryAdjustmentPostingService` is now wired into `InventoryValuationService` so each saved priced receipt, waste and stock-count valuation event is offered to the ledger adapter in the same transaction.
+- Added PostgreSQL V45 and SQLite V39 migrations to allow `INVENTORY_ADJUSTMENT` source events while copying all existing source-posting and attempt-history rows forward.
+- The existing `AccountingInventoryAdjustmentPostingService` is now wired into `InventoryValuationService` so each saved priced receipt, waste and stock-count valuation event is offered to the ledger adapter in the same transaction.
 - Priced receipts debit Inventory Asset and credit Inventory Receipt Clearing; valued waste/count reductions debit Inventory Shrinkage and credit Inventory Asset; evidence-backed count gains use the configured adjustment-gain account.
 - Existing actual SALE_ISSUE COGS posting remains separate. Estimated shortage COGS is not posted as an Inventory Asset reduction. Location transfers do not change total Inventory value and do not create GL journals.
 - Added backend integration coverage for priced receipt posting, same-request retry idempotency, waste posting, and transfer exclusion.
 - Exact-head CI is pending. Local Windows SQLite/browser testing remains deferred.
 
+
+
+## Supplier payment accounting postings — implementation in review (2027-01-01)
+
+- Recorded supplier payments now create an idempotent ledger source event and attempt a balanced journal: debit `SUPPLIER_PAYABLE`, credit `SUPPLIER_CASH`. Payment journals are blocked until every allocated supplier invoice has a posted `SUPPLIER_INVOICE` source journal, preventing the payable ledger from being reduced before the liability is recognized.
+- Posting uses the payment's immutable amount, date, currency, supplier and invoice allocations. It rejects unsupported or inconsistent allocation evidence and never infers FX.
+- Missing/inactive/wrong-currency mappings produce a visible `BLOCKED` source-posting outcome without preventing the supplier payment record. Manager retry uses the existing source-posting retry endpoint and is safe after a successful post.
+- Added matching PostgreSQL V46 and SQLite V40 migrations to extend source-type/event-type constraints while copying existing posting and attempt history unchanged.
+- Integration coverage added for blocked-then-retried posting, journal balance and duplicate retry protection. Exact-head CI is rerunning; local SQLite/browser testing remains deferred.

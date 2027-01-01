@@ -1,0 +1,155 @@
+package com.aicafe.finance;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.finance.Supplier;
+import com.aicafe.finance.SupplierRepository;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AccountingPurchasingPostingIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired StaffUserRepository users;
+    @Autowired SupplierRepository suppliers;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+    @Autowired LedgerSourcePostingRepository sourcePostings;
+
+    @BeforeEach void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("purchasing-ledger-manager",encoder.encode("a-strong-password-123"),StaffRole.MANAGER));
+    }
+
+    private String manager(){return "purchasing-ledger-manager";}
+    private String today(){return LocalDate.now(ZoneOffset.UTC).toString();}
+
+    private String postId(String url,String body) throws Exception {
+        MvcResult result=mvc.perform(post(url).with(user(manager()).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private String account(String code,String name,String type) throws Exception {
+        return postId("/api/v1/staff/finance/accounting/accounts",
+            "{\"code\":\""+code+"\",\"name\":\""+name+"\",\"type\":\""+type+"\"}");
+    }
+
+    private void mapping(String key,String accountId) throws Exception {
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings").with(user(manager()).roles("MANAGER")).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content("{\"mappingKey\":\""+key+"\",\"accountId\":\""+accountId
+                +"\",\"effectiveFrom\":\""+today()+"\",\"reason\":\"Supplier payment ledger test\",\"requestId\":\""+UUID.randomUUID()+"\"}"))
+            .andExpect(status().isCreated());
+    }
+
+    private String recordedInvoice(String suffix) throws Exception {
+        Supplier supplier=suppliers.saveAndFlush(new Supplier("Ledger Supplier "+suffix,"Accounts",
+            suffix+"@example.test","+49 30 555 0411",null,null,null));
+        String orderId=postId("/api/v1/staff/purchasing/orders",
+            "{\"supplierId\":\""+supplier.getId()+"\",\"orderDate\":\""+today()+"\",\"currency\":\"EUR\","
+                +"\"lines\":[{\"description\":\"Coffee beans\",\"quantity\":10,\"unit\":\"KG\",\"unitPrice\":2.50}]}");
+        JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+orderId)
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String lineId=order.path("lines").get(0).path("id").asText();
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/submit")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        String receipt="{\"requestKey\":\"ledger-receipt-"+suffix+"\",\"receivedAt\":\""+today()+"T10:00:00Z\","
+            +"\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":5}]}";
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/receipts")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(receipt))
+            .andExpect(status().isCreated());
+        String invoiceId=postId("/api/v1/staff/purchasing/invoices",
+            "{\"purchaseOrderId\":\""+orderId+"\",\"invoiceNumber\":\"LEDGER-"+suffix+"\",\"invoiceDate\":\""+today()+"\","
+                +"\"taxAmount\":0,\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        return invoiceId;
+    }
+
+
+    private void seedPostedInvoiceJournal(String invoiceId,String payableAccountId,String clearingAccountId) throws Exception {
+        String journalBody="{\"effectiveDate\":\""+today()+"\",\"currency\":\"EUR\","
+            + "\"description\":\"Matched supplier invoice fixture\",\"sourceType\":\"MANUAL\","
+            + "\"sourceReference\":\""+invoiceId+"\",\"requestId\":\""+UUID.randomUUID()+"\","
+            + "\"lines\":[{\"accountId\":\""+clearingAccountId+"\",\"description\":\"Receipt clearing\",\"debit\":12.50,\"credit\":0},"
+            + "{\"accountId\":\""+payableAccountId+"\",\"description\":\"Supplier payable\",\"debit\":0,\"credit\":12.50}]}";
+        String journalId=postId("/api/v1/staff/finance/accounting/journals",journalBody);
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+journalId+"/post")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        LedgerSourcePosting posting=new LedgerSourcePosting("SUPPLIER_INVOICE",invoiceId,"INVOICE","EUR","a".repeat(64),manager());
+        posting.markPosted(UUID.fromString(journalId),manager());
+        sourcePostings.saveAndFlush(posting);
+    }
+
+    @Test void supplierPaymentCreatesBalancedPayableAndCashJournalAndRetriesExactlyOnce() throws Exception {
+        String invoiceId=recordedInvoice("retry");
+        String payable=account("2100","Supplier payable","LIABILITY");
+        String clearing=account("2190","Inventory receipt clearing","LIABILITY");
+        seedPostedInvoiceJournal(invoiceId,payable,clearing);
+        mapping("SUPPLIER_PAYABLE",payable);
+        String paymentBody="{\"requestKey\":\"ledger-payment-retry\",\"paymentDate\":\""+today()+"\",\"method\":\"BANK_TRANSFER\","
+            +"\"reference\":\"BANK-LEDGER-100\",\"allocations\":[{\"supplierInvoiceId\":\""+invoiceId+"\",\"amount\":5.00}]}";
+        MvcResult paymentResult=mvc.perform(post("/api/v1/staff/purchasing/payments")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(paymentBody))
+            .andExpect(status().isCreated()).andReturn();
+        String paymentId=mapper.readTree(paymentResult.getResponse().getContentAsString()).path("id").asText();
+
+        MvcResult blockedResult=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
+        JsonNode blocked=sourcePosting(mapper.readTree(blockedResult.getResponse().getContentAsString()),"SUPPLIER_PAYMENT");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",blocked.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(blocked.path("detail").asText().contains("SUPPLIER_CASH"));
+        String postingId=blocked.path("id").asText();
+
+        String bank=account("1010","Bank","ASSET");
+        mapping("SUPPLIER_CASH",bank);
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].sourceType").value("SUPPLIER_PAYMENT"))
+            .andExpect(jsonPath("$[0].sourceReference").value(paymentId))
+            .andExpect(jsonPath("$[0].status").value("POSTED"))
+            .andExpect(jsonPath("$[0].lines.length()").value(2))
+            .andExpect(jsonPath("$[0].lines[0].debit").value(5.00))
+            .andExpect(jsonPath("$[0].lines[1].credit").value(5.00));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/attempts")
+            .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
+    private JsonNode sourcePosting(JsonNode rows,String sourceType) {
+        for(JsonNode row:rows)if(sourceType.equals(row.path("sourceType").asText()))return row;
+        throw new AssertionError("Missing source posting "+sourceType);
+    }
+}
