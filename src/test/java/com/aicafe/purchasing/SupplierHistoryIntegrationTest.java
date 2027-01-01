@@ -84,7 +84,7 @@ class SupplierHistoryIntegrationTest {
             String quantity, String unitPrice) throws Exception {
         return postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"" + number
-                + "\",\"invoiceDate\":\"2026-10-10\",\"dueDate\":\"2026-11-10\",\"taxAmount\":2.38,"
+                + "\",\"invoiceDate\":\"2026-10-10\",\"dueDate\":\"2026-11-10\",\"taxAmount\":2.38,\"taxTreatment\":\"RECOVERABLE\","
                 + "\"lines\":[{\"purchaseOrderLineId\":\"" + lineId + "\",\"quantity\":"
                 + quantity + ",\"unitPrice\":" + unitPrice + "}]}");
     }
