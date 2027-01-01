@@ -520,3 +520,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Local Windows SQLite/browser verification remains deferred.
 
 **Next accounting gate:** continue strengthening source-posting completeness and reconciliations. Do not publish formal P&L, Balance Sheet or Cash Flow statements until operational source coverage, mappings, tax treatment, currency policy and period controls are sufficient.
+
+
+## Accounting — explicit expense-bill tax treatment (implementation in progress, 2027-01-01)
+
+- [x] Add an optional immutable per-bill tax treatment field: `RECOVERABLE` or `NON_RECOVERABLE`; do not infer treatment from tax amount, supplier, location or café sales-tax settings.
+- [x] Add PostgreSQL V50 and SQLite V44 migrations; existing bills remain without an inferred treatment.
+- [x] For recoverable tax, debit the expense category for net amount and a separately mapped `INPUT_TAX_RECOVERABLE` asset for tax; credit Expense Payable for gross.
+- [x] For non-recoverable tax, include the recorded tax in the expense-category debit; credit Expense Payable for gross.
+- [x] Missing treatment or missing recoverable-input-tax mapping leaves the source event BLOCKED and retryable; no incorrect journal is posted.
+- [x] Add integration coverage for recoverable and non-recoverable posting outcomes and amounts.
+- [ ] Exact-head backend CI and merge pending. Frontend treatment selector is a follow-up; until then API clients must provide the explicit treatment.
+- [ ] Local Windows SQLite/browser verification remains deferred.
