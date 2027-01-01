@@ -490,3 +490,11 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Exact-head backend CI and review pending.
 - [ ] Frontend history UI and CSV export remain outstanding.
 - [ ] Local Windows SQLite/browser testing remains deferred.
+
+
+## Accounting — payable reconciliation edge-case coverage (in progress, 2027-01-01)
+
+- [x] Add integration coverage proving EUR and USD balances remain separate with no combined total.
+- [x] Add integration coverage proving each posted journal is compared against the SUPPLIER_PAYABLE mapping effective on that journal's effective date.
+- [ ] Verify date cutoffs, missing mappings and manual journal differences through further focused tests.
+- [ ] Exact-head CI pending; local Windows SQLite verification remains deferred.
