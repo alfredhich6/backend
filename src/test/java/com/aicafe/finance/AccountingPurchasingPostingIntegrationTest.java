@@ -123,9 +123,7 @@ class AccountingPurchasingPostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertTrue(blocked.path("detail").asText().contains("SUPPLIER_CASH"));
         String postingId=blocked.path("id").asText();
 
-        String payable=account("2100","Supplier payable","LIABILITY");
         String bank=account("1010","Bank","ASSET");
-        mapping("SUPPLIER_PAYABLE",payable);
         mapping("SUPPLIER_CASH",bank);
         mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
             .with(user(manager()).roles("MANAGER")).with(csrf()))
