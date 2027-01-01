@@ -407,7 +407,8 @@ This update supersedes earlier entries in this document that describe discount/r
 
 ## Accounting — Stage C2b Inventory valuation event wiring (in progress, 2027-01-01)
 
-- [x] Add PostgreSQL V45 and SQLite V39 migrations to expand source-posting type constraints while preserving existing sales/refund/COGS posting and attempt history.\n- [x] Route valued receipt, waste and stock-count valuation events through the existing Manager-mapped accounting adapter in the same operational transaction.
+- [x] Add PostgreSQL V45 and SQLite V39 migrations to expand source-posting type constraints while preserving existing sales/refund/COGS posting and attempt history.
+- [x] Route valued receipt, waste and stock-count valuation events through the existing Manager-mapped accounting adapter in the same operational transaction.
 - [x] Keep SALE_ISSUE events in the separate actual COGS posting adapter; estimated shortage costs are never posted as Inventory Asset reductions.
 - [x] Keep transfers and zero-value/non-ledger valuation events out of GL posting.
 - [x] Add integration coverage for a priced receipt, duplicate receipt retry, valued waste, and transfer exclusion.
