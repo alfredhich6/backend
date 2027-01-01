@@ -314,4 +314,94 @@ class AccountingPurchasingPostingIntegrationTest {
         for(JsonNode row:rows)if(sourceType.equals(row.path("sourceType").asText()))return row;
         throw new AssertionError("Missing source posting "+sourceType);
     }
+
+    @Test
+    void recoverableSupplierInvoiceTaxAndCreditNoteReverseSeparateInputTaxAsset() throws Exception {
+        String inventoryAsset=account("1210","Tax test inventory asset","ASSET");
+        String receiptClearing=account("2190","Tax test receipt clearing","LIABILITY");
+        String payable=account("2105","Tax test supplier payable","LIABILITY");
+        String recoverableTax=account("1410","Tax test recoverable purchase tax","ASSET");
+        mapping("INVENTORY_ASSET",inventoryAsset);
+        mapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
+        mapping("SUPPLIER_PAYABLE",payable);
+        mapping("PURCHASE_TAX_RECOVERABLE",recoverableTax);
+
+        String ingredientId=postId("/api/v1/staff/inventory/ingredients",
+            "{\\"name\\":\\"Tax test coffee\\",\\"baseUnit\\":\\"KG\\"}");
+        String locationId=postId("/api/v1/staff/inventory/locations","{\\"name\\":\\"Tax test store\\"}");
+        Supplier supplier=suppliers.saveAndFlush(new Supplier("Tax Treatment Supplier","Accounts",
+            "tax-treatment@example.test","+49 30 555 0491",null,null,null));
+        String packId=postId("/api/v1/staff/inventory/purchase-packs",
+            "{\\"ingredientId\\":\\""+ingredientId+"\\",\\"supplierId\\":\\""+supplier.getId()
+                +"\\",\\"packLabel\\":\\"1 kg bag\\",\\"packQuantity\\":1,\\"packUnit\\":\\"KG\\"}");
+        String orderId=postId("/api/v1/staff/purchasing/orders",
+            "{\\"supplierId\\":\\""+supplier.getId()+"\\",\\"orderDate\\":\\""+today()
+                +"\\",\\"currency\\":\\"EUR\\",\\"lines\\":[{\\"description\\":\\"Coffee beans\\","
+                +"\\"quantity\\":10,\\"unit\\":\\"KG\\",\\"unitPrice\\":2.50}]}");
+        JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+orderId)
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String orderLineId=order.path("lines").get(0).path("id").asText();
+        mvc.perform(put("/api/v1/staff/purchasing/orders/"+orderId+"/lines/"+orderLineId+"/inventory-mapping")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\\"purchasePackId\\":\\""+packId+"\\",\\"locationId\\":\\""+locationId+"\\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/submit")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/receipts")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\\"requestKey\\":\\"tax-treatment-receipt-01\\",\\"receivedAt\\":\\""+today()
+                +"T10:00:00Z\\",\\"lines\\":[{\\"purchaseOrderLineId\\":\\""+orderLineId
+                +"\\",\\"quantity\\":5,\\"actualUnitPrice\\":2.50}]}"))
+            .andExpect(status().isCreated());
+
+        String invoiceId=postId("/api/v1/staff/purchasing/invoices",
+            "{\\"purchaseOrderId\\":\\""+orderId+"\\",\\"invoiceNumber\\":\\"TAX-INV-01\\","
+                +"\\"invoiceDate\\":\\""+today()+"\\",\\"taxAmount\\":5.00,\\"taxTreatment\\":\\"RECOVERABLE\\","
+                +"\\"lines\\":[{\\"purchaseOrderLineId\\":\\""+orderLineId+"\\",\\"quantity\\":5,\\"unitPrice\\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+
+        JsonNode invoice=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/invoices/"+invoiceId)
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertEquals("RECOVERABLE",invoice.path("taxTreatment").asText());
+        String invoiceLineId=invoice.path("lines").get(0).path("id").asText();
+        String creditNoteId=postId("/api/v1/staff/purchasing/credit-notes",
+            "{\\"supplierInvoiceId\\":\\""+invoiceId+"\\",\\"creditNoteNumber\\":\\"TAX-CN-01\\","
+                +"\\"creditDate\\":\\""+today()+"\\",\\"taxCreditAmount\\":1.00,"
+                +"\\"lines\\":[{\\"supplierInvoiceLineId\\":\\""+invoiceLineId
+                +"\\",\\"creditedQuantity\\":1,\\"creditAmount\\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/credit-notes/"+creditNoteId+"/record")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+
+        JsonNode journals=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+            .param("fromDate",today()).param("toDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode invoiceJournal=null,creditJournal=null;
+        for(JsonNode journal:journals) {
+            if("SUPPLIER_INVOICE".equals(journal.path("sourceType").asText())
+                    &&invoiceId.equals(journal.path("sourceReference").asText())) invoiceJournal=journal;
+            if("SUPPLIER_CREDIT_NOTE".equals(journal.path("sourceType").asText())
+                    &&creditNoteId.equals(journal.path("sourceReference").asText())) creditJournal=journal;
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(invoiceJournal,"Recoverable-tax invoice journal must post");
+        org.junit.jupiter.api.Assertions.assertNotNull(creditJournal,"Recoverable-tax credit note journal must post");
+        org.junit.jupiter.api.Assertions.assertEquals(3,invoiceJournal.path("lines").size());
+        org.junit.jupiter.api.Assertions.assertEquals(3,creditJournal.path("lines").size());
+        org.junit.jupiter.api.Assertions.assertTrue(findLine(invoiceJournal,"1410").path("debit").decimalValue()
+            .compareTo(new java.math.BigDecimal("5.00"))==0);
+        org.junit.jupiter.api.Assertions.assertTrue(findLine(invoiceJournal,"2105").path("credit").decimalValue()
+            .compareTo(new java.math.BigDecimal("17.50"))==0);
+        org.junit.jupiter.api.Assertions.assertTrue(findLine(creditJournal,"1410").path("credit").decimalValue()
+            .compareTo(new java.math.BigDecimal("1.00"))==0);
+        org.junit.jupiter.api.Assertions.assertTrue(findLine(creditJournal,"2105").path("debit").decimalValue()
+            .compareTo(new java.math.BigDecimal("3.50"))==0);
+    }
+
+    private JsonNode findLine(JsonNode journal,String accountCode) {
+        for(JsonNode line:journal.path("lines"))
+            if(accountCode.equals(line.path("accountCode").asText())) return line;
+        throw new AssertionError("Missing journal line for account "+accountCode);
+    }
 }
