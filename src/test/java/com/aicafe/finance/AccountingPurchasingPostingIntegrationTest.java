@@ -101,7 +101,7 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(status().isCreated());
         String invoiceId=postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\""+orderId+"\",\"invoiceNumber\":\"LEDGER-"+suffix+"\",\"invoiceDate\":\""+today()+"\","
-                +\"\"taxAmount\":\"+taxAmount+\",\"taxTreatment\":\""+taxTreatment+"\",\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}\");
+                +"\"taxAmount\":"+taxAmount+",\"taxTreatment\":\""+taxTreatment+"\",\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
         return invoiceId;
