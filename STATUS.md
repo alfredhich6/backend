@@ -645,7 +645,7 @@ This update supersedes earlier entries in this document that describe discount/r
 
 ## Accounting — Stage C2b Inventory valuation event wiring (backend PR in progress, 2027-01-01)
 
-- The existing `AccountingInventoryAdjustmentPostingService` is now wired into `InventoryValuationService` so each saved priced receipt, waste and stock-count valuation event is offered to the ledger adapter in the same transaction.
+- Added PostgreSQL V45 and SQLite V39 migrations to allow `INVENTORY_ADJUSTMENT` source events while copying all existing source-posting and attempt-history rows forward.\n- The existing `AccountingInventoryAdjustmentPostingService` is now wired into `InventoryValuationService` so each saved priced receipt, waste and stock-count valuation event is offered to the ledger adapter in the same transaction.
 - Priced receipts debit Inventory Asset and credit Inventory Receipt Clearing; valued waste/count reductions debit Inventory Shrinkage and credit Inventory Asset; evidence-backed count gains use the configured adjustment-gain account.
 - Existing actual SALE_ISSUE COGS posting remains separate. Estimated shortage COGS is not posted as an Inventory Asset reduction. Location transfers do not change total Inventory value and do not create GL journals.
 - Added backend integration coverage for priced receipt posting, same-request retry idempotency, waste posting, and transfer exclusion.
