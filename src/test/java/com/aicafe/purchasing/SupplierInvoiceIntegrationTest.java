@@ -79,7 +79,7 @@ class SupplierInvoiceIntegrationTest {
     private String createInvoice(String orderId, String lineId, String number, String quantity, String unitPrice) throws Exception {
         return postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"" + number
-                + "\",\"invoiceDate\":\"2026-12-31\",\"dueDate\":\"2027-01-30\",\"taxAmount\":2.38,"
+                + "\",\"invoiceDate\":\"2026-12-31\",\"dueDate\":\"2027-01-30\",\"taxAmount\":2.38,\"taxTreatment\":\"RECOVERABLE\","
                 + "\"notes\":\"Supplier invoice\",\"lines\":[{\"purchaseOrderLineId\":\"" + lineId
                 + "\",\"quantity\":" + quantity + ",\"unitPrice\":" + unitPrice + "}]}");
     }
