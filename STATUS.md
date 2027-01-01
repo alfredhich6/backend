@@ -686,11 +686,21 @@ This update supersedes earlier entries in this document that describe discount/r
 - Local Windows SQLite/browser testing remains deferred.
 
 
-## Accounting update — supplier credit-note posting (implementation branch, 2027-01-01)
+## Accounting update — supplier credit-note posting merged (2027-01-01)
 
 - Supplier credit note recording is now connected to the accounting source ledger.
 - A credit note can post only after its supplier invoice has a POSTED accounting journal and the currency/supplier relationship is consistent.
 - Tax-free credit notes debit Supplier Payable and credit the manager-mapped `SUPPLIER_CREDIT_NOTE_ADJUSTMENT` account. Missing mapping is visibly BLOCKED and can be retried.
 - Non-zero tax remains BLOCKED. Credited quantities do not automatically reverse inventory; physical returns require separate stock movements and valuation postings.
 - PostgreSQL V48 and SQLite V42 extend source-posting constraints. Integration test covers missing mapping, safe retry, balanced journal and duplicate retry protection.
-- Backend PR/CI pending. Local Windows SQLite/browser testing remains deferred.
+- Backend PR #107 merged to `main` as `9aa17f749bc486615bf0fc6e3cacd89cb29ec0ff`; exact-head CI #53139899860 passed. Post-merge CI #53140234991 was still running at the time of this status update. Local Windows SQLite/browser testing remains deferred.
+
+
+## Accounting update — supplier payable reconciliation (backend implementation in progress, 2027-01-01)
+
+- Added the Manager-authenticated read-only endpoint `GET /api/v1/staff/finance/accounting/payables/reconciliation?asOfDate=YYYY-MM-DD`.
+- Posted subledger totals include only supplier invoices, credit notes and payments whose source posting status is POSTED. Missing and BLOCKED source postings appear in a separate pending list and do not silently change the posted subledger.
+- GL control-account totals use the `SUPPLIER_PAYABLE` mapping effective on each journal's effective date. Liability balance is calculated as credits less debits.
+- Currencies are never combined. The response reports each currency separately, supplier-level posted balances, GL/subledger totals, difference and RECONCILED / DIFFERENCE / UNMAPPED status.
+- Added an integration test that reconciles a posted EUR 12.50 supplier invoice and EUR 5.00 credit note to a EUR 7.50 Supplier Payable GL balance.
+- Exact-head CI and code review are pending; this is not yet merged. UI, persisted reconciliation history and export are still outstanding. Local Windows SQLite/browser testing remains deferred.
