@@ -98,9 +98,21 @@ class AccountingPurchasingPostingIntegrationTest {
         String journalId=postId("/api/v1/staff/finance/accounting/journals",journalBody);
         mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+journalId+"/post")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
-        LedgerSourcePosting posting=new LedgerSourcePosting("SUPPLIER_INVOICE",invoiceId,"INVOICE","EUR","a".repeat(64),manager());
+        LedgerSourcePosting posting=sourcePostings.findBySourceTypeAndSourceReferenceAndEventType(
+            "SUPPLIER_INVOICE",invoiceId,"INVOICE").orElseGet(() ->
+                new LedgerSourcePosting("SUPPLIER_INVOICE",invoiceId,"INVOICE","EUR","a".repeat(64),manager()));
         posting.markPosted(UUID.fromString(journalId),manager());
         sourcePostings.saveAndFlush(posting);
+    }
+
+    @Test void unvaluedSupplierInvoiceIsBlockedInsteadOfCreatingAnUnsupportedLiabilityJournal() throws Exception {
+        String invoiceId=recordedInvoice("unvalued");
+        MvcResult result=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
+        JsonNode posting=sourcePosting(mapper.readTree(result.getResponse().getContentAsString()),"SUPPLIER_INVOICE");
+        org.junit.jupiter.api.Assertions.assertEquals(invoiceId,posting.path("sourceReference").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",posting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(posting.path("detail").asText().contains("not fully valued"));
     }
 
     @Test void supplierPaymentCreatesBalancedPayableAndCashJournalAndRetriesExactlyOnce() throws Exception {

@@ -656,3 +656,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - Missing/inactive/wrong-currency mappings produce a visible `BLOCKED` source-posting outcome without preventing the supplier payment record. Manager retry uses the existing source-posting retry endpoint and is safe after a successful post.
 - Added matching PostgreSQL V46 and SQLite V40 migrations to extend source-type/event-type constraints while copying existing posting and attempt history unchanged.
 - Integration coverage added for blocked-then-retried posting, journal balance and duplicate retry protection. Exact-head CI is rerunning; local SQLite/browser testing remains deferred.
+
+
+## Supplier invoice accounting recognition — implementation in review (2027-01-01)
+
+- Recording a supplier invoice now creates an idempotent SUPPLIER_INVOICE source posting. Recognition is intentionally evidence-gated.
+- Invoice line quantities are allocated against receipt quantities in FIFO order. Recognition requires each allocated receipt to be POSTED_VALUED, its matching Inventory receipt-clearing journal to be POSTED, its actual unit cost to match the invoice, and its base currency to match the invoice currency.
+- The invoice subtotal must equal the allocated receipt valuation exactly. The journal debits Inventory Receipt Clearing and credits Supplier Payable; it does not debit Inventory Asset again.
+- Drafts, voids, discrepancies, unreceived/unvalued receipts, missing receipt journals, currency mismatches and non-zero tax are recorded as BLOCKED. Non-zero tax is held until an explicit recoverable/non-recoverable tax policy and mapping exists.
+- Manager retry is wired through the existing Accounting source-posting endpoint. Supplier payments continue to require a POSTED invoice journal first.
+- Integration coverage added for the blocked unvalued-receipt case and for the supplier-payment prerequisite. Exact-head CI is pending; local Windows SQLite/browser testing remains deferred.
