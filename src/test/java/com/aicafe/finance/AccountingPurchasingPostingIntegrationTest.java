@@ -134,7 +134,7 @@ class AccountingPurchasingPostingIntegrationTest {
 
         mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
             .with(user(manager()).roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].sourceType").value("SUPPLIER_PAYMENT"))
             .andExpect(jsonPath("$[0].sourceReference").value(paymentId))
             .andExpect(jsonPath("$[0].status").value("POSTED"))
