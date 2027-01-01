@@ -766,3 +766,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - Existing zero-tax bills use NONE; non-zero tax requires explicit recoverable/non-recoverable selection. Recoverable tax is posted to the mapped PURCHASE_TAX_RECOVERABLE asset; non-recoverable tax is included in expense cost.
 - Supplier inventory invoice/credit-note tax remains separate follow-up work because non-recoverable tax must be allocated into Inventory valuation.
 - Local Windows SQLite/browser verification remains deferred.
+
+
+## Accounting — supplier invoice tax treatment (implementation branch, 2027-01-01)
+
+- Supplier invoice API now records taxTreatment as NONE, RECOVERABLE or NON_RECOVERABLE; tax-bearing invoices require an explicit choice. Historical non-zero-tax invoices migrate to UNSPECIFIED and are not guessed.
+- Recoverable invoice tax debits the mapped PURCHASE_TAX_RECOVERABLE asset separately from receipt clearing; payable is credited for subtotal plus tax.
+- Recoverable supplier credit-note tax reverses that tax asset, with the line credit posted separately. Credit notes inherit the original invoice treatment.
+- Non-recoverable tax remains BLOCKED until receipt valuation and already-consumed moving-average stock/COGS can be adjusted consistently. This is intentional safety behavior, not a completed non-recoverable workflow.
+- PostgreSQL V51 and SQLite V45 migrations added. Integration tests cover recoverable invoice/credit-note posting and non-recoverable blocking. Backend CI pending.
+- Frontend Purchasing invoice form and credit-note warning are in progress on a separate branch. Local Windows SQLite/browser verification remains deferred.
