@@ -753,6 +753,16 @@ This update supersedes earlier entries in this document that describe discount/r
 - Recoverable tax is posted to an explicitly mapped asset account; non-recoverable tax is included in the operating expense amount. Gross payable remains net plus tax.
 - Missing treatment on tax-bearing expense bills remains BLOCKED; no tax classification is inferred.
 - PostgreSQL V50 and SQLite V44 add the persisted field with a safe NONE default for existing rows.
-- Integration tests cover both explicit treatments and the unspecified blocked path. Backend exact-head CI is pending.
-- Frontend entry/display controls are not yet implemented. Supplier inventory invoice tax remains a later, separate item-allocation task.
+- Integration tests cover both explicit treatments and the unspecified blocked path. Backend PR #115 merged as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI #53144960091 and post-merge CI #53145200443 passed.
+- Frontend PR #140 merged as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI #53145079630 and Pages deployment #53145235670 passed. Supplier inventory invoice tax remains a later, separate item-allocation task.
+- Local Windows SQLite/browser verification remains deferred.
+
+
+
+## Accounting — explicit expense-bill tax treatment merged (2027-01-01)
+
+- Backend PR #115 merged as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI #53144960091 and post-merge CI #53145200443 passed.
+- Frontend PR #140 merged as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI #53145079630 and GitHub Pages deployment #53145235670 passed.
+- Existing zero-tax bills use NONE; non-zero tax requires explicit recoverable/non-recoverable selection. Recoverable tax is posted to the mapped PURCHASE_TAX_RECOVERABLE asset; non-recoverable tax is included in expense cost.
+- Supplier inventory invoice/credit-note tax remains separate follow-up work because non-recoverable tax must be allocated into Inventory valuation.
 - Local Windows SQLite/browser verification remains deferred.
