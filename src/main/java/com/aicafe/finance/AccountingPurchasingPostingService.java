@@ -136,8 +136,11 @@ public class AccountingPurchasingPostingService {
             return BuildResult.blocked("Only recorded supplier credit notes can be posted to the accounting ledger.");
         if(creditNote.getCurrency()==null||!creditNote.getCurrency().matches("[A-Z]{3}"))
             return BuildResult.blocked("The supplier credit note has no valid recorded currency.");
-        if(creditNote.getTaxCreditAmount()!=null&&creditNote.getTaxCreditAmount().signum()!=0)
-            return BuildResult.blocked("Supplier credit note tax is not posted until explicit recoverable/non-recoverable tax treatment and ledger mappings are configured.");
+        BigDecimal taxCredit=creditNote.getTaxCreditAmount()==null?ZERO:creditNote.getTaxCreditAmount().setScale(2,RoundingMode.HALF_UP);
+        if(taxCredit.signum()>0&&!"RECOVERABLE".equals(invoice.getTaxTreatment()))
+            return BuildResult.blocked("Supplier credit-note tax can only reverse tax originally posted to the recoverable purchase-tax asset. Non-recoverable tax credits require inventory/COGS allocation; no value is inferred.");
+        if(taxCredit.signum()>0&&invoice.getTaxAmount().compareTo(taxCredit)<0)
+            return BuildResult.blocked("The supplier credit-note tax credit exceeds the original invoice tax.");
         SupplierInvoice invoice=creditNote.getSupplierInvoice();
         if(invoice==null||!creditNote.getSupplier().getId().equals(invoice.getSupplier().getId()))
             return BuildResult.blocked("The supplier credit note is not linked to an invoice for the same supplier.");
@@ -154,9 +157,18 @@ public class AccountingPurchasingPostingService {
         if(!payable.ok())return BuildResult.blocked(payable.detail());
         Resolution adjustment=resolve("SUPPLIER_CREDIT_NOTE_ADJUSTMENT",creditNote.getCreditDate(),creditNote.getCurrency());
         if(!adjustment.ok())return BuildResult.blocked(adjustment.detail());
-        List<JournalLine> lines=List.of(
-            new JournalLine(payable.account(),"Supplier payable reduced · "+creditNote.getCreditNoteNumber(),amount,ZERO),
-            new JournalLine(adjustment.account(),"Supplier credit note adjustment · "+creditNote.getCreditNoteNumber(),ZERO,amount));
+        BigDecimal lineCredit=amount.subtract(taxCredit).setScale(2,RoundingMode.HALF_UP);
+        if(lineCredit.signum()<0)
+            return BuildResult.blocked("The supplier credit-note tax credit exceeds its total credit amount.");
+        List<JournalLine> lines=new ArrayList<>();
+        lines.add(new JournalLine(payable.account(),"Supplier payable reduced · "+creditNote.getCreditNoteNumber(),amount,ZERO));
+        if(lineCredit.signum()>0)
+            lines.add(new JournalLine(adjustment.account(),"Supplier credit note adjustment · "+creditNote.getCreditNoteNumber(),ZERO,lineCredit));
+        if(taxCredit.signum()>0) {
+            Resolution recoverableTax=resolve("PURCHASE_TAX_RECOVERABLE",creditNote.getCreditDate(),creditNote.getCurrency());
+            if(!recoverableTax.ok())return BuildResult.blocked(recoverableTax.detail());
+            lines.add(new JournalLine(recoverableTax.account(),"Recoverable supplier tax reversed · "+creditNote.getCreditNoteNumber(),ZERO,taxCredit));
+        }
         return BuildResult.ready(creditNote.getCreditDate(),creditNote.getCurrency(),
             "Supplier credit note "+creditNote.getCreditNoteNumber(),lines);
     }
@@ -165,7 +177,7 @@ public class AccountingPurchasingPostingService {
         StringBuilder value=new StringBuilder("SUPPLIER_INVOICE|").append(invoice.getId())
             .append("|").append(invoice.getInvoiceNumber()).append("|").append(invoice.getInvoiceDate())
             .append("|").append(invoice.getCurrency()).append("|").append(invoice.getSubtotal())
-            .append("|").append(invoice.getTaxAmount());
+            .append("|").append(invoice.getTaxAmount()).append("|").append(invoice.getTaxTreatment());
         for(SupplierInvoiceLine line:invoice.getLines()) {
             value.append("|").append(line.getId()).append("|").append(line.getPurchaseOrderLine().getId())
                 .append("|").append(line.getQuantity()).append("|").append(line.getUnitPrice())
@@ -209,8 +221,14 @@ public class AccountingPurchasingPostingService {
             return BuildResult.blocked("Draft or void supplier invoices cannot be recognized in the accounting ledger.");
         if(invoice.getCurrency()==null||!invoice.getCurrency().matches("[A-Z]{3}"))
             return BuildResult.blocked("The supplier invoice has no valid recorded currency.");
-        if(invoice.getTaxAmount()!=null&&invoice.getTaxAmount().signum()!=0)
-            return BuildResult.blocked("Supplier invoice tax is not posted until an explicit tax treatment and ledger mapping are configured.");
+        BigDecimal tax=invoice.getTaxAmount()==null?ZERO:invoice.getTaxAmount().setScale(2,RoundingMode.HALF_UP);
+        String taxTreatment=invoice.getTaxTreatment()==null?"UNSPECIFIED":invoice.getTaxTreatment();
+        if(tax.signum()==0&&!"NONE".equals(taxTreatment))
+            return BuildResult.blocked("A zero-tax supplier invoice must use tax treatment NONE.");
+        if(tax.signum()>0&&"NON_RECOVERABLE".equals(taxTreatment))
+            return BuildResult.blocked("Non-recoverable supplier invoice tax is not posted yet: it must be allocated across receipt valuation and any already-consumed stock before recognition. No cost or COGS is inferred.");
+        if(tax.signum()>0&&!"RECOVERABLE".equals(taxTreatment))
+            return BuildResult.blocked("Tax-bearing supplier invoices require an explicit RECOVERABLE or NON_RECOVERABLE treatment.");
         if(invoice.getLines()==null||invoice.getLines().isEmpty())
             return BuildResult.blocked("The supplier invoice has no recorded lines.");
 
@@ -267,9 +285,15 @@ public class AccountingPurchasingPostingService {
         if(!clearing.ok())return BuildResult.blocked(clearing.detail());
         Resolution payable=resolve("SUPPLIER_PAYABLE",invoice.getInvoiceDate(),invoice.getCurrency());
         if(!payable.ok())return BuildResult.blocked(payable.detail());
-        List<JournalLine> lines=List.of(
-            new JournalLine(clearing.account(),"Matched inventory receipt clearing · "+invoice.getInvoiceNumber(),subtotal,ZERO),
-            new JournalLine(payable.account(),"Supplier payable · "+invoice.getInvoiceNumber(),ZERO,subtotal));
+        List<JournalLine> lines=new ArrayList<>();
+        lines.add(new JournalLine(clearing.account(),"Matched inventory receipt clearing · "+invoice.getInvoiceNumber(),subtotal,ZERO));
+        if(tax.signum()>0) {
+            Resolution recoverableTax=resolve("PURCHASE_TAX_RECOVERABLE",invoice.getInvoiceDate(),invoice.getCurrency());
+            if(!recoverableTax.ok())return BuildResult.blocked(recoverableTax.detail());
+            lines.add(new JournalLine(recoverableTax.account(),"Recoverable supplier invoice tax · "+invoice.getInvoiceNumber(),tax,ZERO));
+        }
+        lines.add(new JournalLine(payable.account(),"Supplier payable · "+invoice.getInvoiceNumber(),ZERO,subtotal.add(tax)));
+
         return BuildResult.ready(invoice.getInvoiceDate(),invoice.getCurrency(),
             "Supplier invoice "+invoice.getInvoiceNumber(),lines);
     }
