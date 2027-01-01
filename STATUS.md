@@ -684,3 +684,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - Tax-bearing expense bills are intentionally BLOCKED until tax account treatment is explicit.
 - Backend integration tests and PostgreSQL/SQLite source-type migrations have been added. Exact-head CI/review is pending; no merge has been made.
 - Local Windows SQLite/browser testing remains deferred.
+
+
+## Accounting update — supplier credit-note posting (implementation branch, 2027-01-01)
+
+- Supplier credit note recording is now connected to the accounting source ledger.
+- A credit note can post only after its supplier invoice has a POSTED accounting journal and the currency/supplier relationship is consistent.
+- Tax-free credit notes debit Supplier Payable and credit the manager-mapped `SUPPLIER_CREDIT_NOTE_ADJUSTMENT` account. Missing mapping is visibly BLOCKED and can be retried.
+- Non-zero tax remains BLOCKED. Credited quantities do not automatically reverse inventory; physical returns require separate stock movements and valuation postings.
+- PostgreSQL V48 and SQLite V42 extend source-posting constraints. Integration test covers missing mapping, safe retry, balanced journal and duplicate retry protection.
+- Backend PR/CI pending. Local Windows SQLite/browser testing remains deferred.
