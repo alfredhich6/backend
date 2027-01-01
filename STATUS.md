@@ -740,19 +740,19 @@ This update supersedes earlier entries in this document that describe discount/r
 ## Accounting — controlled Trial Balance merged (2027-01-01)
 
 - Backend PR #112 merged to `main` as `cbc1d82f012ff70243013704fc1ebdea39d6b34f`.
-- Exact-head backend CI run #53143535747 passed; post-merge backend CI run #53144096964 is still running.
+- Exact-head backend CI run #53143535747 passed; post-merge backend CI run #53144096964 passed.
 - Manager-only endpoint: `GET /api/v1/staff/finance/accounting/trial-balance?asOfDate=YYYY-MM-DD` (date optional; defaults to UTC current date).
 - Report includes posted journals through the effective-date cutoff, account debit/credit balances, per-currency totals and explicit accounting-basis limitations. Drafts and future-effective journals are excluded; no cross-currency total is calculated.
 - Frontend panel merged in frontend PR #137. GitHub Pages deployment run #53144112166 passed.
 - Local Windows SQLite/browser verification remains deferred.
 
 
-## Accounting — expense tax treatment (implementation branch, 2027-01-01)
+## Accounting — expense tax treatment (merged, 2027-01-01)
 
 - Added per-expense tax treatment: NONE, RECOVERABLE or NON_RECOVERABLE.
 - Recoverable tax is posted to an explicitly mapped asset account; non-recoverable tax is included in the operating expense amount. Gross payable remains net plus tax.
 - Missing treatment on tax-bearing expense bills remains BLOCKED; no tax classification is inferred.
 - PostgreSQL V50 and SQLite V44 add the persisted field with a safe NONE default for existing rows.
-- Integration tests cover both explicit treatments and the unspecified blocked path. Backend exact-head CI is pending.
-- Frontend entry/display controls are not yet implemented. Supplier inventory invoice tax remains a later, separate item-allocation task.
+- Integration tests cover recoverable, non-recoverable and unspecified blocked paths, including journal amounts. Backend PR #115 merged as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI #53144960091 passed and post-merge CI #53145200443 is running.
+- Frontend PR #140 merged as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI #53145079630 and Pages deployment #53145235670 passed. Supplier inventory invoice tax remains a separate item-allocation task.
 - Local Windows SQLite/browser verification remains deferred.
