@@ -414,3 +414,11 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Local Windows SQLite/browser testing remains deferred.
 - [ ] Purchasing invoice/AP settlement, supplier payments and expenses remain later Stage C integrations.
 
+
+
+## Purchasing-to-ledger source postings
+
+- [x] Supplier payment postings: debit Supplier Payable and credit the configured Cash/Bank account, using original currency, immutable payment allocations, source-posting attempts and safe Manager retry (PR in review).
+- [ ] Supplier invoice recognition and receipt-clearing reconciliation. Do not recognize invoice liabilities until receipt/cost evidence is sufficient; explicitly block unmatched or unsupported cases.
+- [ ] Supplier credit-note postings and their effect on supplier payable / inventory clearing.
+- [ ] Reconcile supplier payable ledger balances to Purchasing invoice, credit and payment subledgers.
