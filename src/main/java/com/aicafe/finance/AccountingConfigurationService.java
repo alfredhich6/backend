@@ -41,6 +41,7 @@ public class AccountingConfigurationService {
         Map.entry("SUPPLIER_CREDIT_NOTE_ADJUSTMENT","EXPENSE"),
         Map.entry("EXPENSE_PAYABLE","LIABILITY"),
         Map.entry("OPERATING_EXPENSES","EXPENSE"),
+        Map.entry("INPUT_TAX_RECOVERABLE","ASSET"),
         Map.entry("OPENING_BALANCE_EQUITY","EQUITY")
     );
     private static final Map<String,String> MAPPING_DESCRIPTIONS=Map.ofEntries(
@@ -63,6 +64,7 @@ public class AccountingConfigurationService {
         Map.entry("SUPPLIER_CREDIT_NOTE_ADJUSTMENT","Contra-purchase or other approved adjustment account credited by supplier credit notes; physical stock returns require separate inventory movements."),
         Map.entry("EXPENSE_PAYABLE","Outstanding expense bill liabilities."),
         Map.entry("OPERATING_EXPENSES","Operating expense bills, excluding ingredient COGS."),
+        Map.entry("INPUT_TAX_RECOVERABLE","Recoverable input tax supported by explicit supplier or expense document treatment."),
         Map.entry("OPENING_BALANCE_EQUITY","Equity offset for opening balance entries.")
     );
 
