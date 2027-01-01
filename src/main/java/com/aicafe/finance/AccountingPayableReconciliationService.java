@@ -96,8 +96,7 @@ public class AccountingPayableReconciliationService {
 
         boolean mappingMissing = payableMappings.isEmpty();
         if (!mappingMissing) {
-            for (JournalEntry journal : journals.findAll()) {
-                if (!"POSTED".equals(journal.getStatus()) || journal.getEffectiveDate().isAfter(asOf)) continue;
+            for (JournalEntry journal : journals.findAllByStatusAndEffectiveDateLessThanEqualOrderByEffectiveDateAsc("POSTED", asOf)) {
                 LedgerAccountMappingVersion mapping = mappingFor(payableMappings, journal.getEffectiveDate());
                 if (mapping == null) continue;
                 for (JournalLine line : journal.getLines()) {
