@@ -498,3 +498,5 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Add integration coverage proving each posted journal is compared against the SUPPLIER_PAYABLE mapping effective on that journal's effective date.
 - [ ] Verify date cutoffs, missing mappings and manual journal differences through further focused tests.
 - [ ] Exact-head CI pending; local Windows SQLite verification remains deferred.
+
+- Expanded reconciliation integration coverage: mapping versions are created prospectively (the API correctly rejects backdated changes), with journals before/after the effective-date boundary; added explicit UNMAPPED liability and manual-journal DIFFERENCE scenarios.
