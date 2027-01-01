@@ -129,7 +129,7 @@ A trial balance may be provided as a diagnostic only when its scope and unposted
 
 ## Stage C2b — Inventory valuation event integration
 
-The existing inventory valuation adjustment adapter is invoked immediately after each immutable valuation event is saved. It handles valued receipts, waste, stock-count reductions and evidence-backed count gains. A missing/inactive/currency-incompatible account mapping creates a BLOCKED source posting and attempt; it does not prevent the operational stock movement. A Manager can correct the mapping and retry the source event. Replaying the same request cannot create a second journal.
+PostgreSQL V45 and SQLite V39 expand the source-posting type constraints to include `INVENTORY_ADJUSTMENT` and the supported valuation event types. The SQLite migration rebuilds the source-posting and attempt-history tables while copying every existing row and restoring indexes/constraints. The existing inventory valuation adjustment adapter is invoked immediately after each immutable valuation event is saved. It handles valued receipts, waste, stock-count reductions and evidence-backed count gains. A missing/inactive/currency-incompatible account mapping creates a BLOCKED source posting and attempt; it does not prevent the operational stock movement. A Manager can correct the mapping and retry the source event. Replaying the same request cannot create a second journal.
 
 The adapter deliberately excludes location transfers because they do not change total inventory value, and excludes opening valuation because that is captured by the explicit opening-balance batch. Actual sale issues continue through the separate Stage C2a COGS adapter; estimated shortage costs never credit Inventory Asset.
 
