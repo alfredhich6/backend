@@ -84,7 +84,7 @@ public class AccountingPurchasingPostingService {
     public void postSupplierCreditNote(SupplierCreditNote creditNote,String actor) {
         StringBuilder value=new StringBuilder("SUPPLIER_CREDIT_NOTE|").append(creditNote.getId())
             .append("|").append(creditNote.getCreditNoteNumber()).append("|").append(creditNote.getCreditDate())
-            .append("|").append(creditNote.getCurrency()).append("|").append(creditNote.getTaxCreditAmount())
+            .append("|").append(creditNote.getCurrency()).append("|").append(creditNote.getSupplierInvoice().getTaxTreatment()).append("|").append(creditNote.getTaxCreditAmount())
             .append("|").append(creditNote.getTotalCreditAmount());
         for(var line:creditNote.getLines()) {
             value.append("|").append(line.getId()).append("|").append(line.getSupplierInvoiceLine().getId())
@@ -136,14 +136,14 @@ public class AccountingPurchasingPostingService {
             return BuildResult.blocked("Only recorded supplier credit notes can be posted to the accounting ledger.");
         if(creditNote.getCurrency()==null||!creditNote.getCurrency().matches("[A-Z]{3}"))
             return BuildResult.blocked("The supplier credit note has no valid recorded currency.");
+        SupplierInvoice invoice=creditNote.getSupplierInvoice();
+        if(invoice==null||!creditNote.getSupplier().getId().equals(invoice.getSupplier().getId()))
+            return BuildResult.blocked("The supplier credit note is not linked to an invoice for the same supplier.");
         BigDecimal taxCredit=creditNote.getTaxCreditAmount()==null?ZERO:creditNote.getTaxCreditAmount().setScale(2,RoundingMode.HALF_UP);
         if(taxCredit.signum()>0&&!"RECOVERABLE".equals(invoice.getTaxTreatment()))
             return BuildResult.blocked("Supplier credit-note tax can only reverse tax originally posted to the recoverable purchase-tax asset. Non-recoverable tax credits require inventory/COGS allocation; no value is inferred.");
         if(taxCredit.signum()>0&&invoice.getTaxAmount().compareTo(taxCredit)<0)
             return BuildResult.blocked("The supplier credit-note tax credit exceeds the original invoice tax.");
-        SupplierInvoice invoice=creditNote.getSupplierInvoice();
-        if(invoice==null||!creditNote.getSupplier().getId().equals(invoice.getSupplier().getId()))
-            return BuildResult.blocked("The supplier credit note is not linked to an invoice for the same supplier.");
         if(!creditNote.getCurrency().equals(invoice.getCurrency()))
             return BuildResult.blocked("The supplier credit note and invoice currencies differ; no exchange rate is inferred.");
         LedgerSourcePosting invoicePosting=postings.findBySourceTypeAndSourceReferenceAndEventType(
