@@ -28,16 +28,19 @@ public class SupplierPaymentService {
     private final SupplierPaymentAllocationRepository allocations;
     private final SupplierInvoiceRepository invoices;
     private final SupplierCreditNoteRepository credits;
-    private final PurchaseOrderRepository orders;\n    private final AccountingPurchasingPostingService accountingPosting;
+    private final PurchaseOrderRepository orders;
+    private final AccountingPurchasingPostingService accountingPosting;
 
     public SupplierPaymentService(SupplierPaymentRepository payments,
             SupplierPaymentAllocationRepository allocations, SupplierInvoiceRepository invoices,
-            SupplierCreditNoteRepository credits, PurchaseOrderRepository orders,\n            AccountingPurchasingPostingService accountingPosting) {
+            SupplierCreditNoteRepository credits, PurchaseOrderRepository orders,
+            AccountingPurchasingPostingService accountingPosting) {
         this.payments = payments;
         this.allocations = allocations;
         this.invoices = invoices;
         this.credits = credits;
-        this.orders = orders;\n        this.accountingPosting = accountingPosting;
+        this.orders = orders;
+        this.accountingPosting = accountingPosting;
     }
 
     @Transactional(readOnly = true)
@@ -108,7 +111,9 @@ public class SupplierPaymentService {
         } catch (IllegalArgumentException failure) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, failure.getMessage(), failure);
         }
-        SupplierPayment saved = payments.saveAndFlush(payment);\n        accountingPosting.postSupplierPayment(saved, actor);\n        return view(saved);
+        SupplierPayment saved = payments.saveAndFlush(payment);
+        accountingPosting.postSupplierPayment(saved, actor);
+        return view(saved);
     }
 
     @Transactional(readOnly = true)
