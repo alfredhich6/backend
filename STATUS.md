@@ -745,3 +745,14 @@ This update supersedes earlier entries in this document that describe discount/r
 - Report includes posted journals through the effective-date cutoff, account debit/credit balances, per-currency totals and explicit accounting-basis limitations. Drafts and future-effective journals are excluded; no cross-currency total is calculated.
 - Frontend panel merged in frontend PR #137. GitHub Pages deployment run #53144112166 passed.
 - Local Windows SQLite/browser verification remains deferred.
+
+
+## Accounting — expense tax treatment (implementation branch, 2027-01-01)
+
+- Added per-expense tax treatment: NONE, RECOVERABLE or NON_RECOVERABLE.
+- Recoverable tax is posted to an explicitly mapped asset account; non-recoverable tax is included in the operating expense amount. Gross payable remains net plus tax.
+- Missing treatment on tax-bearing expense bills remains BLOCKED; no tax classification is inferred.
+- PostgreSQL V50 and SQLite V44 add the persisted field with a safe NONE default for existing rows.
+- Integration tests cover both explicit treatments and the unspecified blocked path. Backend exact-head CI is pending.
+- Frontend entry/display controls are not yet implemented. Supplier inventory invoice tax remains a later, separate item-allocation task.
+- Local Windows SQLite/browser verification remains deferred.
