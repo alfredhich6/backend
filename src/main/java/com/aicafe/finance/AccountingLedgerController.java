@@ -28,6 +28,8 @@ public class AccountingLedgerController {
     public LedgerAccount createAccount(@Valid @RequestBody AccountRequest r,Authentication a){return service.createAccount(r.code(),r.name(),r.type(),r.currency(),a.getName());}
     @PostMapping("/accounts/{id}/deactivate")
     public LedgerAccount deactivate(@PathVariable UUID id,Authentication a){return service.deactivateAccount(id,a.getName());}
+    @GetMapping("/trial-balance")
+    public AccountingLedgerService.TrialBalanceView trialBalance(@RequestParam(required=false) LocalDate asOfDate){return service.trialBalance(asOfDate);}
     @GetMapping("/journals")
     public List<AccountingLedgerService.JournalView> journals(@RequestParam LocalDate fromDate,@RequestParam LocalDate toDate){return service.journals(fromDate,toDate);}
     @PostMapping("/journals") @ResponseStatus(HttpStatus.CREATED)
