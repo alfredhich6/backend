@@ -90,11 +90,11 @@ class AccountingPurchasingPostingIntegrationTest {
 
 
     private void seedPostedInvoiceJournal(String invoiceId,String payableAccountId,String clearingAccountId) throws Exception {
-        String journalBody="{\\"effectiveDate\\":\\""+today()+"\\",\\"currency\\":\\"EUR\\","
-            + "\\"description\\":\\"Matched supplier invoice fixture\\",\\"sourceType\\":\\"MANUAL\\","
-            + "\\"sourceReference\\":\\""+invoiceId+"\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\","
-            + "\\"lines\\":[{\\"accountId\\":\\""+clearingAccountId+"\\",\\"description\\":\\"Receipt clearing\\",\\"debit\\":12.50,\\"credit\\":0},"
-            + "{\\"accountId\\":\\""+payableAccountId+"\\",\\"description\\":\\"Supplier payable\\",\\"debit\\":0,\\"credit\\":12.50}]}";
+        String journalBody="{\"effectiveDate\":\""+today()+"\",\"currency\":\"EUR\","
+            + "\"description\":\"Matched supplier invoice fixture\",\"sourceType\":\"MANUAL\","
+            + "\"sourceReference\":\""+invoiceId+"\",\"requestId\":\""+UUID.randomUUID()+"\","
+            + "\"lines\":[{\"accountId\":\""+clearingAccountId+"\",\"description\":\"Receipt clearing\",\"debit\":12.50,\"credit\":0},"
+            + "{\"accountId\":\""+payableAccountId+"\",\"description\":\"Supplier payable\",\"debit\":0,\"credit\":12.50}]}";
         String journalId=postId("/api/v1/staff/finance/accounting/journals",journalBody);
         mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+journalId+"/post")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
