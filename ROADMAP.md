@@ -531,9 +531,19 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Add the effective-dated `PURCHASE_TAX_RECOVERABLE` asset mapping key.
 - [x] Add PostgreSQL V50 and SQLite V44 migrations.
 - [x] Add integration coverage for recoverable, non-recoverable and unspecified tax paths, including journal line amounts.
-- [ ] Exact-head backend CI and review pending.
-- [ ] Frontend expense-entry tax treatment selector and display pending.
+- [x] Backend PR #115 merged as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI #53144960091 and post-merge CI #53145200443 passed.
+- [x] Frontend PR #140 merged as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI #53145079630 and Pages deployment #53145235670 passed.
 - [ ] Supplier invoice/credit-note tax treatment remains separate follow-up: non-recoverable inventory tax needs item/receipt allocation so Inventory valuation and GL remain aligned.
 - [ ] Local Windows SQLite/browser verification remains deferred.
 
 Tax classification must be selected from the supplier document and the café's applicable accounting/tax policy. The application does not determine legal recoverability or calculate statutory rates.
+
+
+## Accounting — explicit expense-bill tax treatment completed (2027-01-01)
+
+- [x] Backend PR #115 merged to `main` as `3b009b504eb91e67ac1624b2820aae66c577dfb6`; exact-head CI #53144960091 and post-merge CI #53145200443 passed.
+- [x] Frontend PR #140 merged to `main` as `4f9bd3b09dbdd8346124289368b2da317823c01b`; exact-head CI #53145079630 and GitHub Pages deployment #53145235670 passed.
+- [x] Zero-tax bills use NONE; tax-bearing bills require explicit RECOVERABLE or NON_RECOVERABLE treatment. Recoverable tax uses the effective-dated PURCHASE_TAX_RECOVERABLE asset mapping; non-recoverable tax is included in expense cost.
+- [x] Existing bill rows receive NONE without changing historical amounts; legacy zero-tax source-posting fingerprints remain compatible.
+- [ ] Supplier inventory invoice/credit-note tax remains deferred until non-recoverable tax can be allocated to receipt lines and Inventory valuation without divergence.
+- [ ] Local Windows SQLite/browser verification remains deferred.
