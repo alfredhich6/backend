@@ -160,6 +160,56 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(jsonPath("$[1].outcome").value("POSTED"));
     }
 
+    @Test void supplierCreditNoteReducesPostedPayableAndRetriesExactlyOnce() throws Exception {
+        String invoiceId=recordedInvoice("credit-note");
+        String payable=account("2102","Supplier payable credit note","LIABILITY");
+        String clearing=account("2191","Inventory receipt clearing credit note","LIABILITY");
+        seedPostedInvoiceJournal(invoiceId,payable,clearing);
+        mapping("SUPPLIER_PAYABLE",payable);
+
+        JsonNode invoice=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/invoices/"+invoiceId)
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String invoiceLineId=invoice.path("lines").get(0).path("id").asText();
+        String creditId=postId("/api/v1/staff/purchasing/credit-notes",
+            "{\"supplierInvoiceId\":\""+invoiceId+"\",\"creditNoteNumber\":\"CN-LEDGER-001\","
+                +"\"creditDate\":\""+today()+"\",\"taxCreditAmount\":0,"
+                +"\"lines\":[{\"supplierInvoiceLineId\":\""+invoiceLineId+"\",\"creditedQuantity\":2,\"creditAmount\":5.00}]}");
+
+        mvc.perform(post("/api/v1/staff/purchasing/credit-notes/"+creditId+"/record")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("RECORDED"));
+
+        MvcResult blockedResult=mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
+        JsonNode blocked=sourcePosting(mapper.readTree(blockedResult.getResponse().getContentAsString()),"SUPPLIER_CREDIT_NOTE");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",blocked.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(blocked.path("detail").asText().contains("SUPPLIER_CREDIT_NOTE_ADJUSTMENT"));
+
+        String adjustment=account("6099","Supplier credit note adjustment","EXPENSE");
+        mapping("SUPPLIER_CREDIT_NOTE_ADJUSTMENT",adjustment);
+        String postingId=blocked.path("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/journals").param("fromDate",today()).param("toDate",today())
+            .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].sourceType").value("SUPPLIER_CREDIT_NOTE"))
+            .andExpect(jsonPath("$[0].sourceReference").value(creditId))
+            .andExpect(jsonPath("$[0].lines.length()").value(2))
+            .andExpect(jsonPath("$[0].lines[0].debit").value(5.00))
+            .andExpect(jsonPath("$[0].lines[1].credit").value(5.00));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/"+postingId+"/attempts")
+            .with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+    }
+
     private JsonNode sourcePosting(JsonNode rows,String sourceType) {
         for(JsonNode row:rows)if(sourceType.equals(row.path("sourceType").asText()))return row;
         throw new AssertionError("Missing source posting "+sourceType);
