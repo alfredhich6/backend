@@ -479,10 +479,6 @@ class InventoryStockMovementIntegrationTest {
         String inventory = createAccount("1200", "Inventory asset", "ASSET");
         String receiptClearing = createAccount("2100", "Inventory receipt clearing", "LIABILITY");
         String shrinkage = createAccount("5200", "Inventory shrinkage", "EXPENSE");
-        createMapping("INVENTORY_ASSET", inventory);
-        createMapping("INVENTORY_RECEIPT_CLEARING", receiptClearing);
-        createMapping("INVENTORY_SHRINKAGE", shrinkage);
-
         UUID receiptRequest = UUID.randomUUID();
         String receipt = """
             {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
@@ -495,6 +491,24 @@ class InventoryStockMovementIntegrationTest {
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(receipt))
             .andExpect(status().isCreated());
+
+        MvcResult blockedRows = mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn();
+        JsonNode blockedPosting = mapper.readTree(blockedRows.getResponse().getContentAsString()).get(0);
+        assertEquals("INVENTORY_ADJUSTMENT", blockedPosting.path("sourceType").asText());
+        assertEquals("BLOCKED", blockedPosting.path("status").asText());
+
+        createMapping("INVENTORY_ASSET", inventory);
+        createMapping("INVENTORY_RECEIPT_CLEARING", receiptClearing);
+        createMapping("INVENTORY_SHRINKAGE", shrinkage);
+        String postingId = blockedPosting.path("id").asText();
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + postingId + "/retry")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + postingId + "/retry")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
 
         MvcResult receiptJournals = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
                 .param("fromDate", LocalDate.now().toString()).param("toDate", LocalDate.now().toString())
