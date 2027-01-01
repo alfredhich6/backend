@@ -245,17 +245,18 @@ class AccountingPurchasingPostingIntegrationTest {
 
     
     @Test void reconciliationKeepsCurrenciesSeparateAndUsesHistoricalPayableMappingPerJournalDate() throws Exception {
-        LocalDate yesterday=LocalDate.now(ZoneOffset.UTC).minusDays(1);
+        LocalDate current=LocalDate.now(ZoneOffset.UTC);
+        LocalDate next=current.plusDays(1);
         String oldPayable=account("2195","Historical supplier payable","LIABILITY");
         String newPayable=account("2196","Current supplier payable","LIABILITY");
         String clearing=account("2197","Reconciliation clearing","ASSET");
-        mapping("SUPPLIER_PAYABLE",oldPayable,yesterday);
-        postedJournal(yesterday,"EUR",clearing,oldPayable,"12.50");
-        mapping("SUPPLIER_PAYABLE",newPayable,LocalDate.now(ZoneOffset.UTC));
-        postedJournal(LocalDate.now(ZoneOffset.UTC),"USD",clearing,newPayable,"7.25");
+        mapping("SUPPLIER_PAYABLE",oldPayable,current);
+        postedJournal(current,"EUR",clearing,oldPayable,"12.50");
+        mapping("SUPPLIER_PAYABLE",newPayable,next);
+        postedJournal(next,"USD",clearing,newPayable,"7.25");
 
         mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
-            .param("asOfDate",today()).with(user(manager()).roles("MANAGER")))
+            .param("asOfDate",next.toString()).with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.currencies.length()").value(2))
             .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
@@ -266,13 +267,47 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(jsonPath("$.currencies[1].postedSubledgerBalance").value(0.00))
             .andExpect(jsonPath("$.currencies[1].postedGeneralLedgerBalance").value(7.25))
             .andExpect(jsonPath("$.currencies[1].difference").value(-7.25));
-        
+
         mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
-            .param("asOfDate",yesterday.toString()).with(user(manager()).roles("MANAGER")))
+            .param("asOfDate",current.toString()).with(user(manager()).roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.currencies.length()").value(1))
             .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
             .andExpect(jsonPath("$.currencies[0].postedGeneralLedgerBalance").value(12.50));
+    }
+
+    @Test void reconciliationReportsUnmappedWhenPostedSupplierLiabilityHasNoPayableMapping() throws Exception {
+        String invoiceId=recordedInvoice("unmapped-reconciliation");
+        String payable=account("2198","Unmapped supplier payable","LIABILITY");
+        String clearing=account("2199","Unmapped receipt clearing","LIABILITY");
+        seedPostedInvoiceJournal(invoiceId,payable,clearing);
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
+            .param("asOfDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies.length()").value(1))
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].postedSubledgerBalance").value(12.50))
+            .andExpect(jsonPath("$.currencies[0].postedGeneralLedgerBalance").doesNotExist())
+            .andExpect(jsonPath("$.currencies[0].difference").doesNotExist())
+            .andExpect(jsonPath("$.currencies[0].status").value("UNMAPPED"));
+    }
+
+    @Test void reconciliationShowsManualPayableJournalAsAnExplicitSubledgerDifference() throws Exception {
+        String payable=account("2200","Manual payable control","LIABILITY");
+        String clearing=account("2201","Manual payable clearing","ASSET");
+        mapping("SUPPLIER_PAYABLE",payable);
+        postedJournal(LocalDate.now(ZoneOffset.UTC),"EUR",clearing,payable,"9.00");
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
+            .param("asOfDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies.length()").value(1))
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].postedSubledgerBalance").value(0.00))
+            .andExpect(jsonPath("$.currencies[0].postedGeneralLedgerBalance").value(9.00))
+            .andExpect(jsonPath("$.currencies[0].difference").value(-9.00))
+            .andExpect(jsonPath("$.currencies[0].status").value("DIFFERENCE"));
     }
 
     private JsonNode sourcePosting(JsonNode rows,String sourceType) {
