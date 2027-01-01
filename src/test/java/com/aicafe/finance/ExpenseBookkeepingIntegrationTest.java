@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,12 +120,14 @@ class ExpenseBookkeepingIntegrationTest {
 
     @Test
     void expenseReportSeparatesIncurredBillsAndPaymentsByCurrency() throws Exception {
+        LocalDate reportEnd = LocalDate.now(ZoneOffset.UTC);
+        LocalDate reportStart = reportEnd.minusMonths(1).withDayOfMonth(1);
         MvcResult eurBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"description":"Coffee beans","category":"INGREDIENTS","incurredDate":"2026-12-01","dueDate":"2026-12-31","currency":"EUR","netAmount":100.00,"taxAmount":7.00,"grossAmount":107.00,"recurring":false}
-                    """))
+                    {"description":"Coffee beans","category":"INGREDIENTS","incurredDate":"%s","dueDate":"%s","currency":"EUR","netAmount":100.00,"taxAmount":7.00,"grossAmount":107.00,"recurring":false}
+                    """.formatted(reportStart, reportEnd.plusDays(5))))
             .andExpect(status().isCreated())
             .andReturn();
         String eurBillId = mapper.readTree(eurBillResult.getResponse().getContentAsString()).get("id").asText();
@@ -144,16 +147,16 @@ class ExpenseBookkeepingIntegrationTest {
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"description":"Electricity","category":"UTILITIES","incurredDate":"2026-12-15","dueDate":"2026-12-20","currency":"GBP","netAmount":50.00,"taxAmount":10.00,"grossAmount":60.00,"recurring":true}
-                    """))
+                    {"description":"Electricity","category":"UTILITIES","incurredDate":"%s","dueDate":"%s","currency":"GBP","netAmount":50.00,"taxAmount":10.00,"grossAmount":60.00,"recurring":true}
+                    """.formatted(reportStart.plusDays(14), reportEnd.minusDays(1))))
             .andExpect(status().isCreated());
 
         MvcResult oldBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                    {"description":"Old insurance bill","category":"INSURANCE","incurredDate":"2026-11-15","dueDate":"2026-11-30","currency":"JPY","netAmount":45.00,"taxAmount":5.00,"grossAmount":50.00,"recurring":false}
-                    """))
+                    {"description":"Old insurance bill","category":"INSURANCE","incurredDate":"%s","dueDate":"%s","currency":"JPY","netAmount":45.00,"taxAmount":5.00,"grossAmount":50.00,"recurring":false}
+                    """.formatted(reportStart.minusDays(16), reportStart.minusDays(1))))
             .andExpect(status().isCreated())
             .andReturn();
         String oldBillId = mapper.readTree(oldBillResult.getResponse().getContentAsString()).get("id").asText();
@@ -164,7 +167,7 @@ class ExpenseBookkeepingIntegrationTest {
             .andExpect(status().isCreated());
 
         mvc.perform(get("/api/v1/staff/finance/expense-report")
-                .param("fromDate", "2026-12-01").param("toDate", "2026-12-31").param("timeZone", "UTC")
+                .param("fromDate", reportStart.toString()).param("toDate", reportEnd.toString()).param("timeZone", "UTC")
                 .with(user("finance-owner").roles("MANAGER")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.billCount").value(2))

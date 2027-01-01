@@ -641,3 +641,13 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Frontend PR #121 merged as `6006c8d386792aa13e2bcf04ab20c6d6559cbaa6`; exact-head CI passed (run 53011604587) and post-merge frontend workflow passed (run 53011869349).
 - [ ] Local Windows SQLite/browser verification remains deferred.
 - [ ] Stage C2b: post other valued inventory events (receipts, waste, count adjustments and evidence-backed count gains) with explicit offset mappings. Opening valuation must be represented by the opening-balance batch; transfers must not change total inventory value; base-currency revaluation needs an explicit accounting policy before posting.
+
+
+## Accounting — Stage C2b Inventory valuation event wiring (backend PR in progress, 2027-01-01)
+
+- Added PostgreSQL V45 and SQLite V39 migrations to allow `INVENTORY_ADJUSTMENT` source events while copying all existing source-posting and attempt-history rows forward.\n- The existing `AccountingInventoryAdjustmentPostingService` is now wired into `InventoryValuationService` so each saved priced receipt, waste and stock-count valuation event is offered to the ledger adapter in the same transaction.
+- Priced receipts debit Inventory Asset and credit Inventory Receipt Clearing; valued waste/count reductions debit Inventory Shrinkage and credit Inventory Asset; evidence-backed count gains use the configured adjustment-gain account.
+- Existing actual SALE_ISSUE COGS posting remains separate. Estimated shortage COGS is not posted as an Inventory Asset reduction. Location transfers do not change total Inventory value and do not create GL journals.
+- Added backend integration coverage for priced receipt posting, same-request retry idempotency, waste posting, and transfer exclusion.
+- Exact-head CI is pending. Local Windows SQLite/browser testing remains deferred.
+
