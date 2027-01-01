@@ -512,6 +512,13 @@ class InventoryStockMovementIntegrationTest {
                     {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":500,"reason":"Spillage"}
                     """.formatted(UUID.randomUUID(), ingredientId, sourceId)))
             .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/inventory/counts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":9000,"reason":"Physical count"}
+                    """.formatted(UUID.randomUUID(), ingredientId, sourceId)))
+            .andExpect(status().isCreated());
         mvc.perform(post("/api/v1/staff/inventory/transfers")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -523,9 +530,13 @@ class InventoryStockMovementIntegrationTest {
         MvcResult finalJournals = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
                 .param("fromDate", LocalDate.now().toString()).param("toDate", LocalDate.now().toString())
                 .with(user("stock-manager").roles("MANAGER")))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(3)).andReturn();
         JsonNode rows = mapper.readTree(finalJournals.getResponse().getContentAsString());
-        JsonNode wasteJournal = rows.get(0);
+        JsonNode countJournal = rows.get(0);
+        assertEquals("INVENTORY_ADJUSTMENT", countJournal.path("sourceType").asText());
+        assertEquals(1.25, countJournal.path("lines").get(0).path("debit").asDouble(), 0.000001);
+        assertEquals(1.25, countJournal.path("lines").get(1).path("credit").asDouble(), 0.000001);
+        JsonNode wasteJournal = rows.get(1);
         assertEquals("INVENTORY_ADJUSTMENT", wasteJournal.path("sourceType").asText());
         assertEquals(1.25, wasteJournal.path("lines").get(0).path("debit").asDouble(), 0.000001);
         assertEquals(1.25, wasteJournal.path("lines").get(1).path("credit").asDouble(), 0.000001);
