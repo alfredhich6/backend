@@ -73,7 +73,7 @@ class SupplierCreditNoteIntegrationTest {
             .andExpect(status().isCreated());
         String invoiceId = postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"INV-CREDIT-" + suffix
-                + "\",\"invoiceDate\":\"2026-12-31\",\"taxAmount\":2.38,\"lines\":[{\"purchaseOrderLineId\":\""
+                + "\",\"invoiceDate\":\"2026-12-31\",\"taxAmount\":2.38,\"taxTreatment\":\"RECOVERABLE\",\"lines\":[{\"purchaseOrderLineId\":\""
                 + orderLineId + "\",\"quantity\":5,\"unitPrice\":2.50}]}");
         MvcResult recorded = mvc.perform(post("/api/v1/staff/purchasing/invoices/" + invoiceId + "/record")
                 .with(user(manager()).roles("MANAGER")).with(csrf()))
