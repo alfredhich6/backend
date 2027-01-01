@@ -15,7 +15,11 @@ public class AccountingLedgerController {
     private final AccountingLedgerService service;
     private final AccountingConfigurationService configuration;
     private final AccountingSalesPostingService salesPosting;
-    public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration,AccountingSalesPostingService salesPosting){this.service=service;this.configuration=configuration;this.salesPosting=salesPosting;}
+    private final AccountingPayableReconciliationService payableReconciliation;
+    public AccountingLedgerController(AccountingLedgerService service,AccountingConfigurationService configuration,
+            AccountingSalesPostingService salesPosting,AccountingPayableReconciliationService payableReconciliation){
+        this.service=service;this.configuration=configuration;this.salesPosting=salesPosting;this.payableReconciliation=payableReconciliation;
+    }
     @GetMapping("/accounts") public List<LedgerAccount> accounts(){return service.accounts();}
     @PostMapping("/accounts") @ResponseStatus(HttpStatus.CREATED)
     public LedgerAccount createAccount(@Valid @RequestBody AccountRequest r,Authentication a){return service.createAccount(r.code(),r.name(),r.type(),r.currency(),a.getName());}
@@ -37,6 +41,9 @@ public class AccountingLedgerController {
     @GetMapping("/opening-balances") public List<AccountingConfigurationService.OpeningBalanceView> openingBalances(){return configuration.openingBalances();}
     @PostMapping("/opening-balances") @ResponseStatus(HttpStatus.CREATED)
     public AccountingConfigurationService.OpeningBalanceView createOpeningBalance(@Valid @RequestBody AccountingConfigurationService.OpeningBalanceRequest r,Authentication a){return configuration.createOpeningBalance(r,a.getName());}
+    @GetMapping("/payables/reconciliation")
+    public AccountingPayableReconciliationService.ReconciliationView payableReconciliation(
+            @RequestParam(required=false) LocalDate asOfDate){return payableReconciliation.reconcile(asOfDate);}
     @GetMapping("/source-postings") public List<AccountingSalesPostingService.SourcePostingView> sourcePostings(){return salesPosting.sourcePostings();}
     @GetMapping("/source-postings/{id}/attempts") public List<AccountingSalesPostingService.AttemptView> sourcePostingAttempts(@PathVariable UUID id){return salesPosting.attempts(id);}
     @PostMapping("/source-postings/{id}/retry") public AccountingSalesPostingService.SourcePostingView retrySourcePosting(@PathVariable UUID id,Authentication a){return salesPosting.retry(id,a.getName());}

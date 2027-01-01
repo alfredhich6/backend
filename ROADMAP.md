@@ -418,10 +418,10 @@ This update supersedes earlier entries in this document that describe discount/r
 
 ## Purchasing-to-ledger source postings
 
-- [x] Supplier payment postings: debit Supplier Payable and credit the configured Cash/Bank account, using original currency, immutable payment allocations, source-posting attempts and safe Manager retry (PR in review).
-- [ ] Supplier invoice recognition and receipt-clearing reconciliation. Do not recognize invoice liabilities until receipt/cost evidence is sufficient; explicitly block unmatched or unsupported cases.
-- [ ] Supplier credit-note postings and their effect on supplier payable / inventory clearing.
-- [ ] Reconcile supplier payable ledger balances to Purchasing invoice, credit and payment subledgers.
+- [x] Supplier payment postings: debit Supplier Payable and credit the configured Cash/Bank account, using original currency, immutable payment allocations, source-posting attempts and safe Manager retry (backend PR #104 merged).
+- [x] Supplier invoice recognition and receipt-clearing reconciliation; recognize only when receipt/cost evidence is sufficient and block unmatched or unsupported cases (backend PR #105 merged).
+- [x] Supplier credit-note postings reduce Supplier Payable through an explicit adjustment mapping; physical returns remain separate Inventory movements (backend PR #107 merged).
+- [ ] Complete supplier payable reconciliation UI, export and persisted reconciliation history; backend read-only reconciliation API is in implementation.
 
 
 ## Accounting — Stage C3a supplier invoice recognition (in progress, 2027-01-01)
@@ -432,7 +432,7 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Block drafts, voids, discrepancies, pending/unvalued receipts, foreign-currency mismatches and non-zero tax until explicit tax treatment/mapping is implemented.
 - [x] Add Manager retry for blocked supplier invoice postings; later receipts can resolve a previously pending invoice without altering its recorded invoice payload.
 - [ ] Add explicit tax treatment and mapped recoverable/non-recoverable tax accounts.
-- [x] Add supplier credit-note journals (PR #107 in review); [ ] complete supplier payable subledger reconciliation.
+- [x] Add supplier credit-note journals (backend PR #107 merged); [ ] complete supplier payable subledger reconciliation UI, export and persisted reconciliation history.
 - [x] Supplier invoice recognition merged in PR #105; exact-head CI #53127573048 and post-merge CI #53127850430 passed. Local SQLite/browser testing remains deferred.
 
 
@@ -466,3 +466,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] PostgreSQL and SQLite source-type migrations and an integration test for blocked-then-retried posting/idempotency are included.
 - [ ] Exact-head CI, review and merge pending.
 - [ ] Local SQLite/browser verification remains deferred.
+
+
+## Accounting — supplier payable reconciliation (backend implementation in progress, 2027-01-01)
+
+- [x] Add a Manager-authenticated, read-only as-of reconciliation endpoint at `GET /api/v1/staff/finance/accounting/payables/reconciliation`.
+- [x] Calculate the supplier subledger from POSTED supplier invoice, credit-note and payment source events only; expose missing/BLOCKED source postings separately.
+- [x] Calculate the GL liability balance as credits less debits on the historically effective `SUPPLIER_PAYABLE` mapped account, preserving currency separation.
+- [x] Report supplier-level posted balances, per-currency subledger/GL totals, differences and explicit UNMAPPED / RECONCILED / DIFFERENCE states.
+- [x] Add integration coverage for a supplier invoice and credit note reconciling to the posted control account.
+- [ ] Run exact-head backend CI, review edge cases and merge only after CI passes.
+- [ ] Add Manager Finance UI, reconciliation history and export after the API contract is verified.
+- [ ] Local Windows SQLite/browser testing remains deferred.
