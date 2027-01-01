@@ -560,3 +560,18 @@ Tax classification must be selected from the supplier document and the café's a
 - [ ] Exact-head CI and review pending.
 - [ ] Frontend tax treatment selector and credit-note warning pending.
 - [ ] Local Windows SQLite migration and browser verification deferred.
+
+
+## Accounting — non-recoverable supplier tax allocation (implementation in progress, 2027-01-01)
+
+- [x] Allocate invoice-header tax proportionally across matched invoice lines and then across the receipt quantities covered by each invoice line, preserving cents without over-allocation.
+- [x] For a fully valued, base-currency-matched receipt whose location has had no subsequent stock issue, waste, count reduction or transfer-out, capitalize its allocated non-recoverable tax into the current moving-average inventory value.
+- [x] Debit the mapped Inventory asset for non-recoverable invoice tax and include the amount in supplier payable; record an immutable valuation event without a duplicate inventory adjustment journal.
+- [x] Keep the invoice BLOCKED if any stock movement after the linked receipt has consumed or transferred stock, because the consumed share cannot yet be reconstructed safely.
+- [x] Add integration tests for fully remaining stock, stock consumed before invoice recognition, and unvalued receipts.
+- [ ] Extend cost-component tracking so invoices can be recognized after stock has been consumed, splitting the tax component between remaining Inventory and previously recognized COGS/shrinkage.
+- [ ] Support non-recoverable supplier credit-note tax reversals against the same cost component, including returned goods and consumed-stock adjustments.
+- [ ] Exact-head CI, review and merge pending.
+- [ ] Local Windows SQLite and browser verification deferred.
+
+This first phase is deliberately conservative: it supports capitalization only while the linked receipt stock remains untouched in its receipt location. It does not infer a consumed-stock allocation or permit a non-recoverable tax credit note.
