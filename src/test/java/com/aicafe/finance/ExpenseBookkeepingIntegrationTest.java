@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,7 +120,7 @@ class ExpenseBookkeepingIntegrationTest {
 
     @Test
     void expenseReportSeparatesIncurredBillsAndPaymentsByCurrency() throws Exception {
-        LocalDate reportEnd = LocalDate.now();
+        LocalDate reportEnd = LocalDate.now(ZoneOffset.UTC);
         LocalDate reportStart = reportEnd.minusMonths(1).withDayOfMonth(1);
         MvcResult eurBillResult = mvc.perform(post("/api/v1/staff/finance/expenses")
                 .with(user("finance-owner").roles("MANAGER")).with(csrf())
