@@ -35,7 +35,8 @@ class AccountingPurchasingPostingIntegrationTest {
     @Autowired SupplierRepository suppliers;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
-    @Autowired ObjectMapper mapper;\n    @Autowired LedgerSourcePostingRepository sourcePostings;
+    @Autowired ObjectMapper mapper;
+    @Autowired LedgerSourcePostingRepository sourcePostings;
 
     @BeforeEach void setup() {
         DatabaseTestData.clear(jdbc);
