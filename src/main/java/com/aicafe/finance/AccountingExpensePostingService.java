@@ -81,6 +81,10 @@ public class AccountingExpensePostingService {
         if (net.signum() <= 0 || net.add(tax).compareTo(gross) != 0)
             return BuildResult.blocked("The expense bill must have a positive net amount and gross equal to net plus recorded tax.");
 
+        if (tax.signum() > 0 && !"RECOVERABLE".equals(bill.getTaxTreatment())
+                && !"NON_RECOVERABLE".equals(bill.getTaxTreatment()))
+            return BuildResult.blocked("Recorded expense tax requires an explicit RECOVERABLE or NON_RECOVERABLE treatment before accounting can post it.");
+
         Resolution expense = resolveExpenseCategory(bill.getCategory(), date, currency);
         if (!expense.ok()) return BuildResult.blocked(expense.detail());
         Resolution payable = resolve("EXPENSE_PAYABLE", date, currency);
@@ -94,8 +98,6 @@ public class AccountingExpensePostingService {
             lines.add(new JournalLine(inputTax.account(), "Recoverable input tax · " + bill.getDescription(), tax, ZERO));
         } else if (tax.signum() > 0 && "NON_RECOVERABLE".equals(bill.getTaxTreatment())) {
             lines.add(new JournalLine(expense.account(), "Operating expense including non-recoverable tax · " + bill.getCategory(), gross, ZERO));
-        } else if (tax.signum() > 0) {
-            return BuildResult.blocked("Recorded expense tax requires an explicit RECOVERABLE or NON_RECOVERABLE treatment before accounting can post it.");
         } else {
             lines.add(new JournalLine(expense.account(), "Operating expense · " + bill.getCategory(), net, ZERO));
         }
