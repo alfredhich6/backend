@@ -793,4 +793,4 @@ This update supersedes earlier entries in this document that describe discount/r
 - Added PostgreSQL V53 and SQLite V47 migrations. Both backfill historical RECEIPT_VALUATION events so existing priced receipts retain their cost provenance.
 - Component records are append-only provenance; no existing stock valuation, COGS, waste or transfer behavior has been changed in this increment.
 - Next: record immutable component allocations for sale issues, waste/count reductions and transfers, then use those allocations to split later invoice tax and supplier credit-note reversals between remaining stock and previously recognized costs.
-- Backend PR is not yet open; exact-head CI and review have not run. Local Windows SQLite/browser verification remains deferred.
+- Backend PR #120 is open. Exact-head CI run #53156450723 was still running at the last check; do not merge until it passes. Local Windows SQLite/browser verification remains deferred.
