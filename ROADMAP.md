@@ -576,3 +576,16 @@ Tax classification must be selected from the supplier document and the café's a
 - [ ] Local Windows SQLite and browser verification deferred.
 
 This first phase is deliberately conservative: it supports capitalization only while the linked receipt stock remains untouched in its receipt location. It does not infer a consumed-stock allocation or permit a non-recoverable tax credit note.
+
+## Accounting — immutable receipt cost-component provenance (in progress, 2027-01-01)
+
+- [x] Add an immutable cost-component record linked to the original receipt valuation event and to its own valuation event.
+- [x] Record the original receipt's base cost and each subsequently capitalized non-recoverable supplier-tax component as separate provenance rows.
+- [x] Backfill historical RECEIPT_VALUATION events into the new component ledger during both PostgreSQL and SQLite migrations.
+- [ ] Add immutable component-allocation rows for sale issues, waste, count reductions and transfers, preserving source receipt lineage under moving weighted-average costing.
+- [ ] Allocate later supplier invoice tax between remaining Inventory and already-issued COGS/shrinkage without changing historical source movements.
+- [ ] Reverse supplier credit-note tax against the same component/allocation lineage, including returned quantities.
+- [ ] Add integration tests for multi-receipt blending, partial consumption, waste, transfers, later tax recognition and credit-note reversal.
+- [ ] Exact-head CI, review and merge pending; local Windows SQLite verification remains deferred.
+
+The new component rows preserve the cost provenance; they do not yet perform stock-consumption or transfer allocation. Until those allocation events exist, the existing conservative block on receipts with subsequent stock movement remains in force.
