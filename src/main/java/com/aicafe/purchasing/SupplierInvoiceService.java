@@ -22,11 +22,13 @@ public class SupplierInvoiceService {
     private final SupplierCreditNoteRepository creditNotes;
     private final SupplierCreditNoteLineRepository creditNoteLines;
     private final SupplierPaymentAllocationRepository paymentAllocations;
+    private final com.aicafe.finance.AccountingPurchasingPostingService accountingPostings;
 
     public SupplierInvoiceService(SupplierInvoiceRepository invoices, SupplierInvoiceLineRepository invoiceLines,
             PurchaseOrderRepository orders, PurchaseOrderReceiptLineRepository receiptLines,
             SupplierCreditNoteRepository creditNotes, SupplierCreditNoteLineRepository creditNoteLines,
-            SupplierPaymentAllocationRepository paymentAllocations) {
+            SupplierPaymentAllocationRepository paymentAllocations,
+            com.aicafe.finance.AccountingPurchasingPostingService accountingPostings) {
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.orders = orders;
@@ -34,6 +36,7 @@ public class SupplierInvoiceService {
         this.creditNotes = creditNotes;
         this.creditNoteLines = creditNoteLines;
         this.paymentAllocations = paymentAllocations;
+        this.accountingPostings = accountingPostings;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +79,7 @@ public class SupplierInvoiceService {
     }
 
     @Transactional
-    public InvoiceView record(UUID id) {
+    public InvoiceView record(UUID id, String actor) {
         SupplierInvoice invoice = requireInvoice(id);
         PurchaseOrder order = lockOrder(invoice.getPurchaseOrder().getId());
         if (!"DRAFT".equals(invoice.getStatus()))
@@ -97,7 +100,9 @@ public class SupplierInvoiceService {
         } catch (IllegalStateException failure) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, failure.getMessage(), failure);
         }
-        return view(invoices.saveAndFlush(invoice));
+        SupplierInvoice saved = invoices.saveAndFlush(invoice);
+        accountingPostings.postSupplierInvoice(saved, actor);
+        return view(saved);
     }
 
     @Transactional
