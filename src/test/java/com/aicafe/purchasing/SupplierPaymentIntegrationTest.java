@@ -77,7 +77,7 @@ class SupplierPaymentIntegrationTest {
         String due = dueDate == null ? "" : ",\"dueDate\":\"" + dueDate + "\"";
         String invoiceId = postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\"" + orderId + "\",\"invoiceNumber\":\"INV-PAY-" + suffix
-                + "\",\"invoiceDate\":\"2026-10-03\"" + due + ",\"taxAmount\":2.38,"
+                + "\",\"invoiceDate\":\"2026-10-03\"" + due + ",\"taxAmount\":2.38,\"taxTreatment\":\"RECOVERABLE\","
                 + "\"lines\":[{\"purchaseOrderLineId\":\"" + orderLineId + "\",\"quantity\":5,\"unitPrice\":2.50}]}");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/" + invoiceId + "/record")
                 .with(user(manager()).roles("MANAGER")).with(csrf()))
