@@ -49,7 +49,7 @@ public class ExpenseBookkeepingService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Supplier does not exist or is inactive"));
         }
         ExpenseBill bill = new ExpenseBill(supplier, r.invoiceNumber(), r.description(), r.category(),
-            r.incurredDate(), r.dueDate(), r.currency(), r.netAmount(), r.taxAmount(), r.grossAmount(), r.recurring(), actor);
+            r.incurredDate(), r.dueDate(), r.currency(), r.netAmount(), r.taxAmount(), r.taxTreatment(), r.grossAmount(), r.recurring(), actor);
         ExpenseBill saved = bills.saveAndFlush(bill);
         accountingPosting.postBill(saved, actor);
         return view(saved);
@@ -77,7 +77,7 @@ public class ExpenseBookkeepingService {
         return new ExpenseView(b.getId(), b.getSupplier()==null?null:b.getSupplier().getId(),
             b.getSupplier()==null?null:b.getSupplier().getName(), b.getInvoiceNumber(), b.getDescription(),
             b.getCategory(), b.getIncurredDate(), b.getDueDate(), b.getCurrency(), b.getNetAmount(),
-            b.getTaxAmount(), b.getGrossAmount(), paid, b.getGrossAmount().subtract(paid), b.getStatus(),
+            b.getTaxAmount(), b.getTaxTreatment(), b.getGrossAmount(), paid, b.getGrossAmount().subtract(paid), b.getStatus(),
             b.isRecurring(), b.getCreatedAt(), b.getCreatedBy(),
             b.getPayments().stream().map(ExpensePaymentView::from).toList());
     }
@@ -94,7 +94,7 @@ public class ExpenseBookkeepingService {
     }
     public record ExpenseView(UUID id, UUID supplierId, String supplierName, String invoiceNumber,
         String description, String category, java.time.LocalDate incurredDate, java.time.LocalDate dueDate,
-        String currency, BigDecimal netAmount, BigDecimal taxAmount, BigDecimal grossAmount,
+        String currency, BigDecimal netAmount, BigDecimal taxAmount, String taxTreatment, BigDecimal grossAmount,
         BigDecimal paidAmount, BigDecimal outstandingAmount, String status, boolean recurring,
         java.time.Instant createdAt, String createdBy, List<ExpensePaymentView> payments) {}
 }
