@@ -43,6 +43,61 @@ public class AccountingLedgerService {
         if(from==null||to==null||to.isBefore(from)||to.isAfter(from.plusYears(5)))throw bad("Provide a valid date range of at most five years");
         return journals.findTop200ByEffectiveDateBetweenOrderByEffectiveDateDescCreatedAtDesc(from,to).stream().map(this::view).toList();
     }
+    @Transactional(readOnly=true)
+    public TrialBalanceView trialBalance(LocalDate requestedAsOfDate) {
+        LocalDate asOfDate=requestedAsOfDate==null?LocalDate.now(java.time.ZoneOffset.UTC):requestedAsOfDate;
+        java.util.Map<String,java.util.Map<UUID,TrialBalanceAccumulator>> byCurrency=new java.util.TreeMap<>();
+        java.util.Map<String,Integer> journalCounts=new java.util.TreeMap<>();
+        for(JournalEntry journal:journals.findAllByStatusAndEffectiveDateLessThanEqualOrderByEffectiveDateAsc("POSTED",asOfDate)) {
+            journalCounts.merge(journal.getCurrency(),1,Integer::sum);
+            java.util.Map<UUID,TrialBalanceAccumulator> accountsForCurrency=
+                byCurrency.computeIfAbsent(journal.getCurrency(),ignored->new java.util.TreeMap<>(
+                    java.util.Comparator.comparing((UUID id)->"")) );
+            for(JournalLine line:journal.getLines()) {
+                LedgerAccount account=line.getAccount();
+                accountsForCurrency.computeIfAbsent(account.getId(),ignored->new TrialBalanceAccumulator(
+                    account.getId(),account.getAccountCode(),account.getName(),account.getAccountType(),account.getNormalBalance()))
+                    .add(line.getDebitAmount(),line.getCreditAmount());
+            }
+        }
+        List<TrialBalanceCurrencyView> currencies=new java.util.ArrayList<>();
+        for(var entry:byCurrency.entrySet()) {
+            List<TrialBalanceAccountView> rows=entry.getValue().values().stream()
+                .sorted(java.util.Comparator.comparing(TrialBalanceAccumulator::accountCode))
+                .map(TrialBalanceAccumulator::view).toList();
+            BigDecimal debit=rows.stream().map(TrialBalanceAccountView::debitBalance).reduce(BigDecimal.ZERO,BigDecimal::add);
+            BigDecimal credit=rows.stream().map(TrialBalanceAccountView::creditBalance).reduce(BigDecimal.ZERO,BigDecimal::add);
+            currencies.add(new TrialBalanceCurrencyView(entry.getKey(),journalCounts.getOrDefault(entry.getKey(),0),
+                rows,debit,credit,debit.subtract(credit),debit.compareTo(credit)==0));
+        }
+        return new TrialBalanceView(asOfDate,currencies,
+            "Posted general-ledger journals only, through the selected effective date. Each currency is reported separately; drafts and unposted source events are excluded. This ledger trial balance does not certify that all operational sources are mapped or that statutory financial statements are complete.");
+    }
+
+    private static final class TrialBalanceAccumulator {
+        private final UUID accountId;
+        private final String accountCode,name,type,normalBalance;
+        private BigDecimal debits=BigDecimal.ZERO,credits=BigDecimal.ZERO;
+        private TrialBalanceAccumulator(UUID id,String code,String name,String type,String normal) {
+            this.accountId=id;this.accountCode=code;this.name=name;this.type=type;this.normalBalance=normal;
+        }
+        private void add(BigDecimal debit,BigDecimal credit) {
+            debits=debits.add(debit);credits=credits.add(credit);
+        }
+        private String accountCode(){return accountCode;}
+        private TrialBalanceAccountView view() {
+            BigDecimal net=debits.subtract(credits);
+            return new TrialBalanceAccountView(accountId,accountCode,name,type,normalBalance,
+                net.signum()>0?net:BigDecimal.ZERO,net.signum()<0?net.negate():BigDecimal.ZERO);
+        }
+    }
+
+    public record TrialBalanceView(LocalDate asOfDate,List<TrialBalanceCurrencyView> currencies,String accountingBasis){}
+    public record TrialBalanceCurrencyView(String currency,int postedJournalCount,List<TrialBalanceAccountView> accounts,
+        BigDecimal totalDebitBalances,BigDecimal totalCreditBalances,BigDecimal difference,boolean balanced){}
+    public record TrialBalanceAccountView(UUID accountId,String accountCode,String accountName,String accountType,
+        String normalBalance,BigDecimal debitBalance,BigDecimal creditBalance){}
+
     @Transactional
     public JournalView createDraft(DraftRequest request,String actor){
         if(request==null||request.requestId()==null||request.effectiveDate()==null||request.description()==null||request.description().isBlank()||request.sourceType()==null||request.sourceType().isBlank()||request.currency()==null)throw bad("Journal date, currency, description, source type and request ID are required");
