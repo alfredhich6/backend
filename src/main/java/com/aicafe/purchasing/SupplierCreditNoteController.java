@@ -46,8 +46,8 @@ public class SupplierCreditNoteController {
     }
 
     @PostMapping("/{id}/record")
-    public SupplierCreditNoteService.CreditNoteView record(@PathVariable UUID id) {
-        return service.record(id);
+    public SupplierCreditNoteService.CreditNoteView record(@PathVariable UUID id, Authentication auth) {
+        return service.record(id, auth.getName());
     }
 
     @PostMapping("/{id}/void")
