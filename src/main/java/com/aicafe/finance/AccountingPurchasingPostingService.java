@@ -69,6 +69,10 @@ public class AccountingPurchasingPostingService {
                 return BuildResult.blocked("A payment allocation does not belong to the payment supplier.");
             if(!currency.equals(invoice.getCurrency()))
                 return BuildResult.blocked("The payment and allocated invoice currencies differ; no exchange rate is inferred.");
+            LedgerSourcePosting invoicePosting=postings.findBySourceTypeAndSourceReferenceAndEventType(
+                "SUPPLIER_INVOICE",invoice.getId().toString(),"INVOICE").orElse(null);
+            if(invoicePosting==null||!"POSTED".equals(invoicePosting.getStatus()))
+                return BuildResult.blocked("Supplier invoice "+invoice.getInvoiceNumber()+" does not yet have a posted accounting journal. Resolve its invoice posting before posting this payment.");
             if("DRAFT".equals(invoice.getStatus())||"VOID".equals(invoice.getStatus()))
                 return BuildResult.blocked("A payment is allocated to a draft or void supplier invoice.");
             if(allocation.getAmount()==null||allocation.getAmount().signum()<=0)
