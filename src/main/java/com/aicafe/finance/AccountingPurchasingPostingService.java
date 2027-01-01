@@ -35,13 +35,13 @@ public class AccountingPurchasingPostingService {
     @Transactional
     public void postSupplierPayment(SupplierPayment payment,String actor) {
         String currency=payment.getCurrency();
-        StringBuilder evidence=new StringBuilder("SUPPLIER_PAYMENT|").append(payment.getId())
-            .append("|").append(payment.getPaymentDate()).append("|").append(currency)
-            .append("|").append(payment.getAmount().toPlainString()).append("|").append(payment.getMethod())
-            .append("|").append(payment.getPayloadFingerprint());
-        payment.getAllocations().forEach(line -> evidence.append("|").append(line.getSupplierInvoice().getId())
-            .append(":").append(line.getAmount().toPlainString()));
-        String fingerprint=hash(evidence.toString());
+        // The Purchasing request fingerprint is persisted with the immutable payment and
+        // already covers the payment date, method, reference, notes and sorted invoice allocations.
+        // Reconstructing it from ORM-loaded associations can produce a different byte sequence
+        // between the initial save and a later retry, incorrectly preventing recovery from BLOCKED.
+        String fingerprint=payment.getPayloadFingerprint();
+        if(fingerprint==null||!fingerprint.matches("[0-9a-f]{64}"))
+            throw new IllegalStateException("The recorded supplier payment has no valid immutable payload fingerprint.");
         process(payment.getId().toString(),payment.getPaymentDate(),currency,fingerprint,actor,()->build(payment));
     }
 
