@@ -379,7 +379,7 @@ public class InventoryValuationService {
             return "The linked supplier receipt has no matching immutable Inventory valuation event.";
         }
         List<InventoryValuationEvent> laterEvents = events
-            .findAllByIngredient_IdAndLocation_IdAndRecordedAtAfterOrderByRecordedAtAsc(
+            .findAllByIngredient_IdAndLocation_IdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(
                 ingredient.getId(), location.getId(), receiptEvent.getRecordedAt());
         if (laterEvents.stream().anyMatch(event -> event.getQuantityDelta() != null
                 && event.getQuantityDelta().signum() < 0)) {
