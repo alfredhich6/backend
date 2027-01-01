@@ -151,7 +151,7 @@ public class InventoryValuationService {
                 + state.getIngredient().getId() + "|" + state.getLocation().getId()).getBytes(StandardCharsets.UTF_8));
             String eventFingerprint = fingerprint(requestFingerprint + "|" + state.getIngredient().getId()
                 + "|" + state.getLocation().getId() + "|" + canonical(oldValue) + "|" + canonical(newValue));
-            events.saveAndFlush(new InventoryValuationEvent(eventRequestId, eventFingerprint,
+            saveAndPostEvent(new InventoryValuationEvent(eventRequestId, eventFingerprint,
                 state.getIngredient(), state.getLocation(), oldValue, newValue, state.getQuantityBase(),
                 expectedCurrency, newCurrency, rate, command.exchangeRateDate(), source, reference, reason, actor));
             state.revalue(newValue, newCurrency);
@@ -253,7 +253,7 @@ public class InventoryValuationService {
         String fingerprint = fingerprint("RECEIPT_VALUATION|" + requestId + "|" + canonical(receivedQuantity)
             + "|" + canonical(sourceAmount) + "|" + sourceCurrency + "|" + canonical(exchangeRate)
             + "|" + exchangeRateDate + "|" + clean(exchangeRateSource) + "|" + canonical(baseAmount));
-        events.saveAndFlush(new InventoryValuationEvent(requestId, fingerprint, ingredient, location,
+        saveAndPostEvent(new InventoryValuationEvent(requestId, fingerprint, ingredient, location,
             receivedQuantity, sourceAmount, sourceCurrency, exchangeRate, exchangeRateDate, exchangeRateSource,
             baseAmount, resultingQuantity, resultingValue, current.getBaseCurrency(), reference, actor));
         return true;
@@ -357,7 +357,7 @@ public class InventoryValuationService {
             InventoryValuationBalance created = new InventoryValuationBalance(ingredient, destination,
                 destinationQuantityAfter, destinationValueAfter, currency);
             balances.saveAndFlush(created);
-            events.saveAndFlush(new InventoryValuationEvent(inRequest,
+            saveAndPostEvent(new InventoryValuationEvent(inRequest,
                 fingerprint(requestId + "|TRANSFER_IN|" + destination.getId() + "|" + canonical(quantity)
                     + "|" + canonical(transferValue)), ingredient, destination, "TRANSFER_IN", quantity,
                 transferValue, destinationQuantityAfter, destinationValueAfter, currency, reference, reason, actor));
@@ -380,7 +380,7 @@ public class InventoryValuationService {
             + "|" + canonical(resultingQuantity) + "|" + canonical(resultingValue) + "|" + clean(reason));
         state.applyAdjustment(quantityDelta, valueDelta, resultingQuantity, resultingValue);
         balances.saveAndFlush(state);
-        events.saveAndFlush(new InventoryValuationEvent(requestId, fingerprint, ingredient, location, eventType,
+        saveAndPostEvent(new InventoryValuationEvent(requestId, fingerprint, ingredient, location, eventType,
             quantityDelta, valueDelta, resultingQuantity, resultingValue, current.getBaseCurrency(),
             reference, reason, actor));
     }
@@ -450,7 +450,7 @@ public class InventoryValuationService {
         if (value.signum() < 0 || value.precision() > 24)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Opening value is outside supported precision");
         InventoryCostingSettings current = currentSettings();
-        InventoryValuationEvent event = events.saveAndFlush(new InventoryValuationEvent(command.requestId(),
+        InventoryValuationEvent event = saveAndPostEvent(new InventoryValuationEvent(command.requestId(),
             fingerprint, ingredient, location, onHand, value, current.getBaseCurrency(), command.reference(),
             command.reason(), actor));
         InventoryValuationBalance state = balances.saveAndFlush(new InventoryValuationBalance(
@@ -550,7 +550,7 @@ public class InventoryValuationService {
 
         state.applyAdjustment(unvaluedQuantity, baseAmount, onHand, resultingValue);
         balances.saveAndFlush(state);
-        InventoryValuationEvent event = events.saveAndFlush(new InventoryValuationEvent(command.requestId(),
+        InventoryValuationEvent event = saveAndPostEvent(new InventoryValuationEvent(command.requestId(),
             requestFingerprint, ingredient, location, unvaluedQuantity, sourceAmount, sourceCurrency, rate,
             rateDate, rateSource, baseAmount, onHand, resultingValue, current.getBaseCurrency(),
             reference, reason, actor));
