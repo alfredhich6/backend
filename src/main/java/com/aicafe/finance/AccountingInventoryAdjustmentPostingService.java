@@ -35,8 +35,11 @@ public class AccountingInventoryAdjustmentPostingService {
         if(!List.of("RECEIPT_VALUATION","WASTE","COUNT_ADJUSTMENT","COUNT_GAIN_VALUATION").contains(type))return;
         String sourceReference=event.getRequestId().toString();
         String currency=event.getCurrency();
-        String fingerprint=hash(event.getRequestFingerprint()+"|"+type+"|"+event.getValueDelta()+"|"+currency
-            +"|"+event.getResultingValue()+"|"+event.getResultingQuantity());
+        // The inventory event's request fingerprint is already an immutable digest of its
+        // originating payload. Do not append raw BigDecimal.toString() values here: JDBC
+        // drivers can return equivalent decimals with a different scale on a later retry.
+        String fingerprint=hash(event.getRequestFingerprint()+"|"+type+"|"
+            +event.getIngredient().getId()+"|"+event.getLocation().getId()+"|"+currency);
         process(sourceReference,type,currency,fingerprint,actor,()->build(event));
     }
 
