@@ -296,19 +296,21 @@ public class AccountingPurchasingPostingService {
                             :lineTax.multiply(overlap).divide(line.getQuantity(),2,RoundingMode.DOWN);
                         remainingLineTax=remainingLineTax.subtract(taxPortion);
                         remainingLineQuantity=remainingLineQuantity.subtract(overlap);
-                        var pack=orderLine.getInventoryPurchasePack();
-                        var location=orderLine.getInventoryLocation();
-                        if(pack==null||location==null)
-                            return BuildResult.blocked("Non-recoverable tax cannot be capitalized because the matched purchase-order line has no Inventory ingredient/location mapping.");
-                        Ingredient ingredient=pack.getIngredient();
-                        String blocker=inventoryValuation.supplierInvoiceTaxAdjustmentBlocker(
-                            receipt.getInventoryMovementOperationId(),ingredient,location);
-                        if(blocker!=null)return BuildResult.blocked("Non-recoverable tax allocation is blocked: "+blocker);
-                        UUID adjustmentId=UUID.nameUUIDFromBytes(("SUPPLIER_INVOICE_TAX|"+invoice.getId()+"|"+receipt.getId())
-                            .getBytes(StandardCharsets.UTF_8));
-                        taxAdjustments.add(new TaxAdjustment(adjustmentId,receipt.getInventoryMovementOperationId(),
-                            ingredient,location,taxPortion,"Supplier invoice "+invoice.getInvoiceNumber()
-                                +" receipt "+receipt.getId()));
+                        if(taxPortion.signum()>0) {
+                            var pack=orderLine.getInventoryPurchasePack();
+                            var location=orderLine.getInventoryLocation();
+                            if(pack==null||location==null)
+                                return BuildResult.blocked("Non-recoverable tax cannot be capitalized because the matched purchase-order line has no Inventory ingredient/location mapping.");
+                            Ingredient ingredient=pack.getIngredient();
+                            String blocker=inventoryValuation.supplierInvoiceTaxAdjustmentBlocker(
+                                receipt.getInventoryMovementOperationId(),ingredient,location);
+                            if(blocker!=null)return BuildResult.blocked("Non-recoverable tax allocation is blocked: "+blocker);
+                            UUID adjustmentId=UUID.nameUUIDFromBytes(("SUPPLIER_INVOICE_TAX|"+invoice.getId()+"|"+receipt.getId())
+                                .getBytes(StandardCharsets.UTF_8));
+                            taxAdjustments.add(new TaxAdjustment(adjustmentId,receipt.getInventoryMovementOperationId(),
+                                ingredient,location,taxPortion,"Supplier invoice "+invoice.getInvoiceNumber()
+                                    +" receipt "+receipt.getId()));
+                        }
                     }
                 }
                 receivedCursor=receiptEnd;
