@@ -101,7 +101,7 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(status().isCreated());
         String invoiceId=postId("/api/v1/staff/purchasing/invoices",
             "{\"purchaseOrderId\":\""+orderId+"\",\"invoiceNumber\":\"LEDGER-"+suffix+"\",\"invoiceDate\":\""+today()+"\","
-                +\"\\"taxAmount\\":\"+taxAmount+\",\\"taxTreatment\\":\\""+taxTreatment+"\\",\\"lines\\":[{\\"purchaseOrderLineId\\":\\""+lineId+"\\",\\"quantity\\":5,\\"unitPrice\\":2.50}]}\");
+                +\"\"taxAmount\":\"+taxAmount+\",\"taxTreatment\":\""+taxTreatment+"\",\"lines\":[{\"purchaseOrderLineId\":\""+lineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}\");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
         return invoiceId;
@@ -331,38 +331,38 @@ class AccountingPurchasingPostingIntegrationTest {
         mapping("PURCHASE_TAX_RECOVERABLE",recoverableTax);
 
         String ingredientId=postId("/api/v1/staff/inventory/ingredients",
-            "{\\"name\\":\\"Tax test coffee\\",\\"baseUnit\\":\\"KG\\"}");
-        String locationId=postId("/api/v1/staff/inventory/locations","{\\"name\\":\\"Tax test store\\"}");
+            "{\"name\":\"Tax test coffee\",\"baseUnit\":\"KG\"}");
+        String locationId=postId("/api/v1/staff/inventory/locations","{\"name\":\"Tax test store\"}");
         Supplier supplier=suppliers.saveAndFlush(new Supplier("Tax Treatment Supplier","Accounts",
             "tax-treatment@example.test","+49 30 555 0491",null,null,null));
         String packId=postId("/api/v1/staff/inventory/purchase-packs",
-            "{\\"ingredientId\\":\\""+ingredientId+"\\",\\"supplierId\\":\\""+supplier.getId()
-                +"\\",\\"packLabel\\":\\"1 kg bag\\",\\"packQuantity\\":1,\\"packUnit\\":\\"KG\\"}");
+            "{\"ingredientId\":\""+ingredientId+"\",\"supplierId\":\""+supplier.getId()
+                +"\",\"packLabel\":\"1 kg bag\",\"packQuantity\":1,\"packUnit\":\"KG\"}");
         String orderId=postId("/api/v1/staff/purchasing/orders",
-            "{\\"supplierId\\":\\""+supplier.getId()+"\\",\\"orderDate\\":\\""+today()
-                +"\\",\\"currency\\":\\"EUR\\",\\"lines\\":[{\\"description\\":\\"Coffee beans\\","
-                +"\\"quantity\\":10,\\"unit\\":\\"KG\\",\\"unitPrice\\":2.50}]}");
+            "{\"supplierId\":\""+supplier.getId()+"\",\"orderDate\":\""+today()
+                +"\",\"currency\":\"EUR\",\"lines\":[{\"description\":\"Coffee beans\","
+                +"\"quantity\":10,\"unit\":\"KG\",\"unitPrice\":2.50}]}");
         JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+orderId)
             .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
         String orderLineId=order.path("lines").get(0).path("id").asText();
         mvc.perform(put("/api/v1/staff/purchasing/orders/"+orderId+"/lines/"+orderLineId+"/inventory-mapping")
             .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\\"purchasePackId\\":\\""+packId+"\\",\\"locationId\\":\\""+locationId+"\\"}"))
+            .content("{\"purchasePackId\":\""+packId+"\",\"locationId\":\""+locationId+"\"}"))
             .andExpect(status().isOk());
         mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/submit")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
         mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/receipts")
             .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-            .content("{\\"requestKey\\":\\"tax-treatment-receipt-01\\",\\"receivedAt\\":\\""+today()
-                +"T10:00:00Z\\",\\"lines\\":[{\\"purchaseOrderLineId\\":\\""+orderLineId
-                +"\\",\\"quantity\\":5,\\"actualUnitPrice\\":2.50}]}"))
+            .content("{\"requestKey\":\"tax-treatment-receipt-01\",\"receivedAt\":\""+today()
+                +"T10:00:00Z\",\"lines\":[{\"purchaseOrderLineId\":\""+orderLineId
+                +"\",\"quantity\":5,\"actualUnitPrice\":2.50}]}"))
             .andExpect(status().isCreated());
 
         String invoiceId=postId("/api/v1/staff/purchasing/invoices",
-            "{\\"purchaseOrderId\\":\\""+orderId+"\\",\\"invoiceNumber\\":\\"TAX-INV-01\\","
-                +"\\"invoiceDate\\":\\""+today()+"\\",\\"taxAmount\\":5.00,\\"taxTreatment\\":\\"RECOVERABLE\\","
-                +"\\"lines\\":[{\\"purchaseOrderLineId\\":\\""+orderLineId+"\\",\\"quantity\\":5,\\"unitPrice\\":2.50}]}");
+            "{\"purchaseOrderId\":\""+orderId+"\",\"invoiceNumber\":\"TAX-INV-01\","
+                +"\"invoiceDate\":\""+today()+"\",\"taxAmount\":5.00,\"taxTreatment\":\"RECOVERABLE\","
+                +"\"lines\":[{\"purchaseOrderLineId\":\""+orderLineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}");
         mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
 
@@ -372,10 +372,10 @@ class AccountingPurchasingPostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals("RECOVERABLE",invoice.path("taxTreatment").asText());
         String invoiceLineId=invoice.path("lines").get(0).path("id").asText();
         String creditNoteId=postId("/api/v1/staff/purchasing/credit-notes",
-            "{\\"supplierInvoiceId\\":\\""+invoiceId+"\\",\\"creditNoteNumber\\":\\"TAX-CN-01\\","
-                +"\\"creditDate\\":\\""+today()+"\\",\\"taxCreditAmount\\":1.00,"
-                +"\\"lines\\":[{\\"supplierInvoiceLineId\\":\\""+invoiceLineId
-                +"\\",\\"creditedQuantity\\":1,\\"creditAmount\\":2.50}]}");
+            "{\"supplierInvoiceId\":\""+invoiceId+"\",\"creditNoteNumber\":\"TAX-CN-01\","
+                +"\"creditDate\":\""+today()+"\",\"taxCreditAmount\":1.00,"
+                +"\"lines\":[{\"supplierInvoiceLineId\":\""+invoiceLineId
+                +"\",\"creditedQuantity\":1,\"creditAmount\":2.50}]}");
         mvc.perform(post("/api/v1/staff/purchasing/credit-notes/"+creditNoteId+"/record")
             .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
 
