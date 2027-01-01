@@ -40,7 +40,7 @@ public class AccountingExpensePostingService {
     public void postBill(ExpenseBill bill, String actor) {
         String fingerprint = hash("EXPENSE_BILL|" + bill.getId() + "|" + bill.getDescription() + "|"
             + bill.getCategory() + "|" + bill.getIncurredDate() + "|" + bill.getCurrency() + "|"
-            + value(bill.getNetAmount()) + "|" + value(bill.getTaxAmount()) + "|" + value(bill.getGrossAmount())
+            + value(bill.getNetAmount()) + "|" + value(bill.getTaxAmount()) + "|" + String.valueOf(bill.getTaxTreatment()) + "|" + value(bill.getGrossAmount())
             + "|" + (bill.getSupplier() == null ? "" : bill.getSupplier().getId()) + "|"
             + String.valueOf(bill.getInvoiceNumber()));
         process("EXPENSE_BILL", bill.getId().toString(), "BILL", bill.getCurrency(), fingerprint, actor,
@@ -75,21 +75,31 @@ public class AccountingExpensePostingService {
         String currency = bill.getCurrency();
         if (currency == null || !currency.matches("[A-Z]{3}"))
             return BuildResult.blocked("The expense bill has no valid recorded currency.");
-        if (bill.getTaxAmount() != null && bill.getTaxAmount().signum() != 0)
-            return BuildResult.blocked("Expense bill tax is not posted until an explicit recoverable/non-recoverable tax treatment and account mapping are configured.");
         BigDecimal net = money(bill.getNetAmount());
+        BigDecimal tax = money(bill.getTaxAmount());
         BigDecimal gross = money(bill.getGrossAmount());
-        if (net.signum() <= 0 || net.compareTo(gross) != 0)
-            return BuildResult.blocked("The expense bill does not have a positive, tax-free net amount equal to its gross amount.");
+        if (net.signum() <= 0 || net.add(tax).compareTo(gross) != 0)
+            return BuildResult.blocked("The expense bill must have a positive net amount and gross equal to net plus recorded tax.");
 
         Resolution expense = resolveExpenseCategory(bill.getCategory(), date, currency);
         if (!expense.ok()) return BuildResult.blocked(expense.detail());
         Resolution payable = resolve("EXPENSE_PAYABLE", date, currency);
         if (!payable.ok()) return BuildResult.blocked(payable.detail());
 
-        List<JournalLine> lines = List.of(
-            new JournalLine(expense.account(), "Operating expense · " + bill.getCategory(), net, ZERO),
-            new JournalLine(payable.account(), "Expense payable · " + bill.getDescription(), ZERO, gross));
+        List<JournalLine> lines = new java.util.ArrayList<>();
+        if (tax.signum() > 0 && "RECOVERABLE".equals(bill.getTaxTreatment())) {
+            Resolution inputTax = resolve("INPUT_TAX_RECOVERABLE", date, currency);
+            if (!inputTax.ok()) return BuildResult.blocked(inputTax.detail());
+            lines.add(new JournalLine(expense.account(), "Operating expense · " + bill.getCategory(), net, ZERO));
+            lines.add(new JournalLine(inputTax.account(), "Recoverable input tax · " + bill.getDescription(), tax, ZERO));
+        } else if (tax.signum() > 0 && "NON_RECOVERABLE".equals(bill.getTaxTreatment())) {
+            lines.add(new JournalLine(expense.account(), "Operating expense including non-recoverable tax · " + bill.getCategory(), gross, ZERO));
+        } else if (tax.signum() > 0) {
+            return BuildResult.blocked("Recorded expense tax requires an explicit RECOVERABLE or NON_RECOVERABLE treatment before accounting can post it.");
+        } else {
+            lines.add(new JournalLine(expense.account(), "Operating expense · " + bill.getCategory(), net, ZERO));
+        }
+        lines.add(new JournalLine(payable.account(), "Expense payable · " + bill.getDescription(), ZERO, gross));
         return BuildResult.ready(date, currency, "Expense bill " + bill.getDescription(), lines);
     }
 
