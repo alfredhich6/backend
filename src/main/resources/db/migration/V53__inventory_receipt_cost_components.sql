@@ -23,3 +23,14 @@ CREATE TABLE inventory_receipt_cost_components (
 
 CREATE INDEX idx_receipt_cost_component_receipt
     ON inventory_receipt_cost_components(receipt_operation_id, recorded_at);
+
+-- Preserve provenance for receipts created before this component ledger existed.
+INSERT INTO inventory_receipt_cost_components (
+    id, component_request_id, receipt_operation_id, valuation_event_request_id,
+    ingredient_id, location_id, component_type, quantity_basis, base_amount,
+    currency, reference, recorded_by, recorded_at
+)
+SELECT id, request_id, request_id, request_id, ingredient_id, location_id,
+    'RECEIPT_BASE_COST', quantity_delta, value_delta, currency, reference, recorded_by, recorded_at
+FROM inventory_valuation_events
+WHERE event_type = 'RECEIPT_VALUATION';
