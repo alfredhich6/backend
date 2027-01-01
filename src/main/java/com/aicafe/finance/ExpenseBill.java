@@ -21,6 +21,7 @@ public class ExpenseBill {
     @Column(nullable = false, length = 3) private String currency;
     @Column(name = "net_amount", nullable = false, precision = 12, scale = 2) private BigDecimal netAmount;
     @Column(name = "tax_amount", nullable = false, precision = 12, scale = 2) private BigDecimal taxAmount;
+    @Column(name = "tax_treatment", length = 24) private String taxTreatment;
     @Column(name = "gross_amount", nullable = false, precision = 12, scale = 2) private BigDecimal grossAmount;
     @Column(nullable = false) private boolean recurring;
     @Column(nullable = false, length = 20) private String status;
@@ -33,7 +34,7 @@ public class ExpenseBill {
     protected ExpenseBill() {}
     public ExpenseBill(Supplier supplier, String invoiceNumber, String description, String category,
         LocalDate incurredDate, LocalDate dueDate, String currency, BigDecimal netAmount,
-        BigDecimal taxAmount, BigDecimal grossAmount, boolean recurring, String createdBy) {
+        BigDecimal taxAmount, String taxTreatment, BigDecimal grossAmount, boolean recurring, String createdBy) {
         this.supplier = supplier;
         this.invoiceNumber = clean(invoiceNumber);
         this.description = description.trim();
@@ -43,6 +44,7 @@ public class ExpenseBill {
         this.currency = currency;
         this.netAmount = netAmount;
         this.taxAmount = taxAmount;
+        this.taxTreatment = taxTreatment;
         this.grossAmount = grossAmount;
         this.recurring = recurring;
         this.status = "OPEN";
@@ -66,6 +68,7 @@ public class ExpenseBill {
     public String getCurrency() { return currency; }
     public BigDecimal getNetAmount() { return netAmount; }
     public BigDecimal getTaxAmount() { return taxAmount; }
+    public String getTaxTreatment() { return taxTreatment; }
     public BigDecimal getGrossAmount() { return grossAmount; }
     public boolean isRecurring() { return recurring; }
     public String getStatus() { return status; }
