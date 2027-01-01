@@ -454,3 +454,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Non-zero expense tax remains BLOCKED until explicit recoverable/non-recoverable tax treatment and mapped accounts are implemented.
 - [ ] Exact-head CI, review and merge pending.
 - [ ] Local SQLite/browser verification remains deferred.
+
+
+## Accounting — supplier credit-note journals (implementation branch, 2027-01-01)
+
+- [x] Recording a supplier credit note creates an idempotent `SUPPLIER_CREDIT_NOTE` / `CREDIT_NOTE` source event.
+- [x] Credit-note journals require the related supplier invoice journal to be POSTED and the supplier/currency linkage to match.
+- [x] Supported tax-free credit notes debit `SUPPLIER_PAYABLE` and credit the explicitly mapped `SUPPLIER_CREDIT_NOTE_ADJUSTMENT` account.
+- [x] Missing mappings or missing invoice recognition remain BLOCKED with Manager retry; non-zero tax remains blocked pending explicit tax treatment.
+- [x] No automatic inventory reversal is made for credited quantities. Any physical return must be recorded as a separate inventory movement with its own valuation/accounting evidence.
+- [x] PostgreSQL and SQLite source-type migrations and an integration test for blocked-then-retried posting/idempotency are included.
+- [ ] Exact-head CI, review and merge pending.
+- [ ] Local SQLite/browser verification remains deferred.
