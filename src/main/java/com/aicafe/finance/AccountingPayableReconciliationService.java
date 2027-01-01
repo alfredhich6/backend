@@ -140,8 +140,8 @@ public class AccountingPayableReconciliationService {
         private final Map<UUID, SupplierAccumulator> suppliers = new LinkedHashMap<>();
         private CurrencyAccumulator(String currency) { this.currency = currency; }
         private void addSupplier(UUID id, String name, BigDecimal amount) {
-            suppliers.computeIfAbsent(id, ignored -> new SupplierAccumulator(id, name)).balance =
-                suppliers.computeIfAbsent(id, ignored -> new SupplierAccumulator(id, name)).balance.add(amount);
+            SupplierAccumulator supplier = suppliers.computeIfAbsent(id, ignored -> new SupplierAccumulator(id, name));
+            supplier.balance = supplier.balance.add(amount);
             subledgerBalance = subledgerBalance.add(amount);
         }
         private CurrencyView view(boolean mappingMissing) {
