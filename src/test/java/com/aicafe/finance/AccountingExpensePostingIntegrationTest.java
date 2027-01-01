@@ -60,10 +60,15 @@ class AccountingExpensePostingIntegrationTest {
     }
 
     private String createExpense(String tax, String gross) throws Exception {
+        return createExpense(tax, gross, null);
+    }
+
+    private String createExpense(String tax, String gross, String treatment) throws Exception {
+        String treatmentField = treatment == null ? "" : ",\"taxTreatment\":\"" + treatment + "\"";
         String body = "{\"description\":\"Monthly café rent\",\"category\":\"RENT\","
             + "\"incurredDate\":\"" + today() + "\",\"dueDate\":\"" + today() + "\","
             + "\"currency\":\"EUR\",\"netAmount\":25.00,\"taxAmount\":" + tax
-            + ",\"grossAmount\":" + gross + ",\"recurring\":true}";
+            + ",\"grossAmount\":" + gross + ",\"recurring\":true" + treatmentField + "}";
         MvcResult result = mvc.perform(post("/api/v1/staff/finance/expenses")
             .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated()).andReturn();
@@ -129,4 +134,58 @@ class AccountingExpensePostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals("BLOCKED", paymentPosting.path("status").asText());
         org.junit.jupiter.api.Assertions.assertTrue(paymentPosting.path("detail").asText().contains("does not have a posted accounting journal"));
     }
+
+    @Test void recoverableExpenseTaxPostsToSeparateInputTaxAsset() throws Exception {
+        String expenseId = createExpense("2.00", "27.00", "RECOVERABLE");
+        JsonNode blocked = findPosting(postings(), "EXPENSE_BILL");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED", blocked.path("status").asText());
+
+        String expenseAccount = account("6002", "Rent expense", "EXPENSE");
+        String payableAccount = account("2102", "Taxed expense payable", "LIABILITY");
+        String inputTaxAccount = account("1180", "Recoverable input tax", "ASSET");
+        mapping("OPERATING_EXPENSES", expenseAccount);
+        mapping("EXPENSE_PAYABLE", payableAccount);
+        mapping("INPUT_TAX_RECOVERABLE", inputTaxAccount);
+
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + blocked.path("id").asText() + "/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+
+        JsonNode posted = findPosting(postings(), "EXPENSE_BILL");
+        String journalId = posted.path("journalEntryId").asText();
+        var lines = jdbc.queryForList("SELECT a.account_code, l.debit_amount, l.credit_amount "
+            + "FROM journal_lines l JOIN ledger_accounts a ON a.id=l.ledger_account_id "
+            + "WHERE l.journal_entry_id=? ORDER BY l.line_number", UUID.fromString(journalId));
+        org.junit.jupiter.api.Assertions.assertEquals(3, lines.size());
+        org.junit.jupiter.api.Assertions.assertEquals("6002", lines.get(0).get("account_code"));
+        org.junit.jupiter.api.Assertions.assertEquals(25.00, ((Number) lines.get(0).get("debit_amount")).doubleValue());
+        org.junit.jupiter.api.Assertions.assertEquals("1180", lines.get(1).get("account_code"));
+        org.junit.jupiter.api.Assertions.assertEquals(2.00, ((Number) lines.get(1).get("debit_amount")).doubleValue());
+        org.junit.jupiter.api.Assertions.assertEquals("2102", lines.get(2).get("account_code"));
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(2).get("credit_amount")).doubleValue());
+    }
+
+    @Test void nonRecoverableExpenseTaxIsIncludedInExpenseCost() throws Exception {
+        String expenseId = createExpense("2.00", "27.00", "NON_RECOVERABLE");
+        JsonNode blocked = findPosting(postings(), "EXPENSE_BILL");
+        String expenseAccount = account("6003", "Rent expense incl tax", "EXPENSE");
+        String payableAccount = account("2103", "Nonrecoverable tax payable", "LIABILITY");
+        mapping("OPERATING_EXPENSES", expenseAccount);
+        mapping("EXPENSE_PAYABLE", payableAccount);
+
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + blocked.path("id").asText() + "/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        JsonNode posted = findPosting(postings(), "EXPENSE_BILL");
+        String journalId = posted.path("journalEntryId").asText();
+        var lines = jdbc.queryForList("SELECT a.account_code, l.debit_amount, l.credit_amount "
+            + "FROM journal_lines l JOIN ledger_accounts a ON a.id=l.ledger_account_id "
+            + "WHERE l.journal_entry_id=? ORDER BY l.line_number", UUID.fromString(journalId));
+        org.junit.jupiter.api.Assertions.assertEquals(2, lines.size());
+        org.junit.jupiter.api.Assertions.assertEquals("6003", lines.get(0).get("account_code"));
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(0).get("debit_amount")).doubleValue());
+        org.junit.jupiter.api.Assertions.assertEquals("2103", lines.get(1).get("account_code"));
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(1).get("credit_amount")).doubleValue());
+    }
+
 }
