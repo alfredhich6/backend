@@ -520,3 +520,20 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Local Windows SQLite/browser verification remains deferred.
 
 **Next accounting gate:** continue strengthening source-posting completeness and reconciliations. Do not publish formal P&L, Balance Sheet or Cash Flow statements until operational source coverage, mappings, tax treatment, currency policy and period controls are sufficient.
+
+
+## Accounting — explicit expense-bill tax treatment (implementation in progress, 2027-01-01)
+
+- [x] Persist the manager-recorded tax treatment on each expense bill; historical rows default to NONE without changing their stored tax amount.
+- [x] Support NONE, RECOVERABLE and NON_RECOVERABLE. Tax-bearing bills without an explicit choice remain BLOCKED; the system does not infer tax recoverability.
+- [x] For RECOVERABLE tax, debit the expense net amount and a separately mapped recoverable purchase-tax asset; credit the payable gross amount.
+- [x] For NON_RECOVERABLE tax, include tax in the expense debit; credit the payable gross amount.
+- [x] Add the effective-dated `PURCHASE_TAX_RECOVERABLE` asset mapping key.
+- [x] Add PostgreSQL V50 and SQLite V44 migrations.
+- [x] Add integration coverage for recoverable, non-recoverable and unspecified tax paths, including journal line amounts.
+- [ ] Exact-head backend CI and review pending.
+- [ ] Frontend expense-entry tax treatment selector and display pending.
+- [ ] Supplier invoice/credit-note tax treatment remains separate follow-up: non-recoverable inventory tax needs item/receipt allocation so Inventory valuation and GL remain aligned.
+- [ ] Local Windows SQLite/browser verification remains deferred.
+
+Tax classification must be selected from the supplier document and the café's applicable accounting/tax policy. The application does not determine legal recoverability or calculate statutory rates.
