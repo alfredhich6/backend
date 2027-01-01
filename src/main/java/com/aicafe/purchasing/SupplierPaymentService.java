@@ -1,6 +1,6 @@
 package com.aicafe.purchasing;
 
-import com.aicafe.finance.Supplier;
+import com.aicafe.finance.Supplier;\nimport com.aicafe.finance.AccountingPurchasingPostingService;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,16 +27,16 @@ public class SupplierPaymentService {
     private final SupplierPaymentAllocationRepository allocations;
     private final SupplierInvoiceRepository invoices;
     private final SupplierCreditNoteRepository credits;
-    private final PurchaseOrderRepository orders;
+    private final PurchaseOrderRepository orders;\n    private final AccountingPurchasingPostingService accountingPosting;
 
     public SupplierPaymentService(SupplierPaymentRepository payments,
             SupplierPaymentAllocationRepository allocations, SupplierInvoiceRepository invoices,
-            SupplierCreditNoteRepository credits, PurchaseOrderRepository orders) {
+            SupplierCreditNoteRepository credits, PurchaseOrderRepository orders,\n            AccountingPurchasingPostingService accountingPosting) {
         this.payments = payments;
         this.allocations = allocations;
         this.invoices = invoices;
         this.credits = credits;
-        this.orders = orders;
+        this.orders = orders;\n        this.accountingPosting = accountingPosting;
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +107,7 @@ public class SupplierPaymentService {
         } catch (IllegalArgumentException failure) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, failure.getMessage(), failure);
         }
-        return view(payments.saveAndFlush(payment));
+        SupplierPayment saved = payments.saveAndFlush(payment);\n        accountingPosting.postSupplierPayment(saved, actor);\n        return view(saved);
     }
 
     @Transactional(readOnly = true)
