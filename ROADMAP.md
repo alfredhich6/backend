@@ -422,3 +422,15 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Supplier invoice recognition and receipt-clearing reconciliation. Do not recognize invoice liabilities until receipt/cost evidence is sufficient; explicitly block unmatched or unsupported cases.
 - [ ] Supplier credit-note postings and their effect on supplier payable / inventory clearing.
 - [ ] Reconcile supplier payable ledger balances to Purchasing invoice, credit and payment subledgers.
+
+
+## Accounting — Stage C3a supplier invoice recognition (in progress, 2027-01-01)
+
+- [x] Record supplier invoices as accounting source events with stable payload fingerprints and append-only attempts.
+- [x] Reconcile invoice quantities against FIFO receipt quantities and require the corresponding Inventory receipt valuation and clearing journal to be posted.
+- [x] Recognize only when actual receipt unit costs, receipt valuation currency and invoice subtotal agree exactly; debit Inventory Receipt Clearing and credit Supplier Payable without posting Inventory Asset a second time.
+- [x] Block drafts, voids, discrepancies, pending/unvalued receipts, foreign-currency mismatches and non-zero tax until explicit tax treatment/mapping is implemented.
+- [x] Add Manager retry for blocked supplier invoice postings; later receipts can resolve a previously pending invoice without altering its recorded invoice payload.
+- [ ] Add explicit tax treatment and mapped recoverable/non-recoverable tax accounts.
+- [ ] Add credit-note journals and supplier payable subledger reconciliation.
+- [ ] Exact-head backend CI and code review before merge; local SQLite/browser testing remains deferred.
