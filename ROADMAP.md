@@ -434,3 +434,23 @@ This update supersedes earlier entries in this document that describe discount/r
 - [ ] Add explicit tax treatment and mapped recoverable/non-recoverable tax accounts.
 - [ ] Add credit-note journals and supplier payable subledger reconciliation.
 - [ ] Exact-head backend CI and code review before merge; local SQLite/browser testing remains deferred.
+
+
+## Accounting — supplier invoice recognition merged (2027-01-01)
+
+- [x] Backend PR #105 merged to `main` as `51671bab88e6fd07feb8ba96f740a2222fd6387d`.
+- [x] Exact-head pull-request CI passed (run #53127573048).
+- [ ] Post-merge `main` CI run #53127850430 is running; do not mark post-merge verification complete until it finishes.
+- [x] Supplier invoice recognition is evidence-gated against valued receipt quantities and the already-posted Inventory Receipt Clearing journal; the journal debits receipt clearing and credits Supplier Payable without a second Inventory Asset debit.
+- [x] Unsupported non-zero supplier invoice tax, missing/unvalued receipt evidence, currency differences and cost discrepancies remain BLOCKED with safe Manager retry.
+- [ ] Local Windows SQLite/browser verification remains deferred.
+
+## Accounting — expense bill and payment postings (implementation branch, 2027-01-01)
+
+- [x] Add immutable source posting events for expense bills and expense payments, with payload fingerprints, append-only attempts and Manager retry through the existing source-posting endpoint.
+- [x] Expense bills post debit to a category-specific `EXPENSE_<CATEGORY>` mapping when present, otherwise the configured `OPERATING_EXPENSES` mapping; credit `EXPENSE_PAYABLE`.
+- [x] Expense payments post debit `EXPENSE_PAYABLE` and credit the mapped cash/card/bank/other clearing account. A payment cannot post until its bill journal is POSTED.
+- [x] Missing mappings produce BLOCKED source events without preventing operational expense entry; retry is idempotent.
+- [x] Non-zero expense tax remains BLOCKED until explicit recoverable/non-recoverable tax treatment and mapped accounts are implemented.
+- [ ] Exact-head CI, review and merge pending.
+- [ ] Local SQLite/browser verification remains deferred.
