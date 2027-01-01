@@ -80,6 +80,10 @@ class AccountingPurchasingPostingIntegrationTest {
     }
 
     private String recordedInvoice(String suffix) throws Exception {
+        return recordedInvoice(suffix, "0", "NONE");
+    }
+
+    private String recordedInvoice(String suffix, String taxAmount, String taxTreatment) throws Exception {
         Supplier supplier=suppliers.saveAndFlush(new Supplier("Ledger Supplier "+suffix,"Accounts",
             suffix+"@example.test","+49 30 555 0411",null,null,null));
         String orderId=postId("/api/v1/staff/purchasing/orders",
@@ -403,5 +407,18 @@ class AccountingPurchasingPostingIntegrationTest {
         for(JsonNode line:journal.path("lines"))
             if(accountCode.equals(line.path("accountCode").asText())) return line;
         throw new AssertionError("Missing journal line for account "+accountCode);
+    }
+
+    @Test
+    void nonRecoverableSupplierInvoiceTaxRemainsBlockedUntilInventoryCostAndCogsCanBeAllocated() throws Exception {
+        String invoiceId=recordedInvoice("nonrecoverable-tax","2.50","NON_RECOVERABLE");
+        JsonNode result=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        JsonNode posting=sourcePosting(result,"SUPPLIER_INVOICE");
+        org.junit.jupiter.api.Assertions.assertEquals(invoiceId,posting.path("sourceReference").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",posting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(posting.path("detail").asText()
+            .contains("allocated across receipt valuation and any already-consumed stock"));
     }
 }
