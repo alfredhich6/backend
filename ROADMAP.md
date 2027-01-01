@@ -569,6 +569,7 @@ Tax classification must be selected from the supplier document and the café's a
 - [x] Debit the mapped Inventory asset for non-recoverable invoice tax and include the amount in supplier payable; record an immutable valuation event without a duplicate inventory adjustment journal.
 - [x] Keep the invoice BLOCKED if any stock movement after the linked receipt has consumed or transferred stock, because the consumed share cannot yet be reconstructed safely.
 - [x] Add integration tests for fully remaining stock, stock consumed before invoice recognition, and unvalued receipts.
+- [x] Extend PostgreSQL V52 and SQLite V46 event-type constraints to persist the new tax valuation audit event while preserving existing history.
 - [ ] Extend cost-component tracking so invoices can be recognized after stock has been consumed, splitting the tax component between remaining Inventory and previously recognized COGS/shrinkage.
 - [ ] Support non-recoverable supplier credit-note tax reversals against the same cost component, including returned goods and consumed-stock adjustments.
 - [ ] Exact-head CI, review and merge pending.
