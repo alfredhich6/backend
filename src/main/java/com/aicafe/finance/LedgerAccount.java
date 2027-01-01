@@ -1,6 +1,7 @@
 package com.aicafe.finance;
 
 import jakarta.persistence.*;
+import com.aicafe.orders.BooleanToIntegerConverter;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -13,8 +14,8 @@ public class LedgerAccount {
     @Column(name="account_type",nullable=false,length=16) private String accountType;
     @Column(name="normal_balance",nullable=false,length=6) private String normalBalance;
     @Column(length=3) private String currency;
-    @Column(name="system_account",nullable=false) private boolean systemAccount;
-    @Column(nullable=false) private boolean active;
+    @Convert(converter=BooleanToIntegerConverter.class) @Column(name="system_account",nullable=false) private boolean systemAccount;
+    @Convert(converter=BooleanToIntegerConverter.class) @Column(nullable=false) private boolean active;
     @Convert(converter=InstantStringConverter.class) @Column(name="created_at",nullable=false) private Instant createdAt;
     @Column(name="created_by",nullable=false,length=100) private String createdBy;
     @Convert(converter=InstantStringConverter.class) @Column(name="updated_at",nullable=false) private Instant updatedAt;
