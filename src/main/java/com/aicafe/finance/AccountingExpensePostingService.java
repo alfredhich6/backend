@@ -38,12 +38,18 @@ public class AccountingExpensePostingService {
 
     @Transactional
     public void postBill(ExpenseBill bill, String actor) {
-        String fingerprint = hash("EXPENSE_BILL|" + bill.getId() + "|" + bill.getDescription() + "|"
+        String legacyFingerprint = hash("EXPENSE_BILL|" + bill.getId() + "|" + bill.getDescription() + "|"
             + bill.getCategory() + "|" + bill.getIncurredDate() + "|" + bill.getCurrency() + "|"
             + value(bill.getNetAmount()) + "|" + value(bill.getTaxAmount()) + "|" + value(bill.getGrossAmount())
-            + "|" + bill.getTaxTreatment()
             + "|" + (bill.getSupplier() == null ? "" : bill.getSupplier().getId()) + "|"
             + String.valueOf(bill.getInvoiceNumber()));
+        String fingerprint = "NONE".equals(bill.getTaxTreatment()) ? legacyFingerprint
+            : hash("EXPENSE_BILL|" + bill.getId() + "|" + bill.getDescription() + "|"
+                + bill.getCategory() + "|" + bill.getIncurredDate() + "|" + bill.getCurrency() + "|"
+                + value(bill.getNetAmount()) + "|" + value(bill.getTaxAmount()) + "|" + value(bill.getGrossAmount())
+                + "|" + bill.getTaxTreatment()
+                + "|" + (bill.getSupplier() == null ? "" : bill.getSupplier().getId()) + "|"
+                + String.valueOf(bill.getInvoiceNumber()));
         process("EXPENSE_BILL", bill.getId().toString(), "BILL", bill.getCurrency(), fingerprint, actor,
             () -> buildBill(bill));
     }
