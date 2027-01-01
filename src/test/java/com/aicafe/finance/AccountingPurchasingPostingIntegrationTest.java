@@ -35,7 +35,7 @@ class AccountingPurchasingPostingIntegrationTest {
     @Autowired SupplierRepository suppliers;
     @Autowired PasswordEncoder encoder;
     @Autowired JdbcTemplate jdbc;
-    @Autowired ObjectMapper mapper;
+    @Autowired ObjectMapper mapper;\n    @Autowired LedgerSourcePostingRepository sourcePostings;
 
     @BeforeEach void setup() {
         DatabaseTestData.clear(jdbc);
@@ -87,8 +87,27 @@ class AccountingPurchasingPostingIntegrationTest {
         return invoiceId;
     }
 
+
+    private void seedPostedInvoiceJournal(String invoiceId,String payableAccountId,String clearingAccountId) throws Exception {
+        String journalBody="{\\"effectiveDate\\":\\""+today()+"\\",\\"currency\\":\\"EUR\\","
+            + "\\"description\\":\\"Matched supplier invoice fixture\\",\\"sourceType\\":\\"MANUAL\\","
+            + "\\"sourceReference\\":\\""+invoiceId+"\\",\\"requestId\\":\\""+UUID.randomUUID()+"\\","
+            + "\\"lines\\":[{\\"accountId\\":\\""+clearingAccountId+"\\",\\"description\\":\\"Receipt clearing\\",\\"debit\\":12.50,\\"credit\\":0},"
+            + "{\\"accountId\\":\\""+payableAccountId+"\\",\\"description\\":\\"Supplier payable\\",\\"debit\\":0,\\"credit\\":12.50}]}";
+        String journalId=postId("/api/v1/staff/finance/accounting/journals",journalBody);
+        mvc.perform(post("/api/v1/staff/finance/accounting/journals/"+journalId+"/post")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        LedgerSourcePosting posting=new LedgerSourcePosting("SUPPLIER_INVOICE",invoiceId,"INVOICE","EUR","a".repeat(64),manager());
+        posting.markPosted(UUID.fromString(journalId),manager());
+        sourcePostings.saveAndFlush(posting);
+    }
+
     @Test void supplierPaymentCreatesBalancedPayableAndCashJournalAndRetriesExactlyOnce() throws Exception {
         String invoiceId=recordedInvoice("retry");
+        String payable=account("2100","Supplier payable","LIABILITY");
+        String clearing=account("2190","Inventory receipt clearing","LIABILITY");
+        seedPostedInvoiceJournal(invoiceId,payable,clearing);
+        mapping("SUPPLIER_PAYABLE",payable);
         String paymentBody="{\"requestKey\":\"ledger-payment-retry\",\"paymentDate\":\""+today()+"\",\"method\":\"BANK_TRANSFER\","
             +"\"reference\":\"BANK-LEDGER-100\",\"allocations\":[{\"supplierInvoiceId\":\""+invoiceId+"\",\"amount\":5.00}]}";
         MvcResult paymentResult=mvc.perform(post("/api/v1/staff/purchasing/payments")
@@ -100,7 +119,7 @@ class AccountingPurchasingPostingIntegrationTest {
             .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
         JsonNode blocked=sourcePosting(mapper.readTree(blockedResult.getResponse().getContentAsString()),"SUPPLIER_PAYMENT");
         org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",blocked.path("status").asText());
-        org.junit.jupiter.api.Assertions.assertTrue(blocked.path("detail").asText().contains("SUPPLIER_PAYABLE"));
+        org.junit.jupiter.api.Assertions.assertTrue(blocked.path("detail").asText().contains("SUPPLIER_CASH"));
         String postingId=blocked.path("id").asText();
 
         String payable=account("2100","Supplier payable","LIABILITY");
