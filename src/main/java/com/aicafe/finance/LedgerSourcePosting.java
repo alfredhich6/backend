@@ -1,26 +1,19 @@
 package com.aicafe.finance;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
 @Table(name="ledger_source_postings",uniqueConstraints=@UniqueConstraint(name="uq_ledger_source_event",columnNames={"source_type","source_reference","event_type"}))
 public class LedgerSourcePosting {
-    @Id
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name="id", length=36)
-    private UUID id;
+    @Id private UUID id;
     @Column(name="source_type",nullable=false,length=24) private String sourceType;
     @Column(name="source_reference",nullable=false,length=120) private String sourceReference;
     @Column(name="event_type",nullable=false,length=24) private String eventType;
     @Column(length=3) private String currency;
     @Column(nullable=false,length=16) private String status;
-    @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name="journal_entry_id",unique=true,length=36)
-    private UUID journalEntryId;
+    @Column(name="journal_entry_id",unique=true) private UUID journalEntryId;
     @Column(name="payload_fingerprint",nullable=false,length=64) private String payloadFingerprint;
     @Column(length=500) private String detail;
     @Column(name="attempt_count",nullable=false) private int attemptCount;
