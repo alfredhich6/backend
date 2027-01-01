@@ -9,5 +9,5 @@ public interface InventoryValuationEventRepository extends JpaRepository<Invento
     Optional<InventoryValuationEvent> findByRequestId(UUID requestId);
     List<InventoryValuationEvent> findAllByReferenceAndEventTypeOrderByRecordedAtAsc(String reference, String eventType);
     List<InventoryValuationEvent> findTop200ByIngredient_IdAndLocation_IdOrderByRecordedAtDesc(UUID ingredientId, UUID locationId);
-    List<InventoryValuationEvent> findAllByIngredient_IdAndLocation_IdAndRecordedAtAfterOrderByRecordedAtAsc(UUID ingredientId, UUID locationId, java.time.Instant recordedAt);
+    List<InventoryValuationEvent> findAllByIngredient_IdAndLocation_IdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(UUID ingredientId, UUID locationId, java.time.Instant recordedAt);
 }
