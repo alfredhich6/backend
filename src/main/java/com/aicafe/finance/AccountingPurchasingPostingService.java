@@ -308,7 +308,7 @@ public class AccountingPurchasingPostingService {
                             UUID adjustmentId=UUID.nameUUIDFromBytes(("SUPPLIER_INVOICE_TAX|"+invoice.getId()+"|"+receipt.getId())
                                 .getBytes(StandardCharsets.UTF_8));
                             taxAdjustments.add(new TaxAdjustment(adjustmentId,receipt.getInventoryMovementOperationId(),
-                                ingredient,location,taxPortion,"Supplier invoice "+invoice.getInvoiceNumber()
+                                ingredient,location,taxPortion,"Supplier invoice "+invoice.getId()
                                     +" receipt "+receipt.getId()));
                         }
                     }
