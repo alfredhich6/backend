@@ -153,6 +153,8 @@ public class AccountingSalesPostingService {
             purchasingPostings.retrySupplierPayment(postingReference(posting),actor);
         } else if("SUPPLIER_INVOICE".equals(posting.getSourceType())) {
             purchasingPostings.retrySupplierInvoice(postingReference(posting),actor);
+        } else if("SUPPLIER_CREDIT_NOTE".equals(posting.getSourceType())) {
+            purchasingPostings.retrySupplierCreditNote(postingReference(posting),actor);
         } else if("EXPENSE_BILL".equals(posting.getSourceType())) {
             expensePostings.retryBill(postingReference(posting),actor);
         } else if("EXPENSE_PAYMENT".equals(posting.getSourceType())) {

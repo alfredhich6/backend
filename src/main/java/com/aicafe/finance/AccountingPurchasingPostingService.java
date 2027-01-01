@@ -8,6 +8,8 @@ import com.aicafe.purchasing.PurchaseOrderReceiptLine;
 import com.aicafe.purchasing.PurchaseOrderReceiptLineRepository;
 import com.aicafe.purchasing.SupplierPayment;
 import com.aicafe.purchasing.SupplierPaymentRepository;
+import com.aicafe.purchasing.SupplierCreditNote;
+import com.aicafe.purchasing.SupplierCreditNoteRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +32,7 @@ public class AccountingPurchasingPostingService {
     private final LedgerAccountMappingVersionRepository mappings;
     private final JournalEntryRepository journals;
     private final SupplierPaymentRepository payments;
+    private final SupplierCreditNoteRepository creditNotes;
     private final SupplierInvoiceRepository invoices;
     private final SupplierInvoiceLineRepository invoiceLines;
     private final PurchaseOrderReceiptLineRepository receiptLines;
@@ -37,9 +40,10 @@ public class AccountingPurchasingPostingService {
     public AccountingPurchasingPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
             JournalEntryRepository journals,SupplierPaymentRepository payments,SupplierInvoiceRepository invoices,
-            SupplierInvoiceLineRepository invoiceLines,PurchaseOrderReceiptLineRepository receiptLines) {
+            SupplierInvoiceLineRepository invoiceLines,PurchaseOrderReceiptLineRepository receiptLines,
+            SupplierCreditNoteRepository creditNotes) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.payments=payments;
-        this.invoices=invoices;this.invoiceLines=invoiceLines;this.receiptLines=receiptLines;
+        this.invoices=invoices;this.invoiceLines=invoiceLines;this.receiptLines=receiptLines;this.creditNotes=creditNotes;
     }
 
     @Transactional
@@ -74,6 +78,87 @@ public class AccountingPurchasingPostingService {
         SupplierInvoice invoice=invoices.findById(invoiceId)
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Supplier invoice not found"));
         postSupplierInvoice(invoice,actor);
+    }
+
+    @Transactional
+    public void postSupplierCreditNote(SupplierCreditNote creditNote,String actor) {
+        StringBuilder value=new StringBuilder("SUPPLIER_CREDIT_NOTE|").append(creditNote.getId())
+            .append("|").append(creditNote.getCreditNoteNumber()).append("|").append(creditNote.getCreditDate())
+            .append("|").append(creditNote.getCurrency()).append("|").append(creditNote.getTaxCreditAmount())
+            .append("|").append(creditNote.getTotalCreditAmount());
+        for(var line:creditNote.getLines()) {
+            value.append("|").append(line.getId()).append("|").append(line.getSupplierInvoiceLine().getId())
+                .append("|").append(line.getCreditedQuantity()).append("|").append(line.getCreditAmount());
+        }
+        String fingerprint=hash(value.toString());
+        processCreditNote(creditNote,fingerprint,actor);
+    }
+
+    @Transactional
+    public void retrySupplierCreditNote(UUID creditNoteId,String actor) {
+        SupplierCreditNote creditNote=creditNotes.findById(creditNoteId)
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Supplier credit note not found"));
+        postSupplierCreditNote(creditNote,actor);
+    }
+
+    private void processCreditNote(SupplierCreditNote creditNote,String fingerprint,String actor) {
+        String reference=creditNote.getId().toString();
+        LedgerSourcePosting posting=postings.findBySourceTypeAndSourceReferenceAndEventType(
+            "SUPPLIER_CREDIT_NOTE",reference,"CREDIT_NOTE").orElse(null);
+        if(posting!=null&&!posting.getPayloadFingerprint().equals(fingerprint))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"The supplier credit note changed after its accounting outcome was recorded.");
+        if(posting!=null&&("POSTED".equals(posting.getStatus())||"EXCLUDED".equals(posting.getStatus())))return;
+        if(posting==null)posting=postings.saveAndFlush(new LedgerSourcePosting(
+            "SUPPLIER_CREDIT_NOTE",reference,"CREDIT_NOTE",creditNote.getCurrency(),fingerprint,actor));
+
+        BuildResult result=buildCreditNote(creditNote);
+        if(result.detail()!=null) {
+            recordAttempt(posting,"BLOCKED",result.detail(),actor);
+            return;
+        }
+        BigDecimal debits=result.lines().stream().map(JournalLine::getDebitAmount).reduce(ZERO,BigDecimal::add);
+        BigDecimal credits=result.lines().stream().map(JournalLine::getCreditAmount).reduce(ZERO,BigDecimal::add);
+        if(debits.signum()<=0||debits.compareTo(credits)!=0) {
+            recordAttempt(posting,"BLOCKED","The generated supplier credit note journal did not balance; no journal was posted.",actor);
+            return;
+        }
+        JournalEntry entry=new JournalEntry(result.date(),result.currency(),result.description(),
+            "SUPPLIER_CREDIT_NOTE",reference,posting.getId(),fingerprint,actor,result.lines());
+        entry.post(actor);
+        JournalEntry saved=journals.saveAndFlush(entry);
+        posting.markPosted(saved.getId(),actor);
+        postings.saveAndFlush(posting);
+        attempts.saveAndFlush(new LedgerSourcePostingAttempt(posting,posting.getAttemptCount(),"POSTED",null,actor));
+    }
+
+    private BuildResult buildCreditNote(SupplierCreditNote creditNote) {
+        if(!"RECORDED".equals(creditNote.getStatus()))
+            return BuildResult.blocked("Only recorded supplier credit notes can be posted to the accounting ledger.");
+        if(creditNote.getCurrency()==null||!creditNote.getCurrency().matches("[A-Z]{3}"))
+            return BuildResult.blocked("The supplier credit note has no valid recorded currency.");
+        if(creditNote.getTaxCreditAmount()!=null&&creditNote.getTaxCreditAmount().signum()!=0)
+            return BuildResult.blocked("Supplier credit note tax is not posted until explicit recoverable/non-recoverable tax treatment and ledger mappings are configured.");
+        SupplierInvoice invoice=creditNote.getSupplierInvoice();
+        if(invoice==null||!creditNote.getSupplier().getId().equals(invoice.getSupplier().getId()))
+            return BuildResult.blocked("The supplier credit note is not linked to an invoice for the same supplier.");
+        if(!creditNote.getCurrency().equals(invoice.getCurrency()))
+            return BuildResult.blocked("The supplier credit note and invoice currencies differ; no exchange rate is inferred.");
+        LedgerSourcePosting invoicePosting=postings.findBySourceTypeAndSourceReferenceAndEventType(
+            "SUPPLIER_INVOICE",invoice.getId().toString(),"INVOICE").orElse(null);
+        if(invoicePosting==null||!"POSTED".equals(invoicePosting.getStatus()))
+            return BuildResult.blocked("The related supplier invoice does not yet have a posted accounting journal. Resolve invoice recognition before posting this credit note.");
+        BigDecimal amount=creditNote.getTotalCreditAmount()==null?ZERO:creditNote.getTotalCreditAmount().setScale(2,RoundingMode.HALF_UP);
+        if(amount.signum()<=0)
+            return BuildResult.blocked("A supplier credit note must have a positive supported credit amount.");
+        Resolution payable=resolve("SUPPLIER_PAYABLE",creditNote.getCreditDate(),creditNote.getCurrency());
+        if(!payable.ok())return BuildResult.blocked(payable.detail());
+        Resolution adjustment=resolve("SUPPLIER_CREDIT_NOTE_ADJUSTMENT",creditNote.getCreditDate(),creditNote.getCurrency());
+        if(!adjustment.ok())return BuildResult.blocked(adjustment.detail());
+        List<JournalLine> lines=List.of(
+            new JournalLine(payable.account(),"Supplier payable reduced · "+creditNote.getCreditNoteNumber(),amount,ZERO),
+            new JournalLine(adjustment.account(),"Supplier credit note adjustment · "+creditNote.getCreditNoteNumber(),ZERO,amount));
+        return BuildResult.ready(creditNote.getCreditDate(),creditNote.getCurrency(),
+            "Supplier credit note "+creditNote.getCreditNoteNumber(),lines);
     }
 
     private String invoiceFingerprint(SupplierInvoice invoice) {

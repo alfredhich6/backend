@@ -17,15 +17,18 @@ public class SupplierCreditNoteService {
     private final SupplierInvoiceRepository invoices;
     private final SupplierInvoiceLineRepository invoiceLines;
     private final PurchaseOrderRepository orders;
+    private final com.aicafe.finance.AccountingPurchasingPostingService accountingPostings;
 
     public SupplierCreditNoteService(SupplierCreditNoteRepository creditNotes,
             SupplierCreditNoteLineRepository creditLines, SupplierInvoiceRepository invoices,
-            SupplierInvoiceLineRepository invoiceLines, PurchaseOrderRepository orders) {
+            SupplierInvoiceLineRepository invoiceLines, PurchaseOrderRepository orders,
+            com.aicafe.finance.AccountingPurchasingPostingService accountingPostings) {
         this.creditNotes = creditNotes;
         this.creditLines = creditLines;
         this.invoices = invoices;
         this.invoiceLines = invoiceLines;
         this.orders = orders;
+        this.accountingPostings = accountingPostings;
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +69,7 @@ public class SupplierCreditNoteService {
     }
 
     @Transactional
-    public CreditNoteView record(UUID id) {
+    public CreditNoteView record(UUID id, String actor) {
         SupplierCreditNote creditNote = requireCreditNote(id);
         SupplierInvoice invoice = lockInvoice(creditNote.getSupplierInvoice().getId());
         if (!"DRAFT".equals(creditNote.getStatus()))
@@ -93,7 +96,9 @@ public class SupplierCreditNoteService {
         } catch (IllegalStateException failure) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, failure.getMessage(), failure);
         }
-        return view(creditNotes.saveAndFlush(creditNote));
+        SupplierCreditNote saved = creditNotes.saveAndFlush(creditNote);
+        accountingPostings.postSupplierCreditNote(saved, actor);
+        return view(saved);
     }
 
     @Transactional

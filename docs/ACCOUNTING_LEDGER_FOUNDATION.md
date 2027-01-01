@@ -133,3 +133,10 @@ PostgreSQL V45 and SQLite V39 expand the source-posting type constraints to incl
 
 The adapter deliberately excludes location transfers because they do not change total inventory value, and excludes opening valuation because that is captured by the explicit opening-balance batch. Actual sale issues continue through the separate Stage C2a COGS adapter; estimated shortage costs never credit Inventory Asset.
 
+
+
+## Supplier credit-note posting policy
+
+Supplier credit notes are posted as append-only source journals only after the related supplier invoice liability journal is already POSTED. For tax-free credits, the journal debits `SUPPLIER_PAYABLE` and credits an explicitly configured `SUPPLIER_CREDIT_NOTE_ADJUSTMENT` account effective on the credit date and in the credit currency. Managers must map this account to the appropriate contra-purchase/adjustment account for their accounting policy. Non-zero tax credit remains BLOCKED until recoverable/non-recoverable tax treatment and mappings are implemented.
+
+A credit-note quantity is commercial evidence only; it does not prove that goods were physically returned. Credit-note posting never changes stock automatically. Physical returns must be recorded through a separate inventory return movement with independent quantity, valuation and accounting evidence. Supplier credit-note posting and physical inventory return accounting must not both reverse the same inventory value.
