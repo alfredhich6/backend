@@ -28,6 +28,7 @@ public final class DatabaseTestData {
   jdbc.execute("DELETE FROM inventory_recipe_lines");
   jdbc.execute("DELETE FROM inventory_recipes");
   jdbc.execute("DELETE FROM inventory_currency_change_events");
+  jdbc.execute("DELETE FROM inventory_receipt_cost_components");
   jdbc.execute("DELETE FROM inventory_valuation_events");
   jdbc.execute("DELETE FROM inventory_valuation_balances");
   jdbc.execute("UPDATE inventory_costing_settings SET base_currency='EUR' WHERE id=1");
