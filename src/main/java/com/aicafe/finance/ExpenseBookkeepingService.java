@@ -64,7 +64,8 @@ public class ExpenseBookkeepingService {
             ExpensePayment payment = new ExpensePayment(bill, r.amount(), r.method(), r.reference(), r.note(), actor);
             bill.addPayment(payment, totalPaid);
             bills.saveAndFlush(bill);
-            accountingPosting.postPayment(payment, actor);
+            ExpensePayment savedPayment = payments.saveAndFlush(payment);
+            accountingPosting.postPayment(savedPayment, actor);
             return view(bill);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
