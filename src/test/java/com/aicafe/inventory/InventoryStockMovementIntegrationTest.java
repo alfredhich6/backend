@@ -469,6 +469,69 @@ class InventoryStockMovementIntegrationTest {
     }
 
     @Test
+    void valuedReceiptsAndWastePostBalancedInventoryJournalsButTransfersDoNot() throws Exception {
+        Supplier supplier = suppliers.saveAndFlush(new Supplier("Ledger Inventory Supplier", null, null, null, null, null, null));
+        String ingredientId = createIngredient("Ledger coffee beans", "G");
+        String sourceId = createLocation("Ledger store");
+        String destinationId = createLocation("Ledger bar");
+        String packId = createPack(ingredientId, supplier.getId().toString(), "10 kg bag", 10, "KG");
+        String priceId = createPrice(packId, "EUR", "25.00");
+        String inventory = createAccount("1200", "Inventory asset", "ASSET");
+        String receiptClearing = createAccount("2100", "Inventory receipt clearing", "LIABILITY");
+        String shrinkage = createAccount("5200", "Inventory shrinkage", "EXPENSE");
+        createMapping("INVENTORY_ASSET", inventory);
+        createMapping("INVENTORY_RECEIPT_CLEARING", receiptClearing);
+        createMapping("INVENTORY_SHRINKAGE", shrinkage);
+
+        UUID receiptRequest = UUID.randomUUID();
+        String receipt = """
+            {"requestId":"%s","purchasePackId":"%s","purchasePriceId":"%s","locationId":"%s","packCount":1}
+            """.formatted(receiptRequest, packId, priceId, sourceId);
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(receipt))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/inventory/receipts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(receipt))
+            .andExpect(status().isCreated());
+
+        MvcResult receiptJournals = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate", LocalDate.now().toString()).param("toDate", LocalDate.now().toString())
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1)).andReturn();
+        JsonNode receiptJournal = mapper.readTree(receiptJournals.getResponse().getContentAsString()).get(0);
+        assertEquals("INVENTORY_ADJUSTMENT", receiptJournal.path("sourceType").asText());
+        assertEquals(25.0, receiptJournal.path("lines").get(0).path("debit").asDouble(), 0.000001);
+        assertEquals(25.0, receiptJournal.path("lines").get(1).path("credit").asDouble(), 0.000001);
+
+        mvc.perform(post("/api/v1/staff/inventory/waste")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","locationId":"%s","quantityBase":500,"reason":"Spillage"}
+                    """.formatted(UUID.randomUUID(), ingredientId, sourceId)))
+            .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/staff/inventory/transfers")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"requestId":"%s","ingredientId":"%s","sourceLocationId":"%s","destinationLocationId":"%s","quantityBase":1000,"reason":"Move stock to bar"}
+                    """.formatted(UUID.randomUUID(), ingredientId, sourceId, destinationId)))
+            .andExpect(status().isCreated());
+
+        MvcResult finalJournals = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+                .param("fromDate", LocalDate.now().toString()).param("toDate", LocalDate.now().toString())
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2)).andReturn();
+        JsonNode rows = mapper.readTree(finalJournals.getResponse().getContentAsString());
+        JsonNode wasteJournal = rows.get(0);
+        assertEquals("INVENTORY_ADJUSTMENT", wasteJournal.path("sourceType").asText());
+        assertEquals(1.25, wasteJournal.path("lines").get(0).path("debit").asDouble(), 0.000001);
+        assertEquals(1.25, wasteJournal.path("lines").get(1).path("credit").asDouble(), 0.000001);
+    }
+
+    @Test
     void stockMovementEndpointsRemainManagerOnly() throws Exception {
         mvc.perform(get("/api/v1/staff/inventory/balances")
                 .with(user("stock-staff").roles("STAFF")))
@@ -480,6 +543,24 @@ class InventoryStockMovementIntegrationTest {
                     {"requestId":"%s","ingredientId":"%s","locationId":"%s","countedQuantityBase":0,"reason":"Count"}
                     """.formatted(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())))
             .andExpect(status().isForbidden());
+    }
+
+    private String createAccount(String code, String name, String type) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/finance/accounting/accounts")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"type\":\"" + type + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private void createMapping(String key, String accountId) throws Exception {
+        String body = "{\"mappingKey\":\"" + key + "\",\"accountId\":\"" + accountId
+            + "\",\"effectiveFrom\":\"" + LocalDate.now() + "\",\"reason\":\"Inventory accounting test\",\"requestId\":\"" + UUID.randomUUID() + "\"}";
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings")
+                .with(user("stock-manager").roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated());
     }
 
     private JsonNode valuationForLocation(JsonNode rows, String locationId) {
