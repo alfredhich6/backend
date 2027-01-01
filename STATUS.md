@@ -726,3 +726,11 @@ This update supersedes earlier entries in this document that describe discount/r
 - Exact-head CI pending; local Windows SQLite/browser verification remains deferred.
 
 - Expanded reconciliation integration coverage: mapping versions are created prospectively (the API correctly rejects backdated changes), with journals before/after the effective-date boundary; added explicit UNMAPPED liability and manual-journal DIFFERENCE scenarios.
+
+
+## Accounting — controlled Trial Balance foundation (backend implementation in progress, 2027-01-01)
+
+- Added a Manager-only as-of-date Trial Balance endpoint over POSTED general-ledger journals. Drafts and later-effective entries are excluded.
+- Account balances are netted to debit or credit side and grouped by currency; no FX conversion or cross-currency totals are produced.
+- Each currency reports posted journal count, debit/credit balance totals, difference and a balanced indicator. The accounting-basis text explicitly states that this is a posted-ledger view and does not certify complete operational source mapping or statutory statements.
+- Added integration coverage for EUR/USD separation, balanced totals, exclusion of drafts and future-effective journals. Exact-head CI and frontend presentation remain pending; local SQLite/browser verification is deferred.
