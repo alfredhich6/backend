@@ -63,11 +63,8 @@ public class ExpenseBookkeepingService {
         try {
             ExpensePayment payment = new ExpensePayment(bill, r.amount(), r.method(), r.reference(), r.note(), actor);
             bill.addPayment(payment, totalPaid);
+            ExpensePayment savedPayment = payments.saveAndFlush(payment);
             ExpenseBill savedBill = bills.saveAndFlush(bill);
-            ExpensePayment savedPayment = savedBill.getPayments().stream()
-                .filter(saved -> saved.getPaidAt().equals(payment.getPaidAt()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException("The recorded expense payment could not be reloaded after persistence"));
             accountingPosting.postPayment(savedPayment, actor);
             return view(savedBill);
         } catch (IllegalArgumentException ex) {
