@@ -403,3 +403,16 @@ This update supersedes earlier entries in this document that describe discount/r
 - [x] Frontend PR #121 merged as `6006c8d386792aa13e2bcf04ab20c6d6559cbaa6`; exact-head CI passed (run 53011604587) and post-merge frontend workflow passed (run 53011869349).
 - [ ] Local Windows SQLite/browser verification remains deferred.
 - [ ] Stage C2b: post other valued inventory events (receipts, waste, count adjustments and evidence-backed count gains) with explicit offset mappings. Opening valuation must be represented by the opening-balance batch; transfers must not change total inventory value; base-currency revaluation needs an explicit accounting policy before posting.
+
+
+## Accounting — Stage C2b Inventory valuation event wiring (in progress, 2027-01-01)
+
+- [x] Route valued receipt, waste and stock-count valuation events through the existing Manager-mapped accounting adapter in the same operational transaction.
+- [x] Keep SALE_ISSUE events in the separate actual COGS posting adapter; estimated shortage costs are never posted as Inventory Asset reductions.
+- [x] Keep transfers and zero-value/non-ledger valuation events out of GL posting.
+- [x] Add integration coverage for a priced receipt, duplicate receipt retry, valued waste, and transfer exclusion.
+- [ ] Pass backend CI on the exact PR head; resolve failures before merge.
+- [ ] Add frontend labels/exception guidance for inventory valuation source events.
+- [ ] Local Windows SQLite/browser testing remains deferred.
+- [ ] Purchasing invoice/AP settlement, supplier payments and expenses remain later Stage C integrations.
+
