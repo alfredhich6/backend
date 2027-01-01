@@ -716,3 +716,11 @@ This update supersedes earlier entries in this document that describe discount/r
   - `GET /api/v1/staff/finance/accounting/payables/reconciliation/snapshots/{id}` retrieves a frozen result.
 - Added PostgreSQL V49 and SQLite V43 migrations, plus integration coverage for capture/list/detail/not-found behavior.
 - Exact-head CI and review are pending. Frontend history UI and CSV export remain outstanding. Local Windows SQLite/browser testing remains deferred.
+ 
+
+## Accounting update — payable reconciliation edge-case coverage (in progress, 2027-01-01)
+
+- Added an integration scenario with a historical Supplier Payable account mapping followed by a new effective mapping; journals on either side of the change are attributed to the appropriate mapped control account.
+- Added EUR and USD journal evidence and assertions that the API returns separate currency buckets without FX conversion or cross-currency aggregation.
+- Date-cutoff assertions verify that a prior as-of date excludes later-dated journals.
+- Exact-head CI pending; local Windows SQLite/browser verification remains deferred.
