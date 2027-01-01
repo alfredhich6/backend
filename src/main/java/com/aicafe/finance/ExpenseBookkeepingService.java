@@ -13,8 +13,11 @@ public class ExpenseBookkeepingService {
     private final SupplierRepository suppliers;
     private final ExpenseBillRepository bills;
     private final ExpensePaymentRepository payments;
-    public ExpenseBookkeepingService(SupplierRepository suppliers, ExpenseBillRepository bills, ExpensePaymentRepository payments) {
+    private final AccountingExpensePostingService accountingPosting;
+    public ExpenseBookkeepingService(SupplierRepository suppliers, ExpenseBillRepository bills,
+            ExpensePaymentRepository payments, AccountingExpensePostingService accountingPosting) {
         this.suppliers = suppliers; this.bills = bills; this.payments = payments;
+        this.accountingPosting = accountingPosting;
     }
 
     @Transactional(readOnly=true)
@@ -47,7 +50,9 @@ public class ExpenseBookkeepingService {
         }
         ExpenseBill bill = new ExpenseBill(supplier, r.invoiceNumber(), r.description(), r.category(),
             r.incurredDate(), r.dueDate(), r.currency(), r.netAmount(), r.taxAmount(), r.grossAmount(), r.recurring(), actor);
-        return view(bills.saveAndFlush(bill));
+        ExpenseBill saved = bills.saveAndFlush(bill);
+        accountingPosting.postBill(saved, actor);
+        return view(saved);
     }
 
     @Transactional
@@ -58,8 +63,10 @@ public class ExpenseBookkeepingService {
         try {
             ExpensePayment payment = new ExpensePayment(bill, r.amount(), r.method(), r.reference(), r.note(), actor);
             bill.addPayment(payment, totalPaid);
-            bills.saveAndFlush(bill);
-            return view(bill);
+            ExpensePayment savedPayment = payments.saveAndFlush(payment);
+            ExpenseBill savedBill = bills.saveAndFlush(bill);
+            accountingPosting.postPayment(savedPayment, actor);
+            return view(savedBill);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         }

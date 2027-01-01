@@ -1,0 +1,132 @@
+package com.aicafe.finance;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.aicafe.DatabaseTestData;
+import com.aicafe.staff.StaffRole;
+import com.aicafe.staff.StaffUser;
+import com.aicafe.staff.StaffUserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AccountingExpensePostingIntegrationTest {
+    @Autowired MockMvc mvc;
+    @Autowired StaffUserRepository users;
+    @Autowired PasswordEncoder encoder;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+
+    @BeforeEach void setup() {
+        DatabaseTestData.clear(jdbc);
+        users.saveAndFlush(new StaffUser("expense-ledger-manager", encoder.encode("a-strong-password-123"), StaffRole.MANAGER));
+    }
+
+    private String manager() { return "expense-ledger-manager"; }
+    private String today() { return LocalDate.now(ZoneOffset.UTC).toString(); }
+
+    private String account(String code, String name, String type) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/staff/finance/accounting/accounts")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"type\":\"" + type + "\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
+    }
+
+    private void mapping(String key, String accountId) throws Exception {
+        mvc.perform(post("/api/v1/staff/finance/accounting/mappings")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"mappingKey\":\"" + key + "\",\"accountId\":\"" + accountId
+                + "\",\"effectiveFrom\":\"" + today() + "\",\"reason\":\"Expense posting integration test\","
+                + "\"requestId\":\"" + UUID.randomUUID() + "\"}"))
+            .andExpect(status().isCreated());
+    }
+
+    private String createExpense(String tax, String gross) throws Exception {
+        String body = "{\"description\":\"Monthly café rent\",\"category\":\"RENT\","
+            + "\"incurredDate\":\"" + today() + "\",\"dueDate\":\"" + today() + "\","
+            + "\"currency\":\"EUR\",\"netAmount\":25.00,\"taxAmount\":" + tax
+            + ",\"grossAmount\":" + gross + ",\"recurring\":true}";
+        MvcResult result = mvc.perform(post("/api/v1/staff/finance/expenses")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isCreated()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString()).path("id").asText();
+    }
+
+    private JsonNode postings() throws Exception {
+        MvcResult result = mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
+        return mapper.readTree(result.getResponse().getContentAsString());
+    }
+
+    private JsonNode findPosting(JsonNode rows, String type) {
+        for (JsonNode row : rows) if (type.equals(row.path("sourceType").asText())) return row;
+        throw new AssertionError("Missing source posting " + type + ": " + rows);
+    }
+
+    @Test void expenseBillAndPaymentPostOnceAndSupportSafeRetry() throws Exception {
+        String expenseId = createExpense("0.00", "25.00");
+        JsonNode billPosting = findPosting(postings(), "EXPENSE_BILL");
+        org.junit.jupiter.api.Assertions.assertEquals(expenseId, billPosting.path("sourceReference").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED", billPosting.path("status").asText());
+
+        String expenseAccount = account("6001", "Operating expenses", "EXPENSE");
+        String payableAccount = account("2101", "Expense payable", "LIABILITY");
+        String cashAccount = account("1001", "Cash", "ASSET");
+        mapping("OPERATING_EXPENSES", expenseAccount);
+        mapping("EXPENSE_PAYABLE", payableAccount);
+        mapping("TENDER_CASH", cashAccount);
+
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + billPosting.path("id").asText() + "/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+
+        MvcResult paymentResult = mvc.perform(post("/api/v1/staff/finance/expenses/" + expenseId + "/payments")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"amount\":10.00,\"method\":\"CASH\",\"reference\":\"CASH-EXP-01\",\"note\":\"Part payment\"}"))
+            .andExpect(status().isCreated()).andReturn();
+        JsonNode paymentResponse = mapper.readTree(paymentResult.getResponse().getContentAsString());
+        org.junit.jupiter.api.Assertions.assertEquals("PARTIALLY_PAID", paymentResponse.path("status").asText());
+
+        JsonNode paymentPosting = findPosting(postings(), "EXPENSE_PAYMENT");
+        org.junit.jupiter.api.Assertions.assertEquals("POSTED", paymentPosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertNotNull(paymentPosting.path("journalEntryId").asText());
+
+        mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + paymentPosting.path("id").asText() + "/retry")
+            .with(user(manager()).roles("MANAGER")).with(csrf()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+    }
+
+    @Test void taxBearingExpenseBillAndItsPaymentRemainBlocked() throws Exception {
+        String expenseId = createExpense("2.00", "27.00");
+        JsonNode billPosting = findPosting(postings(), "EXPENSE_BILL");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED", billPosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(billPosting.path("detail").asText().contains("tax"));
+
+        mvc.perform(post("/api/v1/staff/finance/expenses/" + expenseId + "/payments")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"amount\":5.00,\"method\":\"BANK_TRANSFER\"}"))
+            .andExpect(status().isCreated());
+
+        JsonNode paymentPosting = findPosting(postings(), "EXPENSE_PAYMENT");
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED", paymentPosting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(paymentPosting.path("detail").asText().contains("does not have a posted accounting journal"));
+    }
+}
