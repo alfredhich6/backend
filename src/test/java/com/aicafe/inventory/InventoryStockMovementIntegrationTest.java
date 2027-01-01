@@ -509,6 +509,11 @@ class InventoryStockMovementIntegrationTest {
         mvc.perform(post("/api/v1/staff/finance/accounting/source-postings/" + postingId + "/retry")
                 .with(user("stock-manager").roles("MANAGER")).with(csrf()))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
+        mvc.perform(get("/api/v1/staff/finance/accounting/source-postings/" + postingId + "/attempts")
+                .with(user("stock-manager").roles("MANAGER")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+            .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
+            .andExpect(jsonPath("$[1].outcome").value("POSTED"));
 
         MvcResult receiptJournals = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
                 .param("fromDate", LocalDate.now().toString()).param("toDate", LocalDate.now().toString())
