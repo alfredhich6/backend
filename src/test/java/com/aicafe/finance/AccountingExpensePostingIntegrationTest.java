@@ -86,6 +86,16 @@ class AccountingExpensePostingIntegrationTest {
         throw new AssertionError("Missing source posting " + type + ": " + rows);
     }
 
+    private JsonNode journal(String id) throws Exception {
+        MvcResult result = mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+            .param("fromDate", today()).param("toDate", today())
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk()).andReturn();
+        for (JsonNode row : mapper.readTree(result.getResponse().getContentAsString())) {
+            if (id.equals(row.path("id").asText())) return row;
+        }
+        throw new AssertionError("Missing journal " + id);
+    }
+
     @Test void expenseBillAndPaymentPostOnceAndSupportSafeRetry() throws Exception {
         String expenseId = createExpense("0.00", "25.00");
         JsonNode billPosting = findPosting(postings(), "EXPENSE_BILL");
@@ -153,16 +163,14 @@ class AccountingExpensePostingIntegrationTest {
 
         JsonNode posted = findPosting(postings(), "EXPENSE_BILL");
         String journalId = posted.path("journalEntryId").asText();
-        var lines = jdbc.queryForList("SELECT a.account_code, l.debit_amount, l.credit_amount "
-            + "FROM journal_lines l JOIN ledger_accounts a ON a.id=l.ledger_account_id "
-            + "WHERE l.journal_entry_id=? ORDER BY l.line_number", UUID.fromString(journalId));
+        JsonNode lines = journal(journalId).path("lines");
         org.junit.jupiter.api.Assertions.assertEquals(3, lines.size());
-        org.junit.jupiter.api.Assertions.assertEquals("6002", lines.get(0).get("account_code"));
-        org.junit.jupiter.api.Assertions.assertEquals(25.00, ((Number) lines.get(0).get("debit_amount")).doubleValue());
-        org.junit.jupiter.api.Assertions.assertEquals("1180", lines.get(1).get("account_code"));
-        org.junit.jupiter.api.Assertions.assertEquals(2.00, ((Number) lines.get(1).get("debit_amount")).doubleValue());
-        org.junit.jupiter.api.Assertions.assertEquals("2102", lines.get(2).get("account_code"));
-        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(2).get("credit_amount")).doubleValue());
+        org.junit.jupiter.api.Assertions.assertEquals("6002", lines.get(0).path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(25.00, lines.get(0).path("debit").asDouble());
+        org.junit.jupiter.api.Assertions.assertEquals("1180", lines.get(1).path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(2.00, lines.get(1).path("debit").asDouble());
+        org.junit.jupiter.api.Assertions.assertEquals("2102", lines.get(2).path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, lines.get(2).path("credit").asDouble());
     }
 
     @Test void nonRecoverableExpenseTaxIsIncludedInExpenseCost() throws Exception {
@@ -178,14 +186,12 @@ class AccountingExpensePostingIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("POSTED"));
         JsonNode posted = findPosting(postings(), "EXPENSE_BILL");
         String journalId = posted.path("journalEntryId").asText();
-        var lines = jdbc.queryForList("SELECT a.account_code, l.debit_amount, l.credit_amount "
-            + "FROM journal_lines l JOIN ledger_accounts a ON a.id=l.ledger_account_id "
-            + "WHERE l.journal_entry_id=? ORDER BY l.line_number", UUID.fromString(journalId));
+        JsonNode lines = journal(journalId).path("lines");
         org.junit.jupiter.api.Assertions.assertEquals(2, lines.size());
-        org.junit.jupiter.api.Assertions.assertEquals("6003", lines.get(0).get("account_code"));
-        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(0).get("debit_amount")).doubleValue());
-        org.junit.jupiter.api.Assertions.assertEquals("2103", lines.get(1).get("account_code"));
-        org.junit.jupiter.api.Assertions.assertEquals(27.00, ((Number) lines.get(1).get("credit_amount")).doubleValue());
+        org.junit.jupiter.api.Assertions.assertEquals("6003", lines.get(0).path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, lines.get(0).path("debit").asDouble());
+        org.junit.jupiter.api.Assertions.assertEquals("2103", lines.get(1).path("accountCode").asText());
+        org.junit.jupiter.api.Assertions.assertEquals(27.00, lines.get(1).path("credit").asDouble());
     }
 
 }
