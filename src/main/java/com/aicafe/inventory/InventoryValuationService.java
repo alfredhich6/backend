@@ -1,5 +1,7 @@
 package com.aicafe.inventory;
 
+import com.aicafe.finance.AccountingInventoryAdjustmentPostingService;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -30,13 +32,15 @@ public class InventoryValuationService {
     private final IngredientRepository ingredients;
     private final InventoryLocationRepository locations;
     private final InventoryStockMovementRepository movements;
+    private final AccountingInventoryAdjustmentPostingService accountingAdjustments;
 
     public InventoryValuationService(InventoryCostingSettingsRepository settings,
             InventoryValuationBalanceRepository balances, InventoryValuationEventRepository events,
             InventoryCurrencyChangeEventRepository currencyChanges, IngredientRepository ingredients, InventoryLocationRepository locations,
-            InventoryStockMovementRepository movements) {
+            InventoryStockMovementRepository movements, AccountingInventoryAdjustmentPostingService accountingAdjustments) {
         this.settings = settings; this.balances = balances; this.events = events;
         this.currencyChanges = currencyChanges; this.ingredients = ingredients; this.locations = locations; this.movements = movements;
+        this.accountingAdjustments = accountingAdjustments;
     }
 
     @Transactional(readOnly = true)
@@ -551,6 +555,12 @@ public class InventoryValuationService {
             rateDate, rateSource, baseAmount, onHand, resultingValue, current.getBaseCurrency(),
             reference, reason, actor));
         return view(event);
+    }
+
+    private InventoryValuationEvent saveAndPostEvent(InventoryValuationEvent event) {
+        InventoryValuationEvent saved = events.saveAndFlush(event);
+        accountingAdjustments.postValuationEvent(saved, saved.getRecordedBy());
+        return saved;
     }
 
     private InventoryCostingSettings currentSettings() {
