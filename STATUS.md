@@ -752,6 +752,6 @@ This update supersedes earlier entries in this document that describe discount/r
 
 - Expense bill records now accept and return an explicit optional `taxTreatment` value: `RECOVERABLE` or `NON_RECOVERABLE`.
 - Recoverable tax is posted to the mapped `INPUT_TAX_RECOVERABLE` asset account; non-recoverable tax is included in the expense category cost. Both credit Expense Payable for gross amount.
-- Tax-bearing bills without an explicit treatment remain BLOCKED; recoverable tax also requires the effective-dated input-tax asset mapping. Existing zero-tax bill behavior is preserved.
+- Tax-bearing bills without an explicit treatment remain BLOCKED; recoverable tax also requires the effective-dated input-tax asset mapping. A mapping failure can be retried after configuration. Existing zero-tax bill behavior is preserved.
 - PostgreSQL V50 and SQLite V44 migrations are included. Integration tests cover the two explicit treatments.
 - Exact-head CI/merge pending. Frontend selector and local Windows SQLite/browser verification remain outstanding.
