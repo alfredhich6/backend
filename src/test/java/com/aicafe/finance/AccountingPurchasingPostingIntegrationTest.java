@@ -208,6 +208,16 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
             .andExpect(jsonPath("$[0].outcome").value("BLOCKED"))
             .andExpect(jsonPath("$[1].outcome").value("POSTED"));
+
+        mvc.perform(get("/api/v1/staff/finance/accounting/payables/reconciliation")
+            .param("asOfDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currencies[0].currency").value("EUR"))
+            .andExpect(jsonPath("$.currencies[0].postedSubledgerBalance").value(7.50))
+            .andExpect(jsonPath("$.currencies[0].postedGeneralLedgerBalance").value(7.50))
+            .andExpect(jsonPath("$.currencies[0].difference").value(0.00))
+            .andExpect(jsonPath("$.currencies[0].status").value("RECONCILED"))
+            .andExpect(jsonPath("$.pendingPostings.length()").value(0));
     }
 
     private JsonNode sourcePosting(JsonNode rows,String sourceType) {
