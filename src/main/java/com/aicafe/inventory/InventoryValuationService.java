@@ -28,6 +28,7 @@ public class InventoryValuationService {
     private final InventoryCostingSettingsRepository settings;
     private final InventoryValuationBalanceRepository balances;
     private final InventoryValuationEventRepository events;
+    private final InventoryReceiptCostComponentRepository receiptCostComponents;
     private final InventoryCurrencyChangeEventRepository currencyChanges;
     private final IngredientRepository ingredients;
     private final InventoryLocationRepository locations;
@@ -36,9 +37,11 @@ public class InventoryValuationService {
 
     public InventoryValuationService(InventoryCostingSettingsRepository settings,
             InventoryValuationBalanceRepository balances, InventoryValuationEventRepository events,
+            InventoryReceiptCostComponentRepository receiptCostComponents,
             InventoryCurrencyChangeEventRepository currencyChanges, IngredientRepository ingredients, InventoryLocationRepository locations,
             InventoryStockMovementRepository movements, AccountingInventoryAdjustmentPostingService accountingAdjustments) {
         this.settings = settings; this.balances = balances; this.events = events;
+        this.receiptCostComponents = receiptCostComponents;
         this.currencyChanges = currencyChanges; this.ingredients = ingredients; this.locations = locations; this.movements = movements;
         this.accountingAdjustments = accountingAdjustments;
     }
@@ -256,6 +259,9 @@ public class InventoryValuationService {
         saveAndPostEvent(new InventoryValuationEvent(requestId, fingerprint, ingredient, location,
             receivedQuantity, sourceAmount, sourceCurrency, exchangeRate, exchangeRateDate, exchangeRateSource,
             baseAmount, resultingQuantity, resultingValue, current.getBaseCurrency(), reference, actor));
+        receiptCostComponents.saveAndFlush(new InventoryReceiptCostComponent(requestId, requestId, requestId,
+            ingredient, location, "RECEIPT_BASE_COST", receivedQuantity, baseAmount,
+            current.getBaseCurrency(), reference, actor));
         return true;
     }
 
@@ -415,9 +421,13 @@ public class InventoryValuationService {
         BigDecimal value = state.getInventoryValue().add(amount).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
         if (value.signum() < 0 || value.precision() > 24)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Supplier invoice tax exceeds supported inventory valuation limits.");
+        InventoryValuationEvent receiptEvent = events.findByRequestId(receiptMovementOperationId).orElseThrow();
         applyMovementEvent(requestId, "SUPPLIER_INVOICE_TAX_ADJUSTMENT", ingredient, location,
             BigDecimal.ZERO.setScale(QUANTITY_SCALE), amount.setScale(VALUE_SCALE, RoundingMode.HALF_UP),
             quantity, value, state, "Non-recoverable supplier invoice tax", reference, actor);
+        receiptCostComponents.saveAndFlush(new InventoryReceiptCostComponent(requestId, receiptMovementOperationId,
+            requestId, ingredient, location, "NON_RECOVERABLE_SUPPLIER_TAX", receiptEvent.getQuantityDelta(),
+            amount, currentSettings().getBaseCurrency(), reference, actor));
     }
 
     private void applyMovementEvent(UUID requestId, String eventType, Ingredient ingredient, InventoryLocation location,
