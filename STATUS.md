@@ -734,3 +734,14 @@ This update supersedes earlier entries in this document that describe discount/r
 - Account balances are netted to debit or credit side and grouped by currency; no FX conversion or cross-currency totals are produced.
 - Each currency reports posted journal count, debit/credit balance totals, difference and a balanced indicator. The accounting-basis text explicitly states that this is a posted-ledger view and does not certify complete operational source mapping or statutory statements.
 - Added integration coverage for EUR/USD separation, balanced totals, exclusion of drafts and future-effective journals. Exact-head CI and frontend presentation remain pending; local SQLite/browser verification is deferred.
+
+
+
+## Accounting — controlled Trial Balance merged (2027-01-01)
+
+- Backend PR #112 merged to `main` as `cbc1d82f012ff70243013704fc1ebdea39d6b34f`.
+- Exact-head backend CI run #53143535747 passed; post-merge backend CI run #53144096964 is still running.
+- Manager-only endpoint: `GET /api/v1/staff/finance/accounting/trial-balance?asOfDate=YYYY-MM-DD` (date optional; defaults to UTC current date).
+- Report includes posted journals through the effective-date cutoff, account debit/credit balances, per-currency totals and explicit accounting-basis limitations. Drafts and future-effective journals are excluded; no cross-currency total is calculated.
+- Frontend panel merged in frontend PR #137. GitHub Pages deployment run #53144112166 passed.
+- Local Windows SQLite/browser verification remains deferred.
