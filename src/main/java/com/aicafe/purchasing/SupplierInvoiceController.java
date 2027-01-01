@@ -46,8 +46,8 @@ public class SupplierInvoiceController {
     }
 
     @PostMapping("/{id}/record")
-    public SupplierInvoiceService.InvoiceView record(@PathVariable UUID id) {
-        return service.record(id);
+    public SupplierInvoiceService.InvoiceView record(@PathVariable UUID id, Authentication auth) {
+        return service.record(id, auth.getName());
     }
 
     @PostMapping("/{id}/void")
