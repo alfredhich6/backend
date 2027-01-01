@@ -51,8 +51,7 @@ public class AccountingLedgerService {
         for(JournalEntry journal:journals.findAllByStatusAndEffectiveDateLessThanEqualOrderByEffectiveDateAsc("POSTED",asOfDate)) {
             journalCounts.merge(journal.getCurrency(),1,Integer::sum);
             java.util.Map<UUID,TrialBalanceAccumulator> accountsForCurrency=
-                byCurrency.computeIfAbsent(journal.getCurrency(),ignored->new java.util.TreeMap<>(
-                    java.util.Comparator.comparing((UUID id)->"")) );
+                byCurrency.computeIfAbsent(journal.getCurrency(),ignored->new java.util.LinkedHashMap<>());
             for(JournalLine line:journal.getLines()) {
                 LedgerAccount account=line.getAccount();
                 accountsForCurrency.computeIfAbsent(account.getId(),ignored->new TrialBalanceAccumulator(
