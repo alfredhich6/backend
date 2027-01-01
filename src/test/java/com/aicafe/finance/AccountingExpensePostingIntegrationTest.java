@@ -175,10 +175,8 @@ class AccountingExpensePostingIntegrationTest {
     private void assertLine(JsonNode journal, String code, String debit, String credit) {
         for (JsonNode line : journal.path("lines")) {
             if (code.equals(line.path("accountCode").asText())) {
-                org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal(debit),
-                    line.path("debit").decimalValue());
-                org.junit.jupiter.api.Assertions.assertEquals(new java.math.BigDecimal(credit),
-                    line.path("credit").decimalValue());
+                org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal(debit).compareTo(line.path("debit").decimalValue()));
+                org.junit.jupiter.api.Assertions.assertEquals(0, new java.math.BigDecimal(credit).compareTo(line.path("credit").decimalValue()));
                 return;
             }
         }
