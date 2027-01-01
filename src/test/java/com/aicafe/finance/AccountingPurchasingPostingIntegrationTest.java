@@ -325,10 +325,12 @@ class AccountingPurchasingPostingIntegrationTest {
         String receiptClearing=account("2190","Tax test receipt clearing","LIABILITY");
         String payable=account("2105","Tax test supplier payable","LIABILITY");
         String recoverableTax=account("1410","Tax test recoverable purchase tax","ASSET");
+        String creditAdjustment=account("6095","Tax test supplier credit adjustment","EXPENSE");
         mapping("INVENTORY_ASSET",inventoryAsset);
         mapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
         mapping("SUPPLIER_PAYABLE",payable);
         mapping("PURCHASE_TAX_RECOVERABLE",recoverableTax);
+        mapping("SUPPLIER_CREDIT_NOTE_ADJUSTMENT",creditAdjustment);
 
         String ingredientId=postId("/api/v1/staff/inventory/ingredients",
             "{\"name\":\"Tax test coffee\",\"baseUnit\":\"KG\"}");
