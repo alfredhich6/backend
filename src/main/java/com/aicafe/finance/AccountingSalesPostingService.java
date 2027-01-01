@@ -34,14 +34,16 @@ public class AccountingSalesPostingService {
     private final InventoryValuationEventRepository valuationEvents;
     private final AccountingInventoryAdjustmentPostingService inventoryAdjustments;
     private final AccountingPurchasingPostingService purchasingPostings;
+    private final AccountingExpensePostingService expensePostings;
 
     public AccountingSalesPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
             JournalEntryRepository journals,CafeOrderRepository orders,OrderRefundRepository refunds,
             InventoryValuationEventRepository valuationEvents, AccountingInventoryAdjustmentPostingService inventoryAdjustments,
-            AccountingPurchasingPostingService purchasingPostings) {
+            AccountingPurchasingPostingService purchasingPostings, AccountingExpensePostingService expensePostings) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.orders=orders;this.refunds=refunds;
         this.valuationEvents=valuationEvents;this.inventoryAdjustments=inventoryAdjustments;this.purchasingPostings=purchasingPostings;
+        this.expensePostings=expensePostings;
     }
 
     @Transactional
@@ -151,6 +153,10 @@ public class AccountingSalesPostingService {
             purchasingPostings.retrySupplierPayment(postingReference(posting),actor);
         } else if("SUPPLIER_INVOICE".equals(posting.getSourceType())) {
             purchasingPostings.retrySupplierInvoice(postingReference(posting),actor);
+        } else if("EXPENSE_BILL".equals(posting.getSourceType())) {
+            expensePostings.retryBill(postingReference(posting),actor);
+        } else if("EXPENSE_PAYMENT".equals(posting.getSourceType())) {
+            expensePostings.retryPayment(postingReference(posting),actor);
         } else if("INVENTORY_ADJUSTMENT".equals(posting.getSourceType())) {
             UUID requestId=postingReference(posting);
             InventoryValuationEvent event=valuationEvents.findByRequestId(requestId)
