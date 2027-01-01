@@ -2,13 +2,13 @@ ALTER TABLE ledger_source_posting_attempts RENAME TO ledger_source_posting_attem
 ALTER TABLE ledger_source_postings RENAME TO ledger_source_postings_legacy;
 
 CREATE TABLE ledger_source_postings (
-    id TEXT PRIMARY KEY NOT NULL,
+    id BLOB PRIMARY KEY NOT NULL,
     source_type TEXT NOT NULL CHECK (source_type IN ('ORDER_SALE','ORDER_REFUND','INVENTORY_COGS','INVENTORY_ADJUSTMENT')),
     source_reference TEXT NOT NULL,
     event_type TEXT NOT NULL CHECK (event_type IN ('COMPLETION','REFUND','SALE_ISSUE','RECEIPT_VALUATION','WASTE','COUNT_ADJUSTMENT','COUNT_GAIN_VALUATION')),
     currency TEXT,
     status TEXT NOT NULL CHECK (status IN ('POSTED','BLOCKED','EXCLUDED')),
-    journal_entry_id TEXT UNIQUE,
+    journal_entry_id BLOB UNIQUE,
     payload_fingerprint TEXT NOT NULL,
     detail TEXT,
     attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
@@ -25,8 +25,8 @@ SELECT id,source_type,source_reference,event_type,currency,status,journal_entry_
 FROM ledger_source_postings_legacy;
 
 CREATE TABLE ledger_source_posting_attempts (
-    id TEXT PRIMARY KEY NOT NULL,
-    posting_id TEXT NOT NULL,
+    id BLOB PRIMARY KEY NOT NULL,
+    posting_id BLOB NOT NULL,
     attempt_number INTEGER NOT NULL,
     outcome TEXT NOT NULL CHECK (outcome IN ('POSTED','BLOCKED','EXCLUDED')),
     detail TEXT,
