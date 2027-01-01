@@ -1,6 +1,9 @@
 package com.aicafe.finance;
 
 import com.aicafe.purchasing.SupplierInvoice;
+import com.aicafe.inventory.InventoryValuationService;
+import com.aicafe.inventory.Ingredient;
+import com.aicafe.inventory.InventoryLocation;
 import com.aicafe.purchasing.SupplierInvoiceLine;
 import com.aicafe.purchasing.SupplierInvoiceRepository;
 import com.aicafe.purchasing.SupplierInvoiceLineRepository;
@@ -36,14 +39,16 @@ public class AccountingPurchasingPostingService {
     private final SupplierInvoiceRepository invoices;
     private final SupplierInvoiceLineRepository invoiceLines;
     private final PurchaseOrderReceiptLineRepository receiptLines;
+    private final InventoryValuationService inventoryValuation;
 
     public AccountingPurchasingPostingService(LedgerSourcePostingRepository postings,
             LedgerSourcePostingAttemptRepository attempts,LedgerAccountMappingVersionRepository mappings,
             JournalEntryRepository journals,SupplierPaymentRepository payments,SupplierInvoiceRepository invoices,
             SupplierInvoiceLineRepository invoiceLines,PurchaseOrderReceiptLineRepository receiptLines,
-            SupplierCreditNoteRepository creditNotes) {
+            SupplierCreditNoteRepository creditNotes,InventoryValuationService inventoryValuation) {
         this.postings=postings;this.attempts=attempts;this.mappings=mappings;this.journals=journals;this.payments=payments;
         this.invoices=invoices;this.invoiceLines=invoiceLines;this.receiptLines=receiptLines;this.creditNotes=creditNotes;
+        this.inventoryValuation=inventoryValuation;
     }
 
     @Transactional
@@ -233,15 +238,22 @@ public class AccountingPurchasingPostingService {
         String taxTreatment=invoice.getTaxTreatment()==null?"UNSPECIFIED":invoice.getTaxTreatment();
         if(tax.signum()==0&&!"NONE".equals(taxTreatment))
             return BuildResult.blocked("A zero-tax supplier invoice must use tax treatment NONE.");
-        if(tax.signum()>0&&"NON_RECOVERABLE".equals(taxTreatment))
-            return BuildResult.blocked("Non-recoverable supplier invoice tax is not posted yet: it must be allocated across receipt valuation and any already-consumed stock before recognition. No cost or COGS is inferred.");
-        if(tax.signum()>0&&!"RECOVERABLE".equals(taxTreatment))
+        if(tax.signum()>0&&!"RECOVERABLE".equals(taxTreatment)&&!"NON_RECOVERABLE".equals(taxTreatment))
             return BuildResult.blocked("Tax-bearing supplier invoices require an explicit RECOVERABLE or NON_RECOVERABLE treatment.");
         if(invoice.getLines()==null||invoice.getLines().isEmpty())
             return BuildResult.blocked("The supplier invoice has no recorded lines.");
 
+        BigDecimal subtotal=invoice.getSubtotal().setScale(2,RoundingMode.HALF_UP);
+        if(subtotal.signum()<=0)return BuildResult.blocked("A supplier invoice must have a positive reconciled subtotal.");
+        BigDecimal remainingTax=tax;
         BigDecimal reconciledValue=BigDecimal.ZERO;
+        List<TaxAdjustment> taxAdjustments=new ArrayList<>();
+        int lineIndex=0;
         for(SupplierInvoiceLine line:invoice.getLines()) {
+            BigDecimal lineTax=lineIndex==invoice.getLines().size()-1?remainingTax
+                :tax.multiply(line.getLineTotal()).divide(subtotal,2,RoundingMode.DOWN);
+            remainingTax=remainingTax.subtract(lineTax);
+            lineIndex++;
             if("DISCREPANCY".equals(line.getMatchStatus()))
                 return BuildResult.blocked("Invoice line "+line.getLineNumber()+" has a recorded price or quantity discrepancy.");
             var orderLine=line.getPurchaseOrderLine();
@@ -250,6 +262,8 @@ public class AccountingPurchasingPostingService {
             BigDecimal invoiceEnd=previous.add(line.getQuantity());
             BigDecimal receivedCursor=BigDecimal.ZERO;
             BigDecimal allocatedQuantity=BigDecimal.ZERO;
+            BigDecimal remainingLineQuantity=line.getQuantity();
+            BigDecimal remainingLineTax=lineTax;
             List<PurchaseOrderReceiptLine> receipts=receiptLines.findAllByPurchaseOrderLine_IdOrderByReceipt_ReceivedAtAsc(orderLine.getId());
             for(PurchaseOrderReceiptLine receipt:receipts) {
                 BigDecimal received=receipt.getReceivedQuantity();
@@ -276,18 +290,42 @@ public class AccountingPurchasingPostingService {
                     BigDecimal portion=overlap.divide(received,12,RoundingMode.HALF_UP);
                     reconciledValue=reconciledValue.add(receipt.getInventoryBaseValue().multiply(portion));
                     allocatedQuantity=allocatedQuantity.add(overlap);
+
+                    if("NON_RECOVERABLE".equals(taxTreatment)&&lineTax.signum()>0) {
+                        BigDecimal taxPortion=overlap.compareTo(remainingLineQuantity)==0?remainingLineTax
+                            :lineTax.multiply(overlap).divide(line.getQuantity(),2,RoundingMode.DOWN);
+                        remainingLineTax=remainingLineTax.subtract(taxPortion);
+                        remainingLineQuantity=remainingLineQuantity.subtract(overlap);
+                        if(taxPortion.signum()>0) {
+                            var pack=orderLine.getInventoryPurchasePack();
+                            var location=orderLine.getInventoryLocation();
+                            if(pack==null||location==null)
+                                return BuildResult.blocked("Non-recoverable tax cannot be capitalized because the matched purchase-order line has no Inventory ingredient/location mapping.");
+                            Ingredient ingredient=pack.getIngredient();
+                            String blocker=inventoryValuation.supplierInvoiceTaxAdjustmentBlocker(
+                                receipt.getInventoryMovementOperationId(),ingredient,location);
+                            if(blocker!=null)return BuildResult.blocked("Non-recoverable tax allocation is blocked: "+blocker);
+                            UUID adjustmentId=UUID.nameUUIDFromBytes(("SUPPLIER_INVOICE_TAX|"+invoice.getId()+"|"+receipt.getId())
+                                .getBytes(StandardCharsets.UTF_8));
+                            taxAdjustments.add(new TaxAdjustment(adjustmentId,receipt.getInventoryMovementOperationId(),
+                                ingredient,location,taxPortion,"Supplier invoice "+invoice.getId()
+                                    +" receipt "+receipt.getId()));
+                        }
+                    }
                 }
                 receivedCursor=receiptEnd;
             }
             if(allocatedQuantity.compareTo(line.getQuantity())!=0)
                 return BuildResult.blocked("Invoice line "+line.getLineNumber()+" is not fully covered by received quantities.");
+            if("NON_RECOVERABLE".equals(taxTreatment)&&remainingLineTax.signum()!=0)
+                return BuildResult.blocked("Non-recoverable tax could not be allocated exactly across the matched receipt quantities.");
         }
+        if(remainingTax.signum()!=0)
+            return BuildResult.blocked("Supplier invoice tax could not be allocated exactly across invoice lines.");
         reconciledValue=reconciledValue.setScale(2,RoundingMode.HALF_UP);
-        BigDecimal subtotal=invoice.getSubtotal().setScale(2,RoundingMode.HALF_UP);
         if(reconciledValue.compareTo(subtotal)!=0)
             return BuildResult.blocked("Invoice subtotal "+subtotal+" "+invoice.getCurrency()
                 +" does not equal the allocated valued receipt clearing "+reconciledValue+" "+invoice.getCurrency()+". Reconcile costs before posting.");
-        if(subtotal.signum()<=0)return BuildResult.blocked("A supplier invoice must have a positive reconciled subtotal.");
 
         Resolution clearing=resolve("INVENTORY_RECEIPT_CLEARING",invoice.getInvoiceDate(),invoice.getCurrency());
         if(!clearing.ok())return BuildResult.blocked(clearing.detail());
@@ -296,12 +334,27 @@ public class AccountingPurchasingPostingService {
         List<JournalLine> lines=new ArrayList<>();
         lines.add(new JournalLine(clearing.account(),"Matched inventory receipt clearing · "+invoice.getInvoiceNumber(),subtotal,ZERO));
         if(tax.signum()>0) {
-            Resolution recoverableTax=resolve("PURCHASE_TAX_RECOVERABLE",invoice.getInvoiceDate(),invoice.getCurrency());
-            if(!recoverableTax.ok())return BuildResult.blocked(recoverableTax.detail());
-            lines.add(new JournalLine(recoverableTax.account(),"Recoverable supplier invoice tax · "+invoice.getInvoiceNumber(),tax,ZERO));
+            if("RECOVERABLE".equals(taxTreatment)) {
+                Resolution recoverableTax=resolve("PURCHASE_TAX_RECOVERABLE",invoice.getInvoiceDate(),invoice.getCurrency());
+                if(!recoverableTax.ok())return BuildResult.blocked(recoverableTax.detail());
+                lines.add(new JournalLine(recoverableTax.account(),"Recoverable supplier invoice tax · "+invoice.getInvoiceNumber(),tax,ZERO));
+            } else {
+                Resolution inventory=resolve("INVENTORY_ASSET",invoice.getInvoiceDate(),invoice.getCurrency());
+                if(!inventory.ok())return BuildResult.blocked(inventory.detail());
+                lines.add(new JournalLine(inventory.account(),"Non-recoverable supplier invoice tax capitalized to Inventory · "+invoice.getInvoiceNumber(),tax,ZERO));
+            }
         }
         lines.add(new JournalLine(payable.account(),"Supplier payable · "+invoice.getInvoiceNumber(),ZERO,subtotal.add(tax)));
 
+        // Apply only after every receipt, valuation and account mapping has passed validation.
+        // The invoice journal debits Inventory for this amount; the valuation event is an audit
+        // record only and is deliberately excluded from separate GL posting to avoid double counting.
+        for(TaxAdjustment adjustment:taxAdjustments) {
+            if(adjustment.amount().signum()>0)
+                inventoryValuation.applySupplierInvoiceTaxAdjustment(adjustment.requestId(),
+                    adjustment.receiptMovementOperationId(),adjustment.ingredient(),adjustment.location(),
+                    adjustment.amount(),adjustment.reference(),"ACCOUNTING");
+        }
         return BuildResult.ready(invoice.getInvoiceDate(),invoice.getCurrency(),
             "Supplier invoice "+invoice.getInvoiceNumber(),lines);
     }
@@ -395,6 +448,8 @@ public class AccountingPurchasingPostingService {
         try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));}
         catch(Exception ex){throw new IllegalStateException(ex);}
     }
+    private record TaxAdjustment(UUID requestId,UUID receiptMovementOperationId,Ingredient ingredient,
+            InventoryLocation location,BigDecimal amount,String reference) {}
     private record Resolution(LedgerAccount account,String detail) {
         static Resolution ok(LedgerAccount account){return new Resolution(account,null);}
         static Resolution failed(String detail){return new Resolution(null,detail);}

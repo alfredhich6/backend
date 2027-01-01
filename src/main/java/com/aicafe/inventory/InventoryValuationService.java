@@ -367,6 +367,59 @@ public class InventoryValuationService {
         }
     }
 
+    @Transactional
+    public String supplierInvoiceTaxAdjustmentBlocker(UUID receiptMovementOperationId,
+            Ingredient ingredient, InventoryLocation location) {
+        lockCostingSettings();
+        ingredients.lockForStockMovement(ingredient.getId());
+        InventoryValuationEvent receiptEvent = events.findByRequestId(receiptMovementOperationId).orElse(null);
+        if (receiptEvent == null || !"RECEIPT_VALUATION".equals(receiptEvent.getEventType())
+                || !ingredient.getId().equals(receiptEvent.getIngredient().getId())
+                || !location.getId().equals(receiptEvent.getLocation().getId())) {
+            return "The linked supplier receipt has no matching immutable Inventory valuation event.";
+        }
+        List<InventoryValuationEvent> laterEvents = events
+            .findAllByIngredient_IdAndLocation_IdAndRecordedAtGreaterThanEqualOrderByRecordedAtAsc(
+                ingredient.getId(), location.getId(), receiptEvent.getRecordedAt());
+        if (laterEvents.stream().anyMatch(event -> event.getQuantityDelta() != null
+                && event.getQuantityDelta().signum() < 0)) {
+            return "Stock linked to this receipt has had an issue, waste, count reduction or transfer-out since receipt. The consumed share cannot be reliably separated from remaining stock, so non-recoverable tax stays blocked.";
+        }
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        BigDecimal onHand = stockBalance(ingredient, location);
+        if (state == null || !"VALUED".equals(state.getStatus())
+                || !isSynchronized(state, onHand) || onHand.signum() <= 0) {
+            return "The linked receipt location does not have a synchronized, valued positive stock balance. Reconcile Inventory before allocating supplier tax.";
+        }
+        return null;
+    }
+
+    @Transactional
+    public void applySupplierInvoiceTaxAdjustment(UUID requestId, UUID receiptMovementOperationId,
+            Ingredient ingredient, InventoryLocation location, BigDecimal amount, String reference, String actor) {
+        if (amount == null || amount.signum() <= 0) return;
+        String blocker = supplierInvoiceTaxAdjustmentBlocker(receiptMovementOperationId, ingredient, location);
+        if (blocker != null) throw new ResponseStatusException(HttpStatus.CONFLICT, blocker);
+        String requestFingerprint = fingerprint("SUPPLIER_INVOICE_NON_RECOVERABLE_TAX|" + requestId
+            + "|" + receiptMovementOperationId + "|" + ingredient.getId() + "|" + location.getId()
+            + "|" + canonical(amount));
+        var existing = events.findByRequestId(requestId);
+        if (existing.isPresent()) {
+            if (!existing.get().getRequestFingerprint().equals(requestFingerprint))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The supplier invoice tax valuation request ID was already used for a different allocation.");
+            return;
+        }
+        InventoryValuationBalance state = currentBalance(ingredient, location);
+        BigDecimal quantity = stockBalance(ingredient, location);
+        BigDecimal value = state.getInventoryValue().add(amount).setScale(VALUE_SCALE, RoundingMode.HALF_UP);
+        if (value.signum() < 0 || value.precision() > 24)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Supplier invoice tax exceeds supported inventory valuation limits.");
+        applyMovementEvent(requestId, "SUPPLIER_INVOICE_TAX_ADJUSTMENT", ingredient, location,
+            BigDecimal.ZERO.setScale(QUANTITY_SCALE), amount.setScale(VALUE_SCALE, RoundingMode.HALF_UP),
+            quantity, value, state, "Non-recoverable supplier invoice tax", reference, actor);
+    }
+
     private void applyMovementEvent(UUID requestId, String eventType, Ingredient ingredient, InventoryLocation location,
             BigDecimal quantityDelta, BigDecimal valueDelta, BigDecimal resultingQuantity, BigDecimal resultingValue,
             InventoryValuationBalance state, String reason, String reference, String actor) {

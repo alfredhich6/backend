@@ -776,3 +776,12 @@ This update supersedes earlier entries in this document that describe discount/r
 - Non-recoverable tax remains BLOCKED until receipt valuation and already-consumed moving-average stock/COGS can be adjusted consistently. This is intentional safety behavior, not a completed non-recoverable workflow.
 - PostgreSQL V51 and SQLite V45 migrations added. Integration tests cover recoverable invoice/credit-note posting and non-recoverable blocking. Backend CI pending.
 - Frontend Purchasing invoice form and credit-note warning are in progress on a separate branch. Local Windows SQLite/browser verification remains deferred.
+
+
+## Accounting — non-recoverable supplier invoice tax allocation (implementation branch, 2027-01-01)
+
+- Non-recoverable supplier invoice tax is now allocated by invoice line and matched receipt overlap. When the linked receipt is fully valued, in the current base currency, and no stock has been issued, wasted, count-reduced or transferred out since that receipt, the tax is capitalized into the Inventory valuation balance using the moving-average pool.
+- The supplier invoice journal debits Inventory for the tax and credits supplier payable for the gross invoice. A separate immutable Inventory valuation event records the change but is excluded from separate GL posting to prevent double counting.
+- If any stock has moved out after the linked receipt, or the valuation is unvalued/out of sync, the invoice remains BLOCKED. This avoids guessing the split between remaining stock and prior COGS/shrinkage.
+- Integration tests added for untouched stock capitalization, pre-recognition consumption blocking and unvalued receipt blocking. CI pending.
+- Non-recoverable supplier credit-note tax remains BLOCKED pending a cost-component reversal model; local Windows SQLite/browser verification remains deferred.

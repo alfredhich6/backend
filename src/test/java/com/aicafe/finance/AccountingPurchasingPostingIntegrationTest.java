@@ -314,6 +314,56 @@ class AccountingPurchasingPostingIntegrationTest {
             .andExpect(jsonPath("$.currencies[0].status").value("DIFFERENCE"));
     }
 
+    private record LinkedInvoice(String invoiceId,String ingredientId,String locationId) {}
+
+    private LinkedInvoice recordedInventoryLinkedInvoice(String suffix,String taxAmount,String taxTreatment,
+            boolean consumeBeforeInvoice) throws Exception {
+        String ingredientId=postId("/api/v1/staff/inventory/ingredients",
+            "{\"name\":\"Tax allocation "+suffix+"\",\"baseUnit\":\"KG\"}");
+        String locationId=postId("/api/v1/staff/inventory/locations",
+            "{\"name\":\"Tax allocation store "+suffix+"\"}");
+        Supplier supplier=suppliers.saveAndFlush(new Supplier("Tax allocation supplier "+suffix,"Accounts",
+            suffix+"-tax@example.test","+49 30 555 0492",null,null,null));
+        String packId=postId("/api/v1/staff/inventory/purchase-packs",
+            "{\"ingredientId\":\""+ingredientId+"\",\"supplierId\":\""+supplier.getId()
+                +"\",\"packLabel\":\"1 kg bag\",\"packQuantity\":1,\"packUnit\":\"KG\"}");
+        String orderId=postId("/api/v1/staff/purchasing/orders",
+            "{\"supplierId\":\""+supplier.getId()+"\",\"orderDate\":\""+today()
+                +"\",\"currency\":\"EUR\",\"lines\":[{\"description\":\"Coffee beans\","
+                +"\"quantity\":10,\"unit\":\"KG\",\"unitPrice\":2.50}]}");
+        JsonNode order=mapper.readTree(mvc.perform(get("/api/v1/staff/purchasing/orders/"+orderId)
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String orderLineId=order.path("lines").get(0).path("id").asText();
+        mvc.perform(put("/api/v1/staff/purchasing/orders/"+orderId+"/lines/"+orderLineId+"/inventory-mapping")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"purchasePackId\":\""+packId+"\",\"locationId\":\""+locationId+"\"}"))
+            .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/submit")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/staff/purchasing/orders/"+orderId+"/receipts")
+            .with(user(manager()).roles("MANAGER")).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"requestKey\":\"tax-allocation-"+suffix+"\",\"receivedAt\":\""+today()
+                +"T10:00:00Z\",\"lines\":[{\"purchaseOrderLineId\":\""+orderLineId
+                +"\",\"quantity\":5,\"actualUnitPrice\":2.50}]}"))
+            .andExpect(status().isCreated());
+        if(consumeBeforeInvoice) {
+            mvc.perform(post("/api/v1/staff/inventory/waste").with(user(manager()).roles("MANAGER")).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\""+UUID.randomUUID()
+                    +"\",\"ingredientId\":\""+ingredientId+"\",\"locationId\":\""+locationId
+                    +"\",\"quantityBase\":1,\"reason\":\"Test consumption before supplier invoice tax recognition\"}"))
+                .andExpect(status().isCreated());
+        }
+        String invoiceId=postId("/api/v1/staff/purchasing/invoices",
+            "{\"purchaseOrderId\":\""+orderId+"\",\"invoiceNumber\":\"TAX-ALLOC-"+suffix+"\","
+                +"\"invoiceDate\":\""+today()+"\",\"taxAmount\":"+taxAmount
+                +",\"taxTreatment\":\""+taxTreatment+"\",\"lines\":[{\"purchaseOrderLineId\":\""
+                +orderLineId+"\",\"quantity\":5,\"unitPrice\":2.50}]}");
+        mvc.perform(post("/api/v1/staff/purchasing/invoices/"+invoiceId+"/record")
+            .with(user(manager()).roles("MANAGER")).with(csrf())).andExpect(status().isOk());
+        return new LinkedInvoice(invoiceId,ingredientId,locationId);
+    }
+
     private JsonNode sourcePosting(JsonNode rows,String sourceType) {
         for(JsonNode row:rows)if(sourceType.equals(row.path("sourceType").asText()))return row;
         throw new AssertionError("Missing source posting "+sourceType);
@@ -412,8 +462,80 @@ class AccountingPurchasingPostingIntegrationTest {
     }
 
     @Test
-    void nonRecoverableSupplierInvoiceTaxRemainsBlockedUntilInventoryCostAndCogsCanBeAllocated() throws Exception {
-        String invoiceId=recordedInvoice("nonrecoverable-tax","2.50","NON_RECOVERABLE");
+    void nonRecoverableSupplierInvoiceTaxIsCapitalizedWhenReceiptStockHasNotBeenConsumed() throws Exception {
+        String inventoryAsset=account("1210","Tax allocation inventory asset","ASSET");
+        String receiptClearing=account("2190","Tax allocation receipt clearing","LIABILITY");
+        String payable=account("2105","Tax allocation supplier payable","LIABILITY");
+        mapping("INVENTORY_ASSET",inventoryAsset);
+        mapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
+        mapping("SUPPLIER_PAYABLE",payable);
+
+        LinkedInvoice fixture=recordedInventoryLinkedInvoice("remaining-stock","5.00","NON_RECOVERABLE",false);
+        JsonNode result=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        JsonNode posting=sourcePosting(result,"SUPPLIER_INVOICE");
+        org.junit.jupiter.api.Assertions.assertEquals(fixture.invoiceId(),posting.path("sourceReference").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("POSTED",posting.path("status").asText());
+
+        JsonNode journals=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/journals")
+            .param("fromDate",today()).param("toDate",today()).with(user(manager()).roles("MANAGER")))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode invoiceJournal=null;
+        for(JsonNode journal:journals)
+            if("SUPPLIER_INVOICE".equals(journal.path("sourceType").asText())
+                    &&fixture.invoiceId().equals(journal.path("sourceReference").asText())) invoiceJournal=journal;
+        org.junit.jupiter.api.Assertions.assertNotNull(invoiceJournal,"Non-recoverable tax invoice journal must post");
+        org.junit.jupiter.api.Assertions.assertEquals(3,invoiceJournal.path("lines").size());
+        org.junit.jupiter.api.Assertions.assertEquals(0,findLine(invoiceJournal,"1210").path("debit").decimalValue()
+            .compareTo(new java.math.BigDecimal("5.00")));
+        org.junit.jupiter.api.Assertions.assertEquals(0,findLine(invoiceJournal,"2105").path("credit").decimalValue()
+            .compareTo(new java.math.BigDecimal("17.50")));
+        UUID ingredientUuid=UUID.fromString(fixture.ingredientId());
+        UUID locationUuid=UUID.fromString(fixture.locationId());
+        byte[] ingredientKey=java.nio.ByteBuffer.allocate(16).putLong(ingredientUuid.getMostSignificantBits())
+            .putLong(ingredientUuid.getLeastSignificantBits()).array();
+        byte[] locationKey=java.nio.ByteBuffer.allocate(16).putLong(locationUuid.getMostSignificantBits())
+            .putLong(locationUuid.getLeastSignificantBits()).array();
+        java.math.BigDecimal inventoryValue=jdbc.queryForObject(
+            "select inventory_value from inventory_valuation_balances where ingredient_id=? and location_id=?",
+            java.math.BigDecimal.class,ingredientKey,locationKey);
+        org.junit.jupiter.api.Assertions.assertEquals(0,new java.math.BigDecimal("17.500000000").compareTo(inventoryValue));
+        Integer adjustments=jdbc.queryForObject(
+            "select count(*) from inventory_valuation_events where event_type='SUPPLIER_INVOICE_TAX_ADJUSTMENT'",
+            Integer.class);
+        org.junit.jupiter.api.Assertions.assertEquals(1,adjustments);
+    }
+
+    @Test
+    void nonRecoverableSupplierInvoiceTaxStaysBlockedAfterStockWasConsumed() throws Exception {
+        String inventoryAsset=account("1210","Consumed stock inventory asset","ASSET");
+        String receiptClearing=account("2190","Consumed stock receipt clearing","LIABILITY");
+        String payable=account("2105","Consumed stock supplier payable","LIABILITY");
+        String shrinkage=account("6090","Consumed stock shrinkage","EXPENSE");
+        mapping("INVENTORY_ASSET",inventoryAsset);
+        mapping("INVENTORY_RECEIPT_CLEARING",receiptClearing);
+        mapping("SUPPLIER_PAYABLE",payable);
+        mapping("INVENTORY_SHRINKAGE",shrinkage);
+
+        LinkedInvoice fixture=recordedInventoryLinkedInvoice("consumed-stock","5.00","NON_RECOVERABLE",true);
+        JsonNode result=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
+            .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        JsonNode posting=sourcePosting(result,"SUPPLIER_INVOICE");
+        org.junit.jupiter.api.Assertions.assertEquals(fixture.invoiceId(),posting.path("sourceReference").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",posting.path("status").asText());
+        org.junit.jupiter.api.Assertions.assertTrue(posting.path("detail").asText()
+            .contains("Stock linked to this receipt has had an issue"));
+        Integer adjustments=jdbc.queryForObject(
+            "select count(*) from inventory_valuation_events where event_type='SUPPLIER_INVOICE_TAX_ADJUSTMENT'",
+            Integer.class);
+        org.junit.jupiter.api.Assertions.assertEquals(0,adjustments);
+    }
+
+    @Test
+    void nonRecoverableSupplierInvoiceTaxRemainsBlockedWhenReceiptIsNotValued() throws Exception {
+        String invoiceId=recordedInvoice("nonrecoverable-unvalued","2.50","NON_RECOVERABLE");
         JsonNode result=mapper.readTree(mvc.perform(get("/api/v1/staff/finance/accounting/source-postings")
             .with(user(manager()).roles("MANAGER"))).andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
@@ -421,6 +543,6 @@ class AccountingPurchasingPostingIntegrationTest {
         org.junit.jupiter.api.Assertions.assertEquals(invoiceId,posting.path("sourceReference").asText());
         org.junit.jupiter.api.Assertions.assertEquals("BLOCKED",posting.path("status").asText());
         org.junit.jupiter.api.Assertions.assertTrue(posting.path("detail").asText()
-            .contains("allocated across receipt valuation and any already-consumed stock"));
+            .contains("not fully valued in Inventory"));
     }
 }
