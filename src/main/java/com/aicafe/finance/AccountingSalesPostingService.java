@@ -149,6 +149,8 @@ public class AccountingSalesPostingService {
             postInventoryCosting(order,actor);
         } else if("SUPPLIER_PAYMENT".equals(posting.getSourceType())) {
             purchasingPostings.retrySupplierPayment(postingReference(posting),actor);
+        } else if("SUPPLIER_INVOICE".equals(posting.getSourceType())) {
+            purchasingPostings.retrySupplierInvoice(postingReference(posting),actor);
         } else if("INVENTORY_ADJUSTMENT".equals(posting.getSourceType())) {
             UUID requestId=postingReference(posting);
             InventoryValuationEvent event=valuationEvents.findByRequestId(requestId)
